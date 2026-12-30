@@ -21,6 +21,14 @@ export const PositionSchema = z.object({
 
 export const SensorStatusEnum = z.enum(['normal', 'warning', 'alert']);
 
+export const SensorRoleEnum = z.enum(['zone-temp', 'cold-storage', 'chilled-water', 'process-temp']);
+export type SensorRole = z.infer<typeof SensorRoleEnum>;
+
+export const SensorAlarmSchema = z.object({
+  low: z.number().optional(),
+  high: z.number().optional(),
+});
+
 export const SensorConfigSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -30,6 +38,10 @@ export const SensorConfigSchema = z.object({
   min: z.number(),
   max: z.number(),
   status: SensorStatusEnum,
+  // Monitoring: what the point measures (selects the fault rules that apply)
+  // and its alarm limits. Both optional — defaults come from the sensor type.
+  role: SensorRoleEnum.optional(),
+  alarm: SensorAlarmSchema.optional(),
 });
 export type SensorConfig = z.infer<typeof SensorConfigSchema>;
 

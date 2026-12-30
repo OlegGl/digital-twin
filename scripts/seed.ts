@@ -77,6 +77,8 @@ ALTER TABLE buildings ADD COLUMN IF NOT EXISTS structures JSONB;
 ALTER TABLE buildings ADD COLUMN IF NOT EXISTS site JSONB;
 ALTER TABLE floors ADD COLUMN IF NOT EXISTS structure_id TEXT;
 ALTER TABLE floors ADD COLUMN IF NOT EXISTS elevation REAL;
+ALTER TABLE sensors ADD COLUMN IF NOT EXISTS role TEXT;
+ALTER TABLE sensors ADD COLUMN IF NOT EXISTS alarm JSONB;
 
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_floors_building ON floors(building_id);
@@ -145,9 +147,9 @@ async function seed() {
 
         for (const sensor of floor.sensors || []) {
           await client.query(
-            `INSERT INTO sensors (id, floor_id, building_id, name, type, position, unit, min_val, max_val, status)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-            [sensor.id, floor.id, building.id, sensor.name, sensor.type, JSON.stringify(sensor.position), sensor.unit, sensor.min, sensor.max, sensor.status],
+            `INSERT INTO sensors (id, floor_id, building_id, name, type, position, unit, min_val, max_val, status, role, alarm)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+            [sensor.id, floor.id, building.id, sensor.name, sensor.type, JSON.stringify(sensor.position), sensor.unit, sensor.min, sensor.max, sensor.status, sensor.role ?? null, sensor.alarm ? JSON.stringify(sensor.alarm) : null],
           );
           sensorCount++;
         }

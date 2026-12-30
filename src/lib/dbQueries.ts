@@ -16,6 +16,8 @@ export function ensureSchema(): Promise<void> {
       await sql`ALTER TABLE buildings ADD COLUMN IF NOT EXISTS site JSONB`;
       await sql`ALTER TABLE floors ADD COLUMN IF NOT EXISTS structure_id TEXT`;
       await sql`ALTER TABLE floors ADD COLUMN IF NOT EXISTS elevation REAL`;
+      await sql`ALTER TABLE sensors ADD COLUMN IF NOT EXISTS role TEXT`;
+      await sql`ALTER TABLE sensors ADD COLUMN IF NOT EXISTS alarm JSONB`;
     })().catch((err) => {
       schemaReady = null;
       throw err;
@@ -110,6 +112,8 @@ export async function getBuildingById(id: string): Promise<BuildingConfig | null
         min: s.min_val,
         max: s.max_val,
         status: s.status,
+        ...(s.role ? { role: s.role } : {}),
+        ...(s.alarm ? { alarm: s.alarm } : {}),
       })),
     })),
     systems,
@@ -131,6 +135,7 @@ export async function saveBuildingConfig(config: BuildingConfig): Promise<void> 
     f.sensors.map((s) => ({
       id: s.id, floor_id: f.id, name: s.name, type: s.type, position: s.position,
       unit: s.unit, min_val: s.min, max_val: s.max, status: s.status,
+      role: s.role ?? null, alarm: s.alarm ?? null,
     })),
   );
   const systems = config.systems || [];
@@ -166,10 +171,10 @@ export async function saveBuildingConfig(config: BuildingConfig): Promise<void> 
         AS r(id text, number int, name text, type text, height real, outline jsonb, sqft real, sort_order int, structure_id text, elevation real)
     `,
     sql`
-      INSERT INTO sensors (id, floor_id, building_id, name, type, position, unit, min_val, max_val, status)
-      SELECT r.id, r.floor_id, ${config.id}, r.name, r.type, r.position, r.unit, r.min_val, r.max_val, r.status
+      INSERT INTO sensors (id, floor_id, building_id, name, type, position, unit, min_val, max_val, status, role, alarm)
+      SELECT r.id, r.floor_id, ${config.id}, r.name, r.type, r.position, r.unit, r.min_val, r.max_val, r.status, r.role, r.alarm
       FROM jsonb_to_recordset(${JSON.stringify(sensorRows)}::jsonb)
-        AS r(id text, floor_id text, name text, type text, position jsonb, unit text, min_val real, max_val real, status text)
+        AS r(id text, floor_id text, name text, type text, position jsonb, unit text, min_val real, max_val real, status text, role text, alarm jsonb)
     `,
     sql`
       INSERT INTO system_nodes (id, building_id, system_type, node_type, name, position, floor, description, specs, status)
