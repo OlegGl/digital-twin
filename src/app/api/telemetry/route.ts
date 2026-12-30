@@ -5,6 +5,7 @@ import { findSensorMetaById } from '@/lib/dbQueries';
 import { findBundledSensor } from '@/lib/bundledBuildings';
 import { parseSimulation } from '@/lib/monitoring/scenarios';
 import { SIM_COOKIE } from '@/lib/monitoring/types';
+import { isKnownRealSensor } from '@/lib/monitoring/seriesProvider';
 import { sql } from '@/lib/db';
 
 /** Most points one response may carry; longer ranges are served at a coarser interval. */
@@ -64,11 +65,15 @@ export async function GET(request: NextRequest) {
   // Try real data first
   try {
     const realData = await fetchRealTelemetry(sensorId, fromIso, toIso);
-    if (realData.length > 0) {
-      return NextResponse.json(realData.length > MAX_POINTS ? realData.slice(realData.length - MAX_POINTS) : realData);
+    if (realData.length > 0) return NextResponse.json(realData);
+    // A sensor that has reported before and is silent now has no data — never invented data.
+    if (await isKnownRealSensor(sensorId)) return NextResponse.json([]);
+  } catch (err) {
+    if (await isKnownRealSensor(sensorId)) {
+      console.error('GET /api/telemetry: readings query failed for a sensor on real readings:', err);
+      return NextResponse.json({ error: 'Readings are temporarily unavailable' }, { status: 503 });
     }
-  } catch {
-    // Fall through to synthetic data if the hypertable doesn't exist yet or the query fails
+    // Otherwise fall through to synthetic data (the hypertable may not exist yet).
   }
 
   // Fallback to synthetic telemetry: shaped by the sensor's range / rating, with
@@ -92,8 +97,10 @@ async function fetchRealTelemetry(
   const rangeMs = toDate.getTime() - fromDate.getTime();
   const rangeHours = rangeMs / (1000 * 60 * 60);
 
+  // Raw readings for up to a day — unless there are more than one response may
+  // carry; then the whole range is bucketed instead of cutting its start off.
+  let dense = false;
   if (rangeHours <= 24) {
-    // Raw readings
     const rows = await sql`
       SELECT time AS timestamp, value, unit
       FROM sensor_readings
@@ -101,17 +108,23 @@ async function fetchRealTelemetry(
         AND time >= ${from}::timestamptz
         AND time <= ${to}::timestamptz
       ORDER BY time ASC
+      LIMIT ${MAX_POINTS + 1}
     `;
-    return rows.map((r) => ({
-      timestamp: (r.timestamp as Date).toISOString(),
-      value: r.value as number,
-      unit: r.unit as string,
-    }));
+    if (rows.length <= MAX_POINTS) {
+      return rows.map((r) => ({
+        timestamp: (r.timestamp as Date).toISOString(),
+        value: r.value as number,
+        unit: r.unit as string,
+      }));
+    }
+    dense = true;
   }
 
   // Determine bucket size
   let bucketInterval: string;
-  if (rangeHours <= 7 * 24) {
+  if (dense) {
+    bucketInterval = `${Math.max(1, Math.ceil(rangeMs / 1000 / (MAX_POINTS - 1)))} seconds`;
+  } else if (rangeHours <= 7 * 24) {
     bucketInterval = '15 minutes';
   } else if (rangeHours <= 30 * 24) {
     bucketInterval = '1 hour';

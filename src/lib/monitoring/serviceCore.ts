@@ -12,7 +12,7 @@ import { detect as runDetection, type DetectionResult, type KnownEpisode } from 
 import { simulationHolds } from './holds';
 import { readableScopes, sensorScope, simulationFor } from './scope';
 import { gridFloor, latestValues, type BuildingSeries } from './series';
-import { MAX_ACTIONS_PER_ALERT, SIMULATED_RETENTION_MS, type AlertRecord, type MonitoringStore, type StoreState } from './store';
+import { MAX_ACTIONS_PER_ALERT, SIMULATED_RETENTION_MS, type AlertRecord, type MonitoringStore, type NewAction, type StoreState } from './store';
 import type { Alert, AlertActionRequest, AlertsResponse, SimulationState } from './types';
 
 export interface ServiceDeps {
@@ -273,8 +273,10 @@ export function createMonitoringService(deps: ServiceDeps) {
       listedAs.set(key, listedId);
       let snapshot = listedId === record.id ? record.snapshot : { ...record.snapshot, id: listedId };
       if (record.condition === 'active') {
-        snapshot = { ...snapshot, condition: 'cleared', clearedAt: nowIso };
-        if (!degraded && scopeFor(record.sensorId) === record.scope) {
+        // A record that cannot be written back (an earlier run's) gets a time that does not move.
+        const writable = scopeFor(record.sensorId) === record.scope;
+        snapshot = { ...snapshot, condition: 'cleared', clearedAt: writable ? nowIso : record.updatedAt };
+        if (!degraded && writable) {
           upserts.push({ ...record, condition: 'cleared', clearedAt: nowIso, snapshot: stripped({ ...snapshot, id: record.id }), updatedAt: nowIso });
         }
       }
@@ -323,11 +325,17 @@ export function createMonitoringService(deps: ServiceDeps) {
       if (reraising.has(guard)) continue;
       reraising.add(guard);
       try {
-        const stored = await deps.store.addAction({
-          buildingId, scope, alertId: alert.id, action: 'reopen', actor: RERAISE_ACTOR, note: RERAISE_NOTE, workflow: 'new',
-        });
-        list.push(stored);
-        visible.push(stored);
+        // Only if that resolve is still the alert's last word: another instance may have re-raised it already.
+        const reopen: NewAction = { buildingId, scope, alertId: alert.id, action: 'reopen', actor: RERAISE_ACTOR, note: RERAISE_NOTE, workflow: 'new' };
+        const stored = deps.store.addActionUnlessActedSince
+          ? await deps.store.addActionUnlessActedSince(reopen, new Date(resolvedAt).toISOString())
+          : await deps.store.addAction(reopen);
+        if (stored) {
+          list.push(stored);
+          visible.push(stored);
+        } else {
+          invalidate(buildingId);
+        }
       } catch (err) {
         log('monitoring: could not re-raise alert', err);
         reraiseAt.set(alert.id, new Date(due).toISOString());

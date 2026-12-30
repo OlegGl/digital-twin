@@ -40,7 +40,10 @@ export default function BuildingsPage() {
   }, [newName, newType, refresh, router]);
 
   const handleDelete = useCallback(async (id: string) => {
-    await fetch(`/api/buildings/${id}`, { method: 'DELETE' });
+    const res = await fetch(`/api/buildings/${id}`, { method: 'DELETE' });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) alert(body?.error || 'Failed to delete building');
+    else if (body?.message) alert(body.message);
     refresh();
   }, [refresh]);
 

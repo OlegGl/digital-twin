@@ -30,7 +30,7 @@ export interface GroupState {
 /** Sensors that are in alarm although no open alert covers them (resolved while the fault is present). */
 export function silencedSensorIds(sensorStatus: Record<string, unknown> | undefined, open: Alert[]): string[] {
   if (!sensorStatus) return [];
-  const covered = new Set(open.map((a) => a.sensorId));
+  const covered = new Set(open.filter((a) => a.condition === 'active').map((a) => a.sensorId));
   return Object.keys(sensorStatus).filter((id) => !covered.has(id));
 }
 

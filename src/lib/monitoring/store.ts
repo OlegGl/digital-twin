@@ -55,6 +55,12 @@ export interface MonitoringStore {
   saveRecords(records: AlertRecord[]): Promise<void>;
   /** Append an operator action and set the record's workflow. */
   addAction(action: NewAction): Promise<StoredAction>;
+  /**
+   * The same, unless the alert already has an action later than `since` —
+   * then nothing is written and the result is `null`. Decided by the store in
+   * one step, so concurrent callers cannot both write.
+   */
+  addActionUnlessActedSince?(action: NewAction, since: string): Promise<StoredAction | null>;
   /** Delete simulated (scope ≠ '') records and actions not touched since `before`. */
   purgeSimulated(before: Date): Promise<void>;
 }

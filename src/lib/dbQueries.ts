@@ -28,7 +28,16 @@ export function ensureSchema(): Promise<void> {
 
 // ─── List all buildings (index) ──────────────────────────────────────────────
 export async function listBuildings(): Promise<BuildingIndexEntry[]> {
-  const rows = (await sql`SELECT id, name, address, type FROM buildings ORDER BY name`) as BuildingIndexEntry[];
+  let rows: BuildingIndexEntry[];
+  try {
+    rows = (await sql`SELECT id, name, address, type FROM buildings ORDER BY name`) as BuildingIndexEntry[];
+  } catch (err) {
+    // The bundled demos keep working while the database is unreachable.
+    const bundled = listBundledBuildings();
+    if (bundled.length === 0) throw err;
+    console.error('listBuildings: database unavailable, serving bundled buildings only:', err);
+    rows = [];
+  }
   const inDb = new Set(rows.map((r) => r.id));
   const bundled = listBundledBuildings().filter((b) => !inDb.has(b.id));
   return [...rows, ...bundled].sort((a, b) => a.name.localeCompare(b.name));
@@ -36,14 +45,22 @@ export async function listBuildings(): Promise<BuildingIndexEntry[]> {
 
 // ─── Get full building config by ID ──────────────────────────────────────────
 export async function getBuildingById(id: string): Promise<BuildingConfig | null> {
-  const buildings = await sql`SELECT * FROM buildings WHERE id = ${id}`;
-  if (buildings.length === 0) return getBundledBuilding(id);
+  let buildings, floors, sensors, nodes, pipes;
+  try {
+    buildings = await sql`SELECT * FROM buildings WHERE id = ${id}`;
+    if (buildings.length === 0) return getBundledBuilding(id);
+    floors = await sql`SELECT * FROM floors WHERE building_id = ${id} ORDER BY sort_order`;
+    sensors = await sql`SELECT * FROM sensors WHERE building_id = ${id}`;
+    nodes = await sql`SELECT * FROM system_nodes WHERE building_id = ${id}`;
+    pipes = await sql`SELECT * FROM system_pipes WHERE building_id = ${id}`;
+  } catch (err) {
+    // A bundled demo keeps working while the database is unreachable.
+    const bundled = getBundledBuilding(id);
+    if (!bundled) throw err;
+    console.error(`getBuildingById(${id}): database unavailable, serving the bundled copy:`, err);
+    return bundled;
+  }
   const b = buildings[0];
-
-  const floors = await sql`SELECT * FROM floors WHERE building_id = ${id} ORDER BY sort_order`;
-  const sensors = await sql`SELECT * FROM sensors WHERE building_id = ${id}`;
-  const nodes = await sql`SELECT * FROM system_nodes WHERE building_id = ${id}`;
-  const pipes = await sql`SELECT * FROM system_pipes WHERE building_id = ${id}`;
 
   // Group sensors by floor
   const sensorsByFloor = new Map<string, typeof sensors>();

@@ -90,6 +90,15 @@ export class MemoryStore implements MonitoringStore {
     return { ...stored };
   }
 
+  async addActionUnlessActedSince(input: NewAction, since: string): Promise<StoredAction | null> {
+    this.check();
+    const later = this.actions.some(
+      (a) => a.alertId === input.alertId && a.scope === input.scope
+        && this.actionBuilding.get(a.id) === input.buildingId && a.createdAt > since,
+    );
+    return later ? null : this.addAction(input);
+  }
+
   async purgeSimulated(before: Date): Promise<void> {
     this.check();
     this.writes++;

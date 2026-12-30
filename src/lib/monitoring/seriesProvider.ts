@@ -31,8 +31,9 @@ function ensureRealSensorsTable(): Promise<void> {
 
 /**
  * Real readings of a building's sensors in 5-minute buckets for the 48 h
- * ending `now` — one query for the whole building. Any failure (the
- * `sensor_readings` table may not exist) means "no real data".
+ * ending `now` — one query for the whole building. A missing
+ * `sensor_readings` table means "no real data"; any other failure is thrown,
+ * because an unanswered query says nothing about whether sensors reported.
  */
 export async function fetchRealReadings(building: BuildingConfig, now: number): Promise<RealReadings> {
   const readings: RealReadings = new Map();
@@ -63,10 +64,27 @@ export async function fetchRealReadings(building: BuildingConfig, now: number): 
       if (!buckets) readings.set(id, (buckets = []));
       buckets.push({ time: Number(r.bucket) * STEP_MS, avg, max: Number(r.max), first: Number(r.first), last: Number(r.last) });
     }
-  } catch {
-    return new Map();
+  } catch (err) {
+    if (isMissingTable(err)) return new Map();
+    throw err;
   }
   return readings;
+}
+
+/** Postgres "undefined_table": the readings hypertable has not been created yet. */
+function isMissingTable(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '42P01';
+}
+
+/** Whether a sensor has ever delivered real readings. Failures mean "not known". */
+export async function isKnownRealSensor(sensorId: string): Promise<boolean> {
+  try {
+    await ensureRealSensorsTable();
+    const rows = await sql`SELECT 1 FROM real_sensors WHERE sensor_id = ${sensorId} LIMIT 1`;
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /** Sensors of the building that have delivered real readings at some point. Failures mean "none known". */
@@ -100,7 +118,21 @@ export async function loadBuildingSeries(
   now: number,
   simulation: SimulationState = {},
 ): Promise<BuildingSeries> {
-  const [real, known] = await Promise.all([fetchRealReadings(building, now), knownRealSensors(building.id)]);
+  const [readings, known] = await Promise.all([
+    fetchRealReadings(building, now).catch((err: unknown) => ({ failed: err })),
+    knownRealSensors(building.id),
+  ]);
+  let real: RealReadings;
+  if (readings instanceof Map) {
+    real = readings;
+  } else {
+    // Without an answer, sensors on real readings would all look silent (false
+    // "offline" alerts, real alerts flipped to "cleared"): refuse to evaluate.
+    // With no such sensors the building is synthetic anyway.
+    if (known.size > 0) throw readings.failed;
+    console.error('monitoring: real readings unavailable, using synthetic telemetry:', readings.failed);
+    real = new Map();
+  }
   // Written only when a sensor delivers real readings for the first time.
   const fresh = [...real.keys()].filter((id) => !known.has(id));
   if (fresh.length > 0) await rememberRealSensors(building.id, fresh);

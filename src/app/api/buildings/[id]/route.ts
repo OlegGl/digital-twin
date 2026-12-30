@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { BuildingConfigSchema } from '@/lib/buildingSchema';
 import { getBuildingById, saveBuildingConfig, deleteBuilding } from '@/lib/dbQueries';
+import { getBundledBuilding } from '@/lib/bundledBuildings';
 
 // GET /api/buildings/[id]
 export async function GET(
@@ -45,6 +46,10 @@ export async function DELETE(
   const { id } = await params;
   try {
     await deleteBuilding(id);
+    // A built-in demo cannot be removed: without a saved copy the bundled one is served again.
+    if (getBundledBuilding(id)) {
+      return NextResponse.json({ ok: true, reset: true, message: 'Built-in demo building: saved changes were removed and it was reset to its original version.' });
+    }
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error(`DELETE /api/buildings/${id} error:`, err);

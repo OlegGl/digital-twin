@@ -80,7 +80,9 @@ function HomeInner() {
     () => (selectedSensorId ? sensors.find((s) => s.id === selectedSensorId) ?? null : null),
     [sensors, selectedSensorId],
   );
-  const selectedAlert = selectedSensor ? alerts.open.find((a) => a.sensorId === selectedSensor.id) ?? null : null;
+  // The open alert of the selected point — one whose fault is present before one that has returned to normal.
+  const selectedOpen = selectedSensor ? alerts.open.filter((a) => a.sensorId === selectedSensor.id) : [];
+  const selectedAlert = selectedOpen.find((a) => a.condition === 'active') ?? selectedOpen[0] ?? null;
 
   const selectSensor = useCallback((sensor: Sensor | null) => {
     setSelectedSensorId(sensor ? sensor.id : null);
@@ -118,7 +120,7 @@ function HomeInner() {
   const selectedLimits = useMemo(() => (selectedConfig ? sensorLimits(selectedConfig) : []), [selectedConfig]);
   // Still in alarm but its alert was resolved: keep the link to that alert.
   const resolvedActiveAlert =
-    selectedSensor && !selectedAlert && sensorStatus?.[selectedSensor.id]
+    selectedSensor && selectedAlert?.condition !== 'active' && sensorStatus?.[selectedSensor.id]
       ? alerts.data?.alerts.find(
           (a) => a.sensorId === selectedSensor.id && a.workflow === 'resolved' && a.condition === 'active',
         ) ?? null

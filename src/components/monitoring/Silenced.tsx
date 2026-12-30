@@ -19,7 +19,7 @@ export interface SilencedFault {
 
 export function silencedFaults(data: AlertsResponse | null | undefined, open: Alert[]): SilencedFault[] {
   if (!data) return [];
-  const covered = new Set(open.map((a) => a.sensorId));
+  const covered = new Set(open.filter((a) => a.condition === 'active').map((a) => a.sensorId));
   return Object.keys(data.sensorStatus ?? {})
     .filter((id) => !covered.has(id))
     .map((sensorId) => {

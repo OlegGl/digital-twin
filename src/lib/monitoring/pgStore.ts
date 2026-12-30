@@ -196,6 +196,35 @@ export const pgStore: MonitoringStore = {
     return toAction((inserted as Record<string, unknown>[])[0]);
   },
 
+  async addActionUnlessActedSince(input: NewAction, since: string): Promise<StoredAction | null> {
+    await ensureMonitoringTables();
+    // One statement: the insert happens only while no later action exists, and
+    // the advisory lock makes concurrent callers for the same alert take turns.
+    const lockKey = `${input.buildingId}|${input.scope}|${input.alertId}`;
+    const [, inserted] = await sql.transaction([
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
+      sql`
+        INSERT INTO alert_actions (id, building_id, alert_id, action, actor, note, scope)
+        SELECT ${randomUUID()}, ${input.buildingId}, ${input.alertId}, ${input.action}, ${input.actor},
+               ${input.note ?? null}, ${input.scope}
+        WHERE NOT EXISTS (
+          SELECT 1 FROM alert_actions
+          WHERE building_id = ${input.buildingId} AND scope = ${input.scope} AND alert_id = ${input.alertId}
+            -- the given time is cut to milliseconds, the stored one is finer
+            AND created_at >= ${since}::timestamptz + interval '1 millisecond'
+        )
+        RETURNING id, alert_id, action, actor, note, scope, created_at
+      `,
+    ]);
+    const row = (inserted as Record<string, unknown>[])[0];
+    if (!row) return null;
+    await sql`
+      UPDATE alerts SET workflow = ${input.workflow}, updated_at = now()
+      WHERE building_id = ${input.buildingId} AND scope = ${input.scope} AND id = ${input.alertId}
+    `;
+    return toAction(row);
+  },
+
   async purgeSimulated(before: Date): Promise<void> {
     await ensureMonitoringTables();
     const cutoff = before.toISOString();
