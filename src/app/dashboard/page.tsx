@@ -11,6 +11,8 @@ import { SiteConditions, SystemRealContext } from '@/components/realworld/RealWo
 import type { RealWorldResponse } from '@/lib/realworld/types';
 import { OriginIcon, OriginLegend, SensorsOrigin, sensorOrigin, type DataOrigin } from '@/components/DataOrigin';
 import { useRealWorld } from '@/lib/realworld/client';
+import { PlantModel } from '@/components/model/PlantModel';
+import { useModel } from '@/lib/model/client';
 import HealthOverview, { GroupGlyph, groupState, groupTileClass, silencedSensorIds } from '@/components/monitoring/HealthOverview';
 import SensorTrendChart from '@/components/monitoring/SensorTrendChart';
 import { headroom, limitSummary, sensorLimits } from '@/components/monitoring/sensorLimits';
@@ -411,6 +413,7 @@ export default function Dashboard() {
   const range = RANGES[rangeIdx];
 
   const realWorld = useRealWorld(building?.id);
+  const model = useModel(building?.id);
   const points = useMemo(() => (building ? locate(building) : []), [building]);
   const totalSqft = useMemo(() => building?.floors.reduce((s, f) => s + f.sqft, 0) ?? 0, [building]);
 
@@ -490,6 +493,9 @@ export default function Dashboard() {
 
       {/* Real conditions at and around the site, in the same tile shape */}
       {realWorld.data && <SiteConditions data={realWorld.data} />}
+
+      {/* What the plant should be doing: the behaviour model, driven by real weather where there is any */}
+      {model.data && <PlantModel model={model.data} />}
 
       {/* Time range for the charts below */}
       <div className="mb-4 flex items-center gap-2 overflow-x-auto scrollbar-none">
