@@ -4,10 +4,18 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import BuildingSelector from './buildings/BuildingSelector';
+import { useSelectedBuildingId } from '@/lib/buildingStore';
+import { useAlerts } from '@/lib/monitoring/client';
 
 export default function Nav() {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [buildingId] = useSelectedBuildingId();
+  const alerts = useAlerts(buildingId);
+  const openCount = alerts.open.length;
+  const hasCritical = alerts.open.some((a) => a.severity === 'critical');
+  const unknown = !alerts.data && !!alerts.error;
+  const alertsActive = pathname === '/alerts';
 
   const links = [
     { href: '/', label: '3D View' },
@@ -42,10 +50,50 @@ export default function Nav() {
         ))}
       </div>
 
+      {/* Alerts — always visible, on every screen size */}
+      <Link
+        href="/alerts"
+        data-testid="nav-alerts-link"
+        onClick={() => setMenuOpen(false)}
+        aria-label={
+          unknown
+            ? 'Alerts — monitoring data unavailable'
+            : openCount > 0
+              ? `Alerts — ${openCount} open${hasCritical ? ', critical' : ''}`
+              : 'Alerts — none open'
+        }
+        className={`ml-auto md:ml-0 flex min-h-[44px] md:min-h-0 items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+          alertsActive
+            ? 'bg-blue-600/20 text-blue-400'
+            : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
+        }`}
+      >
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+        </svg>
+        <span>Alerts</span>
+        {/* Fixed-width slot so the bar does not shift when the count appears. */}
+        <span className="inline-flex min-w-[1.5rem] justify-center" aria-live="polite" aria-atomic="true">
+          {openCount > 0 ? (
+            <span
+              data-testid="nav-alert-count"
+              data-severity={hasCritical ? 'critical' : 'warning'}
+              className={`min-w-[1.25rem] rounded-full px-1.5 text-center text-[11px] font-bold leading-5 tabular-nums ${
+                hasCritical ? 'bg-red-500 text-white' : 'bg-amber-400 text-black'
+              }`}
+            >
+              {openCount}
+            </span>
+          ) : unknown ? (
+            <span className="text-[11px] font-bold text-orange-300" title="Monitoring data unavailable">?</span>
+          ) : null}
+        </span>
+      </Link>
+
       {/* Mobile hamburger */}
       <button
         onClick={() => setMenuOpen(!menuOpen)}
-        className="md:hidden ml-auto min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-400 hover:text-white transition-colors"
+        className="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-gray-400 hover:text-white transition-colors"
         aria-label="Menu"
       >
         {menuOpen ? (

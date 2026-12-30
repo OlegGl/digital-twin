@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { useEffect, useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
 import { OrbitControls } from '@react-three/drei';
 import { Sensor, SensorType, SystemNode, MEPSystem } from '@/types';
-import { defaultBuilding } from '@/data/building';
+import { sensorsFromConfig } from './sceneData';
 import { getMEPSystems } from '@/data/mepSystems';
 import type { BuildingConfig } from '@/lib/buildingSchema';
 import BuildingModel from './BuildingModel';
@@ -22,6 +23,55 @@ interface Props {
   visibleSystems: Set<SensorType>;
   onNodeSelect: (node: SystemNode) => void;
   buildingConfig?: BuildingConfig | null;
+  /** Computed live status per sensor id (only sensors that are not normal). */
+  sensorStatus?: Record<string, 'warning' | 'alert'>;
+  selectedSensorId?: string | null;
+  /** Move the camera to this sensor; change `nonce` to repeat the move. */
+  focus?: { sensorId: string; nonce: number } | null;
+}
+
+const NO_STATUS: Record<string, 'warning' | 'alert'> = {};
+
+/** Glides the orbit target to a point and the camera to a close three-quarter view of it. */
+function CameraFocus({ x, y, z, nonce }: { x: number; y: number; z: number; nonce: number }) {
+  const controls = useThree((s) => s.controls);
+  const get = useThree((s) => s.get);
+  const anim = useRef<{ target: THREE.Vector3; position: THREE.Vector3 } | null>(null);
+
+  useEffect(() => {
+    if (!controls) return;
+    const { camera } = get();
+    const orbit = controls as unknown as { target: THREE.Vector3 };
+    const target = new THREE.Vector3(x, y, z);
+    const offset = camera.position.clone().sub(orbit.target);
+    const distance = THREE.MathUtils.clamp(offset.length() * 0.5, 190, 320);
+    offset.normalize();
+    if (offset.y < 0.4) {
+      offset.y = 0.4;
+      offset.normalize();
+    }
+    anim.current = { target, position: target.clone().add(offset.multiplyScalar(distance)) };
+    // The operator takes over as soon as they touch the view.
+    const cancel = () => {
+      anim.current = null;
+    };
+    const events = controls as unknown as THREE.EventDispatcher<{ start: object }>;
+    events.addEventListener('start', cancel);
+    return () => events.removeEventListener('start', cancel);
+  }, [controls, get, x, y, z, nonce]);
+
+  useFrame((state, dt) => {
+    const a = anim.current;
+    const orbit = state.controls as unknown as { target: THREE.Vector3; update: () => void } | null;
+    if (!a || !orbit) return;
+    const k = 1 - Math.exp(-Math.min(dt, 0.1) * 4.5);
+    orbit.target.lerp(a.target, k);
+    state.camera.position.lerp(a.position, k);
+    orbit.update();
+    if (state.camera.position.distanceTo(a.position) < 0.4) anim.current = null;
+  });
+
+  return null;
 }
 
 export default function BuildingScene({
@@ -30,26 +80,13 @@ export default function BuildingScene({
   visibleSystems,
   onNodeSelect,
   buildingConfig,
+  sensorStatus = NO_STATUS,
+  selectedSensorId = null,
+  focus = null,
 }: Props) {
   // Convert BuildingConfig sensors to the Sensor[] format expected by existing components
-  const allSensors: Sensor[] = useMemo(() => {
-    if (buildingConfig) {
-      return buildingConfig.floors.flatMap((f) =>
-        f.sensors.map((s) => ({
-          id: s.id,
-          name: s.name,
-          type: s.type,
-          floorId: f.id,
-          position: s.position,
-          unit: s.unit,
-          min: s.min,
-          max: s.max,
-          status: s.status,
-        })),
-      );
-    }
-    return defaultBuilding.floors.flatMap((f) => f.sensors);
-  }, [buildingConfig]);
+  const allSensors: Sensor[] = useMemo(() => sensorsFromConfig(buildingConfig), [buildingConfig]);
+  const focusSensor = focus ? allSensors.find((s) => s.id === focus.sensorId) : undefined;
 
   // Convert BuildingConfig systems to MEPSystem[] format
   const mepSystems: MEPSystem[] = useMemo(() => {
@@ -127,17 +164,45 @@ export default function BuildingScene({
             onNodeSelect={onNodeSelect}
             mepSystems={mepSystems}
           />
+          {/* X-ray hides ordinary sensors, but a point in alarm (or the selected one) stays visible. */}
+          {allSensors
+            .filter((sensor) => sensorStatus[sensor.id] || sensor.id === selectedSensorId)
+            .map((sensor) => (
+              <SensorCube
+                key={sensor.id}
+                sensor={sensor}
+                onClick={onSensorSelect}
+                status={sensorStatus[sensor.id] ?? 'normal'}
+                selected={sensor.id === selectedSensorId}
+              />
+            ))}
         </>
       ) : (
         <>
           {dataDriven ? <ConfigBuildingModel config={buildingConfig} /> : <BuildingModel />}
           {allSensors.map((sensor) => (
-            <SensorCube key={sensor.id} sensor={sensor} onClick={onSensorSelect} />
+            <SensorCube
+              key={sensor.id}
+              sensor={sensor}
+              onClick={onSensorSelect}
+              status={sensorStatus[sensor.id] ?? 'normal'}
+              selected={sensor.id === selectedSensorId}
+            />
           ))}
         </>
       )}
 
+      {focusSensor && focus && (
+        <CameraFocus
+          x={focusSensor.position.x}
+          y={focusSensor.position.y}
+          z={focusSensor.position.z}
+          nonce={focus.nonce}
+        />
+      )}
+
       <OrbitControls
+        makeDefault
         enablePan
         enableZoom
         enableRotate

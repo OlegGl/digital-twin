@@ -1,7 +1,12 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import Link from 'next/link';
 import { useSelectedBuildingId } from '@/lib/buildingStore';
+import { useAlerts } from '@/lib/monitoring/client';
+import type { Alert } from '@/lib/monitoring/types';
+import HealthOverview from '@/components/monitoring/HealthOverview';
+import { alertHref, sensorHref, statusClasses, statusLabel, type LiveStatus } from '@/components/monitoring/format';
 import type { BuildingConfig, SensorConfig } from '@/lib/buildingSchema';
 import { SensorType, SENSOR_COLORS, SENSOR_LABELS, SENSOR_UNITS, TelemetryPoint } from '@/types';
 import {
@@ -87,6 +92,8 @@ function SensorDrillDown({
   selectedSensor,
   onSelectSensor,
   rangeMs,
+  sensorStatus,
+  openAlerts,
 }: {
   system: SensorType;
   sensors: SensorConfig[];
@@ -94,8 +101,12 @@ function SensorDrillDown({
   selectedSensor: SensorConfig | null;
   onSelectSensor: (s: SensorConfig | null) => void;
   rangeMs: number;
+  /** Computed live status from /api/alerts; null while it is unknown. */
+  sensorStatus: Record<string, 'warning' | 'alert'> | null;
+  openAlerts: Alert[];
 }) {
   const color = SENSOR_COLORS[system];
+  const liveStatus = (id: string): LiveStatus | null => (sensorStatus ? sensorStatus[id] ?? 'normal' : null);
 
   // Group sensors by floor
   const sensorsByFloor = useMemo(() => {
@@ -141,9 +152,13 @@ function SensorDrillDown({
               <div className="px-4 py-2 bg-[#0d0d14]">
                 <span className="text-[10px] font-medium text-gray-500 uppercase tracking-wider">{floorName}</span>
               </div>
-              {floorSensors.map((sensor) => (
+              {floorSensors.map((sensor) => {
+                const status = liveStatus(sensor.id);
+                return (
                 <button
                   key={sensor.id}
+                  data-sensor-id={sensor.id}
+                  data-status={status ?? 'unknown'}
                   onClick={() => onSelectSensor(sensor)}
                   className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] hover:bg-[#16161f] active:bg-[#1a1a24] transition-colors text-left"
                 >
@@ -156,24 +171,27 @@ function SensorDrillDown({
                     <div className="text-[10px] text-gray-500">{sensor.unit} · Range: {sensor.min}–{sensor.max}</div>
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${
-                      sensor.status === 'normal' ? 'text-green-400 bg-green-400/10' :
-                      sensor.status === 'warning' ? 'text-yellow-400 bg-yellow-400/10' :
-                      'text-red-400 bg-red-400/10'
-                    }`}>
-                      {sensor.status}
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${status ? statusClasses(status) : 'text-gray-500 bg-white/5'}`}>
+                      {status ? statusLabel(status) : 'Unknown'}
                     </span>
                     <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                     </svg>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           ))}
         </div>
       ) : (
-        <SensorDetail sensor={selectedSensor} rangeMs={rangeMs} color={color} />
+        <SensorDetail
+          sensor={selectedSensor}
+          rangeMs={rangeMs}
+          color={color}
+          status={liveStatus(selectedSensor.id)}
+          alert={openAlerts.find((a) => a.sensorId === selectedSensor.id)}
+        />
       )}
     </div>
   );
@@ -185,10 +203,14 @@ function SensorDetail({
   sensor,
   rangeMs,
   color,
+  status,
+  alert,
 }: {
   sensor: SensorConfig;
   rangeMs: number;
   color: string;
+  status: LiveStatus | null;
+  alert?: Alert;
 }) {
   const mounted = useMounted();
   const [telemetry, setTelemetry] = useState<TelemetryPoint[]>([]);
@@ -226,14 +248,28 @@ function SensorDetail({
           <div className="w-3 h-3 rounded-full" style={{ backgroundColor: color }} />
           <h3 className="text-base font-semibold text-white">{sensor.name}</h3>
         </div>
-        <span className={`text-xs px-2 py-1 rounded self-start ${
-          sensor.status === 'normal' ? 'text-green-400 bg-green-400/10' :
-          sensor.status === 'warning' ? 'text-yellow-400 bg-yellow-400/10' :
-          'text-red-400 bg-red-400/10'
-        }`}>
-          {sensor.status}
+        <span className={`text-xs px-2 py-1 rounded self-start ${status ? statusClasses(status) : 'text-gray-500 bg-white/5'}`}>
+          {status ? statusLabel(status) : 'Unknown'}
         </span>
+        <Link href={sensorHref(sensor.id)} className="text-xs text-blue-400 hover:text-blue-300 sm:ml-auto">
+          View in 3D →
+        </Link>
       </div>
+
+      {alert && (
+        <Link
+          href={alertHref(alert.id)}
+          className={`mb-4 block rounded-lg border px-3 py-2 text-sm ${
+            alert.severity === 'critical'
+              ? 'border-red-500/50 bg-red-500/10 text-red-100'
+              : 'border-amber-500/50 bg-amber-500/10 text-amber-100'
+          }`}
+        >
+          <span className="font-semibold uppercase text-[10px] tracking-wide">{alert.severity} alert</span>
+          <span className="block">{alert.title}</span>
+          <span className="block text-xs opacity-80">Open the alert for the runbook →</span>
+        </Link>
+      )}
 
       {/* Stats row */}
       {stats && (
@@ -273,7 +309,10 @@ function SensorDetail({
               <YAxis
                 stroke="#333"
                 tick={{ fontSize: 10, fill: '#555' }}
-                domain={[sensor.min, sensor.max]}
+                domain={[
+                  (dataMin: number) => Math.floor(Math.min(dataMin, sensor.min)),
+                  (dataMax: number) => Math.ceil(Math.max(dataMax, sensor.max)),
+                ]}
               />
               <Tooltip
                 contentStyle={chartTooltipStyle}
@@ -347,6 +386,8 @@ function formatTime(v: string) {
 export default function Dashboard() {
   const [selectedId] = useSelectedBuildingId();
   const [building, setBuilding] = useState<BuildingConfig | null>(null);
+  const alerts = useAlerts(selectedId);
+  const sensorStatus = alerts.data ? alerts.data.sensorStatus : null;
 
   const [selectedSystem, setSelectedSystem] = useState<SensorType | null>(null);
   const [selectedSensor, setSelectedSensor] = useState<SensorConfig | null>(null);
@@ -416,7 +457,7 @@ export default function Dashboard() {
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto overflow-y-auto h-full" style={{ minHeight: 0 }}>
       {/* Building summary */}
-      <div className="bg-[#111118] rounded-lg border border-gray-800 p-4 md:p-6 mb-6">
+      <div className="bg-[#111118] rounded-lg border border-gray-800 p-4 md:p-6 mb-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-xl font-bold text-white">{building.name}</h1>
@@ -443,6 +484,9 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* Monitoring first: is anything wrong, where, how bad */}
+      <HealthOverview building={building} alerts={alerts} />
+
       {/* Time range selector */}
       <div className="flex items-center gap-2 mb-6 overflow-x-auto scrollbar-none">
         <span className="text-xs text-gray-500 mr-2 flex-shrink-0">Time Range</span>
@@ -466,9 +510,14 @@ export default function Dashboard() {
         {systemTypes.map((t) => {
           const sensors = sensorsByType(t);
           const isSelected = selectedSystem === t;
+          const inAlert = sensorStatus ? sensors.filter((s) => sensorStatus[s.id] === 'alert').length : 0;
+          const inWarning = sensorStatus ? sensors.filter((s) => sensorStatus[s.id] === 'warning').length : 0;
+          const systemStatus = !sensorStatus ? 'unknown' : inAlert ? 'alert' : inWarning ? 'warning' : 'normal';
           return (
             <button
               key={t}
+              data-testid={`system-card-${t}`}
+              data-status={systemStatus}
               onClick={() => {
                 setSelectedSystem(isSelected ? null : t);
                 setSelectedSensor(null);
@@ -476,7 +525,11 @@ export default function Dashboard() {
               className={`bg-[#111118] rounded-lg border p-3 text-left transition-all min-h-[44px] ${
                 isSelected
                   ? 'border-blue-500 ring-1 ring-blue-500/30'
-                  : 'border-gray-800 hover:border-gray-600 active:border-gray-500'
+                  : systemStatus === 'alert'
+                    ? 'border-red-500/60 hover:border-red-400'
+                    : systemStatus === 'warning'
+                      ? 'border-amber-500/60 hover:border-amber-400'
+                      : 'border-gray-800 hover:border-gray-600 active:border-gray-500'
               }`}
             >
               <div className="flex items-center gap-2 mb-2">
@@ -489,7 +542,15 @@ export default function Dashboard() {
                 )}
               </div>
               <div className="text-lg font-bold text-white">{sensors.length}</div>
-              <div className="text-[10px] text-green-400">● All Normal</div>
+              {systemStatus === 'unknown' ? (
+                <div className="text-[10px] text-gray-500">– Status unknown</div>
+              ) : systemStatus === 'normal' ? (
+                <div className="text-[10px] text-green-400">● All normal</div>
+              ) : (
+                <div className={`text-[10px] font-medium ${systemStatus === 'alert' ? 'text-red-300' : 'text-amber-300'}`}>
+                  ▲ {[inAlert ? `${inAlert} in alarm` : '', inWarning ? `${inWarning} warning` : ''].filter(Boolean).join(' · ')}
+                </div>
+              )}
             </button>
           );
         })}
@@ -504,6 +565,8 @@ export default function Dashboard() {
           selectedSensor={selectedSensor}
           onSelectSensor={setSelectedSensor}
           rangeMs={range.ms}
+          sensorStatus={sensorStatus}
+          openAlerts={alerts.open}
         />
       )}
 

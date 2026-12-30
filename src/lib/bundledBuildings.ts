@@ -39,3 +39,14 @@ export function findBundledSensorType(sensorId: string): string | null {
   }
   return null;
 }
+
+/** A bundled sensor's full configuration (type, range, role, alarm limits). */
+export function findBundledSensor(sensorId: string): BuildingConfig['floors'][number]['sensors'][number] | null {
+  for (const config of load().values()) {
+    for (const floor of config.floors) {
+      const sensor = floor.sensors.find((s) => s.id === sensorId);
+      if (sensor) return sensor;
+    }
+  }
+  return null;
+}

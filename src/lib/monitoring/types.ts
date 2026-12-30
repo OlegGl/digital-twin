@@ -155,6 +155,12 @@ export interface ScenarioDefinition {
 export interface ScenarioRun {
   startedAt: number; // fault onset (already backdated)
   endedAt?: number; // fault repaired — telemetry returns to normal from here
+  /**
+   * Unique per start. Operator actions on alerts raised by a simulated fault are
+   * scoped to this id, so two people (or two test runs) simulating the same
+   * scenario never share acknowledgements or history.
+   */
+  runId?: string;
 }
 
 /** Simulation state, carried in the `dt_sim` cookie as URL-encoded JSON. */

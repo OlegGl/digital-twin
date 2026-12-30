@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { generateTelemetry } from '@/data/telemetry';
 import { SensorType } from '@/types';
-import { findSensorTypeById } from '@/lib/dbQueries';
+import { findSensorMetaById } from '@/lib/dbQueries';
+import { parseSimulation } from '@/lib/monitoring/scenarios';
+import { SIM_COOKIE } from '@/lib/monitoring/types';
 import { sql } from '@/lib/db';
 
 export async function GET(request: NextRequest) {
@@ -18,8 +20,8 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const sensorType = await findSensorTypeById(sensorId);
-  if (!sensorType) {
+  const sensor = await findSensorMetaById(sensorId);
+  if (!sensor) {
     return NextResponse.json({ error: 'Sensor not found' }, { status: 404 });
   }
 
@@ -33,8 +35,18 @@ export async function GET(request: NextRequest) {
     // Fall through to fake data if hypertable doesn't exist yet or query fails
   }
 
-  // Fallback to PRNG-generated telemetry
-  const data = generateTelemetry(sensorId, sensorType as SensorType, from, to, interval);
+  // Fallback to synthetic telemetry: shaped by the sensor's range / rating, with
+  // any running fault scenario (simulation cookie) applied on top.
+  const simulation = parseSimulation(request.cookies.get(SIM_COOKIE)?.value);
+  const data = generateTelemetry(
+    sensorId,
+    sensor.type as SensorType,
+    from,
+    to,
+    Number.isFinite(interval) && interval > 0 ? interval : 15,
+    sensor,
+    simulation,
+  );
   return NextResponse.json(data);
 }
 

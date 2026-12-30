@@ -88,6 +88,7 @@ export function parseSimulation(raw: string | undefined | null): SimulationState
       state[key] = {
         startedAt: run.startedAt,
         ...(typeof run.endedAt === 'number' && Number.isFinite(run.endedAt) ? { endedAt: run.endedAt } : {}),
+        ...(typeof run.runId === 'string' && /^[a-z0-9-]{1,32}$/.test(run.runId) ? { runId: run.runId } : {}),
       };
     }
     return state;
@@ -102,7 +103,8 @@ export function serializeSimulation(state: SimulationState): string {
 
 /** Start a scenario: the fault onset is backdated so it is detectable at once. */
 export function startScenario(state: SimulationState, id: ScenarioId, now: number): SimulationState {
-  return { ...state, [id]: { startedAt: now - getScenario(id).backdateMinutes * 60_000 } };
+  const runId = `${now.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return { ...state, [id]: { startedAt: now - getScenario(id).backdateMinutes * 60_000, runId } };
 }
 
 /** Stop a scenario: the fault is repaired and telemetry is normal from `now` on. */

@@ -1,9 +1,14 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { Suspense, useState, useCallback, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
-import { Sensor, SensorType, SystemNode, MEPSystem } from '@/types';
+import { useSearchParams } from 'next/navigation';
+import { Sensor, SensorType, SystemNode } from '@/types';
 import { useSelectedBuildingId } from '@/lib/buildingStore';
+import { useAlerts } from '@/lib/monitoring/client';
+import type { Alert } from '@/lib/monitoring/types';
+import SceneAlertsOverlay from '@/components/monitoring/SceneAlertsOverlay';
+import { sensorPlace, sensorsFromConfig } from '@/components/building/sceneData';
 import type { BuildingConfig } from '@/lib/buildingSchema';
 import Legend from '@/components/building/Legend';
 import SensorPanel from '@/components/building/SensorPanel';
@@ -21,14 +26,51 @@ const BuildingScene = dynamic(() => import('@/components/building/BuildingScene'
 
 const MEP_TYPES = new Set([SensorType.ELECTRICAL, SensorType.HVAC, SensorType.WATER, SensorType.GAS]);
 
-export default function Home() {
-  const [selectedSensor, setSelectedSensor] = useState<Sensor | null>(null);
+function setSensorParam(sensorId: string | null) {
+  // Keep the address shareable without a navigation (Next syncs useSearchParams).
+  const url = new URL(window.location.href);
+  if (sensorId) url.searchParams.set('sensor', sensorId);
+  else url.searchParams.delete('sensor');
+  window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+}
+
+function HomeInner() {
+  const searchParams = useSearchParams();
+  const sensorParam = searchParams.get('sensor');
+  // `/?sensor=<id>` selects that sensor on load and points the camera at it.
+  const [selectedSensorId, setSelectedSensorId] = useState<string | null>(sensorParam);
+  const [focus, setFocus] = useState<{ sensorId: string; nonce: number } | null>(
+    sensorParam ? { sensorId: sensorParam, nonce: 0 } : null,
+  );
   const [selectedNode, setSelectedNode] = useState<SystemNode | null>(null);
   const [showConfig, setShowConfig] = useState(false);
   const [wireframeMode, setWireframeMode] = useState(false);
   const [visibleSystems, setVisibleSystems] = useState<Set<SensorType>>(new Set(MEP_TYPES));
   const [selectedId] = useSelectedBuildingId();
   const [buildingConfig, setBuildingConfig] = useState<BuildingConfig | null>(null);
+  const alerts = useAlerts(selectedId);
+  const sensorStatus = alerts.data?.sensorStatus;
+  const alertSensorCount = sensorStatus ? Object.keys(sensorStatus).length : 0;
+
+  const sensors = useMemo(() => sensorsFromConfig(buildingConfig), [buildingConfig]);
+  const selectedSensor = useMemo(
+    () => (selectedSensorId ? sensors.find((s) => s.id === selectedSensorId) ?? null : null),
+    [sensors, selectedSensorId],
+  );
+  const selectedAlert = selectedSensor ? alerts.open.find((a) => a.sensorId === selectedSensor.id) ?? null : null;
+
+  const selectSensor = useCallback((sensor: Sensor | null) => {
+    setSelectedSensorId(sensor ? sensor.id : null);
+    if (sensor) setSelectedNode(null);
+    setSensorParam(sensor ? sensor.id : null);
+  }, []);
+
+  const focusAlert = useCallback((alert: Alert) => {
+    setSelectedSensorId(alert.sensorId);
+    setSelectedNode(null);
+    setFocus((prev) => ({ sensorId: alert.sensorId, nonce: (prev?.nonce ?? 0) + 1 }));
+    setSensorParam(alert.sensorId);
+  }, []);
 
   // Load building config when selection changes
   useEffect(() => {
@@ -43,11 +85,8 @@ export default function Home() {
   }, [selectedId]);
 
   const toggleWireframe = useCallback(() => {
-    setWireframeMode((prev) => {
-      if (!prev) setSelectedSensor(null);
-      else setSelectedNode(null);
-      return !prev;
-    });
+    setWireframeMode((prev) => !prev);
+    setSelectedNode(null);
   }, []);
 
   const toggleSystem = useCallback((type: SensorType) => {
@@ -61,17 +100,30 @@ export default function Home() {
 
   const handleNodeSelect = useCallback((node: SystemNode) => {
     setSelectedNode(node);
+    setSelectedSensorId(null);
+    setSensorParam(null);
   }, []);
 
   return (
-    <div className="relative w-full h-full overflow-hidden">
+    <div
+      data-testid="scene-root"
+      data-alert-sensor-count={alertSensorCount}
+      data-selected-sensor={selectedSensor?.id ?? ''}
+      data-monitoring={alerts.data ? 'ok' : alerts.error ? 'unavailable' : 'loading'}
+      className="relative w-full h-full overflow-hidden"
+    >
       <BuildingScene
-        onSensorSelect={setSelectedSensor}
+        onSensorSelect={selectSensor}
         wireframeMode={wireframeMode}
         visibleSystems={visibleSystems}
         onNodeSelect={handleNodeSelect}
         buildingConfig={buildingConfig}
+        sensorStatus={sensorStatus}
+        selectedSensorId={selectedSensor?.id ?? null}
+        focus={focus}
       />
+
+      <SceneAlertsOverlay alerts={alerts} selectedSensorId={selectedSensor?.id ?? null} onSelect={focusAlert} />
 
       <Legend
         wireframeMode={wireframeMode}
@@ -79,11 +131,18 @@ export default function Home() {
         onToggleSystem={toggleSystem}
       />
 
-      {selectedSensor && !wireframeMode && (
-        <SensorPanel sensor={selectedSensor} onClose={() => setSelectedSensor(null)} />
+      {selectedSensor && (
+        <SensorPanel
+          sensor={selectedSensor}
+          onClose={() => selectSensor(null)}
+          status={alerts.data ? alerts.data.sensorStatus[selectedSensor.id] ?? 'normal' : null}
+          alert={selectedAlert}
+          place={sensorPlace(buildingConfig, selectedSensor.floorId)}
+          refreshKey={alerts.data?.generatedAt ?? ''}
+        />
       )}
 
-      {selectedNode && wireframeMode && (
+      {selectedNode && wireframeMode && !selectedSensor && (
         <SystemNodePanel node={selectedNode} onClose={() => setSelectedNode(null)} />
       )}
 
@@ -116,5 +175,19 @@ export default function Home() {
 
       {showConfig && <Configurator onClose={() => setShowConfig(false)} config={buildingConfig} />}
     </div>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense
+      fallback={
+        <div className="w-full h-full flex items-center justify-center bg-[#0a0a0f]">
+          <div className="text-gray-500 text-sm animate-pulse">Loading 3D Scene...</div>
+        </div>
+      }
+    >
+      <HomeInner />
+    </Suspense>
   );
 }

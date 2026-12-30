@@ -3,7 +3,7 @@
  */
 import { sql } from './db';
 import type { BuildingConfig, BuildingIndexEntry } from './buildingSchema';
-import { findBundledSensorType, getBundledBuilding, listBundledBuildings } from './bundledBuildings';
+import { findBundledSensor, findBundledSensorType, getBundledBuilding, listBundledBuildings } from './bundledBuildings';
 
 // ─── Additive schema upgrades (idempotent, run once per server instance) ─────
 // Multi-structure sites add optional columns; older databases get them on the
@@ -200,4 +200,37 @@ export async function deleteBuilding(id: string): Promise<void> {
 export async function findSensorTypeById(sensorId: string): Promise<string | null> {
   const rows = await sql`SELECT type FROM sensors WHERE id = ${sensorId} LIMIT 1`;
   return rows.length > 0 ? (rows[0].type as string) : findBundledSensorType(sensorId);
+}
+
+// ─── Find a sensor's telemetry-relevant configuration by ID ──────────────────
+export interface SensorTelemetryMeta {
+  type: string;
+  min?: number;
+  max?: number;
+  role?: 'zone-temp' | 'cold-storage' | 'chilled-water' | 'process-temp';
+  alarm?: { low?: number; high?: number };
+}
+
+export async function findSensorMetaById(sensorId: string): Promise<SensorTelemetryMeta | null> {
+  // SELECT * so databases that predate the optional role / alarm columns still answer.
+  const rows = await sql`SELECT * FROM sensors WHERE id = ${sensorId} LIMIT 1`;
+  if (rows.length > 0) {
+    const r = rows[0];
+    return {
+      type: r.type as string,
+      ...(typeof r.min_val === 'number' ? { min: r.min_val } : {}),
+      ...(typeof r.max_val === 'number' ? { max: r.max_val } : {}),
+      ...(r.role ? { role: r.role as SensorTelemetryMeta['role'] } : {}),
+      ...(r.alarm ? { alarm: r.alarm as SensorTelemetryMeta['alarm'] } : {}),
+    };
+  }
+  const bundled = findBundledSensor(sensorId);
+  if (!bundled) return null;
+  return {
+    type: bundled.type,
+    min: bundled.min,
+    max: bundled.max,
+    ...(bundled.role ? { role: bundled.role } : {}),
+    ...(bundled.alarm ? { alarm: bundled.alarm } : {}),
+  };
 }
