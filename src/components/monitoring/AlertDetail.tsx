@@ -12,6 +12,9 @@ import {
 import type { Alert, AlertActionType } from '@/lib/monitoring/types';
 import { SENSOR_LABELS } from '@/types';
 import AlertChart from './AlertChart';
+import { OriginIcon, type DataOrigin } from '@/components/DataOrigin';
+import { SystemRealContext } from '@/components/realworld/RealWorld';
+import type { RealWorldResponse } from '@/lib/realworld/types';
 import { SeverityBadge, WorkflowChip } from './AlertBits';
 import {
   STATUS_HEX,
@@ -35,6 +38,10 @@ interface Props {
   /** Changes with every alerts poll. */
   refreshKey: string;
   onBack?: () => void;
+  /** Whether the alert's readings are real or generated test data. */
+  origin?: DataOrigin;
+  /** Real public data about the site, when it has loaded. */
+  realWorld?: RealWorldResponse | null;
 }
 
 function Section({ title, children, aside, id }: { title: string; children: ReactNode; aside?: ReactNode; id?: string }) {
@@ -199,7 +206,7 @@ function buildTimeline(alert: Alert): TimelineItem[] {
 
 // ─── Detail ──────────────────────────────────────────────────────────────────
 
-export default function AlertDetail({ alert, building, sensorStatus, now, refreshKey, onBack }: Props) {
+export default function AlertDetail({ alert, building, sensorStatus, now, refreshKey, onBack, origin = 'test', realWorld = null }: Props) {
   const [storedActor, setStoredActor] = useStoredString(OPERATOR_KEY);
   const actorValue = storedActor ?? DEFAULT_OPERATOR;
   const actor = actorValue.trim() || DEFAULT_OPERATOR;
@@ -480,7 +487,12 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
 
       {/* Chart */}
       <section className="rounded-lg border border-gray-800 bg-[#111118] p-4">
+        <p className="mb-2 flex items-center gap-1.5 text-[11px] text-gray-400" data-testid="alert-origin">
+          <OriginIcon origin={origin} />
+          {origin === 'real' ? 'Readings fed by the building' : 'Readings are generated test data'}
+        </p>
         <AlertChart alert={alert} refreshKey={refreshKey} />
+        <SystemRealContext type={alert.sensorType} data={realWorld} className="mt-3 border-t border-gray-800 pt-3" />
       </section>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">

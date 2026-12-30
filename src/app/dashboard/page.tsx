@@ -7,7 +7,9 @@ import type { BuildingConfig, SensorConfig } from '@/lib/buildingSchema';
 import { useAlerts, useBuilding } from '@/lib/monitoring/client';
 import type { Alert } from '@/lib/monitoring/types';
 import { SensorType, SENSOR_COLORS, SENSOR_LABELS, TelemetryPoint } from '@/types';
-import { RealWorldStrip } from '@/components/realworld/RealWorld';
+import { SiteConditions, SystemRealContext } from '@/components/realworld/RealWorld';
+import type { RealWorldResponse } from '@/lib/realworld/types';
+import { OriginIcon, OriginLegend, SensorsOrigin, sensorOrigin, type DataOrigin } from '@/components/DataOrigin';
 import { useRealWorld } from '@/lib/realworld/client';
 import HealthOverview, { GroupGlyph, groupState, groupTileClass, silencedSensorIds } from '@/components/monitoring/HealthOverview';
 import SensorTrendChart from '@/components/monitoring/SensorTrendChart';
@@ -144,8 +146,10 @@ function TrendCard({
   rangeMs,
   rangeLabel,
   alert,
+  origin,
   onOpenSystem,
 }: {
+  origin: DataOrigin;
   quantity: string;
   pick: { located: Located; why: string };
   rangeMs: number;
@@ -159,6 +163,7 @@ function TrendCard({
       <div className="mb-2 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-sm font-medium text-gray-100">
+            <OriginIcon origin={origin} className="mr-1.5" />
             {quantity} — {sensor.name} <span className="font-normal text-gray-400">({sensor.unit})</span>
           </h3>
           <p className="mt-0.5 text-[11px] leading-snug text-gray-500">
@@ -195,7 +200,11 @@ function SensorDrillDown({
   sensorStatus,
   latestValues,
   openAlerts,
+  realSensorIds,
+  realWorld,
 }: {
+  realSensorIds: string[] | undefined;
+  realWorld: RealWorldResponse | null;
   system: SensorType;
   points: Located[];
   selected: Located | null;
@@ -237,6 +246,7 @@ function SensorDrillDown({
       <div className="flex items-center gap-3 border-b border-gray-800 p-4">
         <div className="h-4 w-4 rounded-sm" style={{ backgroundColor: color }} />
         <h2 className="text-sm font-semibold text-white">{SENSOR_LABELS[system]} points</h2>
+        <SensorsOrigin data={{ realSensorIds }} sensorIds={points.map((p) => p.sensor.id)} />
         <span className="text-xs text-gray-500">
           {points.length} total{!selected ? ' · in alarm first, then awaiting resolve, then closest to limit' : ''}
         </span>
@@ -250,6 +260,8 @@ function SensorDrillDown({
           </button>
         )}
       </div>
+
+      <SystemRealContext type={system} data={realWorld} className="border-b border-gray-800 px-4 py-2" />
 
       {!selected ? (
         <div className="max-h-[32rem] divide-y divide-gray-800/50 overflow-y-auto">
@@ -301,6 +313,7 @@ function SensorDrillDown({
           status={liveStatus(selected.sensor.id)}
           value={latestValues ? latestValues[selected.sensor.id] : undefined}
           alert={openAlerts.find((a) => a.sensorId === selected.sensor.id)}
+          origin={sensorOrigin({ realSensorIds }, selected.sensor.id)}
         />
       )}
     </div>
@@ -314,7 +327,9 @@ function SensorDetail({
   status,
   value,
   alert,
+  origin,
 }: {
+  origin: DataOrigin;
   located: Located;
   rangeMs: number;
   rangeLabel: string;
@@ -327,7 +342,7 @@ function SensorDetail({
     <div className="p-4">
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
         <div className="min-w-0">
-          <h3 className="text-base font-semibold text-white">{sensor.name}</h3>
+          <h3 className="text-base font-semibold text-white"><OriginIcon origin={origin} className="mr-1.5" />{sensor.name}</h3>
           <p className="text-xs text-gray-500">{place}</p>
         </div>
         <span className={`self-start rounded px-2 py-1 text-xs sm:self-auto ${status ? statusClasses(status) : 'bg-white/5 text-gray-500'}`}>
@@ -424,16 +439,16 @@ export default function Dashboard() {
         <p className="text-xs text-gray-500">
           {building.address} · {building.floors.length} floors · {totalSqft.toLocaleString()} sq ft · {points.length} sensors
         </p>
+        <OriginLegend className="ml-auto" />
       </div>
 
       {/* Monitoring first: is anything wrong, where, how bad */}
       <HealthOverview building={building} alerts={alerts} />
 
-      {/* Real conditions around the site (public sources) */}
-      {realWorld.data && <RealWorldStrip data={realWorld.data} />}
-
       {/* System cards — same convention as the structure tiles above */}
-      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500">Systems</h2>
+      <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
+        Systems <SensorsOrigin data={alerts.data} sensorIds={points.map((p) => p.sensor.id)} />
+      </h2>
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         {systemTypes.map((t) => {
           const count = points.filter((p) => p.sensor.type === t).length;
@@ -473,6 +488,9 @@ export default function Dashboard() {
         })}
       </div>
 
+      {/* Real conditions at and around the site, in the same tile shape */}
+      {realWorld.data && <SiteConditions data={realWorld.data} />}
+
       {/* Time range for the charts below */}
       <div className="mb-4 flex items-center gap-2 overflow-x-auto scrollbar-none">
         <span className="mr-2 flex-shrink-0 text-xs text-gray-500">Chart period</span>
@@ -502,6 +520,8 @@ export default function Dashboard() {
           sensorStatus={sensorStatus}
           latestValues={latestValues}
           openAlerts={alerts.open}
+          realSensorIds={alerts.data?.realSensorIds}
+          realWorld={realWorld.data}
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -516,6 +536,7 @@ export default function Dashboard() {
                 rangeMs={range.ms}
                 rangeLabel={range.long}
                 alert={alerts.open.find((a) => a.sensorId === pick.located.sensor.id)}
+                origin={sensorOrigin(alerts.data, pick.located.sensor.id)}
                 onOpenSystem={() => openSystem(type)}
               />
             );

@@ -5,7 +5,7 @@ import type { BuildingIndexEntry } from '@/lib/buildingSchema';
 
 const TYPE_BADGE_COLORS: Record<string, string> = {
   commercial: 'bg-amber-600/20 text-amber-400',
-  'mixed-use': 'bg-purple-600/20 text-purple-400',
+  'mixed-use': 'bg-sky-600/20 text-sky-400',
   residential: 'bg-green-600/20 text-green-400',
   industrial: 'bg-red-600/20 text-red-400',
 };

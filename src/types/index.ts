@@ -15,7 +15,7 @@ export const SENSOR_COLORS: Record<SensorType, string> = {
   [SensorType.FIRE]: '#FF7AA8', // rose — pure red is reserved for alarm state
   [SensorType.WATER]: '#44BB44',
   [SensorType.ELEVATOR]: '#FF8C00',
-  [SensorType.SECURITY]: '#9944FF',
+  [SensorType.SECURITY]: '#14B8A6', // teal — violet is reserved for the test-data mark
   [SensorType.LIGHTING]: '#CCCCCC',
   [SensorType.GAS]: '#8B4513',
 };

@@ -7,6 +7,9 @@ import type { Alert } from '@/lib/monitoring/types';
 import { SeverityIcon } from '@/components/monitoring/AlertBits';
 import SensorTrendChart from '@/components/monitoring/SensorTrendChart';
 import type { LimitLine } from '@/components/monitoring/sensorLimits';
+import { OriginIcon, type DataOrigin } from '@/components/DataOrigin';
+import { SystemRealContext } from '@/components/realworld/RealWorld';
+import type { RealWorldResponse } from '@/lib/realworld/types';
 import {
   SEVERITY_META,
   alertHref,
@@ -38,6 +41,10 @@ interface Props {
   latestValue?: number | null;
   /** Changes on every alerts poll so the reading stays live. */
   refreshKey?: string;
+  /** Whether this point's readings are real or generated test data. */
+  origin?: DataOrigin;
+  /** Real public data about the site, when it has loaded. */
+  realWorld?: RealWorldResponse | null;
 }
 
 interface Loaded {
@@ -60,6 +67,8 @@ export default function SensorPanel({
   limits = NO_LIMITS,
   latestValue,
   refreshKey = '',
+  origin = 'test',
+  realWorld = null,
 }: Props) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // Phone: the sheet opens at a peek height so the scene stays visible; it can be expanded.
@@ -147,7 +156,7 @@ export default function SensorPanel({
           </button>
         </div>
 
-        <h2 className="mb-1 text-lg font-semibold text-white">{sensor.name}</h2>
+        <h2 className="mb-1 text-lg font-semibold text-white"><OriginIcon origin={origin} className="mr-1.5" />{sensor.name}</h2>
         <p className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-400 sm:mb-4">
           <span>{place ?? `Floor ${sensor.floorId.replace(/^f/, '')}`}</span>
           <span
@@ -157,6 +166,7 @@ export default function SensorPanel({
             {status ? statusLabel(status) : 'Status unknown'}
           </span>
         </p>
+        <SystemRealContext type={sensor.type} data={realWorld} className="mb-3" />
 
         {shown && sev && (
           <Link

@@ -42,12 +42,12 @@ export default function SimulatorPanel({ buildingId, building, now, onClose, onS
       id="simulator-panel"
       data-testid="simulator-panel"
       aria-label="Fault simulator (synthetic test data)"
-      className="rounded-lg border border-dashed border-fuchsia-500/50 bg-fuchsia-500/[0.04] p-3 sm:p-4"
+      className="rounded-lg border border-dashed border-violet-500/50 bg-violet-500/[0.04] p-3 sm:p-4"
     >
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded bg-fuchsia-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-fuchsia-200">
+            <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-violet-200">
               Synthetic test data
             </span>
             <h2 className="text-sm font-semibold text-white">Fault simulator</h2>
@@ -109,7 +109,7 @@ export default function SimulatorPanel({ buildingId, building, now, onClose, onS
                 data-testid={`sim-scenario-${sc.id}`}
                 data-running={running ? 'true' : 'false'}
                 className={`flex flex-col rounded-md border p-3 ${
-                  running ? 'border-fuchsia-400/70 bg-fuchsia-500/10' : 'border-gray-800 bg-[#111118]'
+                  running ? 'border-violet-400/70 bg-violet-500/10' : 'border-gray-800 bg-[#111118]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -125,7 +125,7 @@ export default function SimulatorPanel({ buildingId, building, now, onClose, onS
                 </p>
                 <p className="mt-1 h-4 text-[11px]" aria-live="polite">
                   {running && run ? (
-                    <span className="font-medium text-fuchsia-200">
+                    <span className="font-medium text-violet-200">
                       ● Fault running — onset {formatAgo(new Date(run.startedAt).toISOString(), now) || formatClock(run.startedAt)}
                     </span>
                   ) : run?.endedAt ? (
@@ -140,7 +140,7 @@ export default function SimulatorPanel({ buildingId, building, now, onClose, onS
                     data-testid={`sim-start-${sc.id}`}
                     onClick={() => sim.start(sc.id)}
                     disabled={running}
-                    className={`${btn} bg-fuchsia-600 text-white hover:bg-fuchsia-500`}
+                    className={`${btn} bg-violet-600 text-white hover:bg-violet-500`}
                   >
                     {run && !running ? 'Start again' : 'Start fault'}
                   </button>

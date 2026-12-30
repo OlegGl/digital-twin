@@ -11,6 +11,9 @@ import SensorTrendChart from '@/components/monitoring/SensorTrendChart';
 import { headroom, limitSummary, sensorLimits } from '@/components/monitoring/sensorLimits';
 import { SEVERITY_META, SEVERITY_RANK, STATUS_HEX, alertHref, formatValue, isActive, type LiveStatus } from '@/components/monitoring/format';
 import { groupHealth, type SceneFloor, type SceneStructure } from './sceneNav';
+import { OriginIcon, SensorsOrigin, sensorOrigin } from '@/components/DataOrigin';
+import { StructureRealContext, SystemRealContext } from '@/components/realworld/RealWorld';
+import type { RealWorldResponse } from '@/lib/realworld/types';
 
 type SensorConfig = SceneFloor['floor']['sensors'][number];
 interface Point {
@@ -79,6 +82,8 @@ interface Props {
   entry: SceneStructure;
   floor: SceneFloor | null;
   alerts: UseAlerts;
+  /** Real public data about the site, when it has loaded. */
+  realWorld?: RealWorldResponse | null;
   selectedSensorId: string | null;
   /** Folded down to its title bar. */
   collapsed: boolean;
@@ -102,6 +107,7 @@ export default function ContextWindow({
   entry,
   floor,
   alerts,
+  realWorld = null,
   selectedSensorId,
   collapsed,
   onToggleCollapsed,
@@ -212,7 +218,10 @@ export default function ContextWindow({
           className="min-w-0 flex-1 rounded text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         >
           <span className="block truncate text-sm font-semibold text-white">{floor ? `${entry.shortName} · ${floor.short}` : entry.shortName}</span>
-          <span className="block truncate text-[11px] text-gray-400">{health.label} · {points.length} points</span>
+          <span className="flex items-center gap-1.5 truncate text-[11px] text-gray-400">
+            <span className="truncate">{health.label} · {points.length} points</span>
+            <SensorsOrigin data={data} sensorIds={ids} />
+          </span>
         </button>
         <button
           type="button"
@@ -324,6 +333,7 @@ export default function ContextWindow({
 
           {/* Systems, or one system's points */}
           {!drillSystem ? (
+            <>
             <div className="grid grid-cols-2 gap-1.5">
               {systems.map(({ type, points: own, state }) => {
                 const lead = own[0];
@@ -354,6 +364,8 @@ export default function ContextWindow({
                 );
               })}
             </div>
+            {realWorld && <StructureRealContext data={realWorld} structureId={entry.structure.id} />}
+            </>
           ) : (
             <div data-testid="scene-window-drill" data-system={drillSystem.type}>
               <div className="mb-1.5 flex items-center gap-2">
@@ -372,7 +384,10 @@ export default function ContextWindow({
                 <div className="mb-2 rounded-md border border-gray-800 bg-[#0d0d14] p-2">
                   <div className="mb-1 flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="truncate text-[11px] font-medium text-gray-100">{charted.sensor.name}</div>
+                      <div className="truncate text-[11px] font-medium text-gray-100">
+                        <OriginIcon origin={sensorOrigin(data, charted.sensor.id)} className="mr-1" />
+                        {charted.sensor.name}
+                      </div>
                       <div className="truncate text-[10px] text-gray-500">{charted.floor.short} · last {TREND_HOURS} h · {limitSummary(charted.sensor)}</div>
                     </div>
                     <button
@@ -387,6 +402,7 @@ export default function ContextWindow({
                   <PointTrend point={charted} refreshKey={refreshKey} />
                 </div>
               )}
+              <SystemRealContext type={drillSystem.type} data={realWorld} className="mb-2 !text-[11px]" />
               <ul className="max-h-52 space-y-0.5 overflow-y-auto pr-0.5">
                 {drillSystem.points.map((p) => {
                   const value = data?.latestValues ? data.latestValues[p.sensor.id] : undefined;

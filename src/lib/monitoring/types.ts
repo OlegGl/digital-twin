@@ -133,6 +133,8 @@ export interface AlertsResponse {
   structureStatus: Record<string, Severity>;
   /** Latest reading of every sensor (null = offline), for at-a-glance lists. */
   latestValues?: Record<string, number | null>;
+  /** Sensors whose readings are real (fed in by the building). Every other sensor is generated test data. */
+  realSensorIds?: string[];
   /**
    * Set when the alert registry / operator history could not be read or written:
    * the alerts are live detection only (no acknowledgements, notes or history,

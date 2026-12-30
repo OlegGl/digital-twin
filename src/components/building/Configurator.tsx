@@ -28,7 +28,7 @@ interface Group {
 const TYPE_BADGE: Record<string, string> = {
   commercial: 'bg-teal-500/20 text-teal-400',
   retail: 'bg-amber-500/20 text-amber-400',
-  lobby: 'bg-purple-500/20 text-purple-400',
+  lobby: 'bg-pink-500/20 text-pink-400',
   residential: 'bg-blue-500/20 text-blue-400',
   parking: 'bg-gray-500/20 text-gray-400',
   mechanical: 'bg-orange-500/20 text-orange-400',

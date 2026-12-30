@@ -9,6 +9,7 @@ import type { Alert, Severity } from '@/lib/monitoring/types';
 import { AlertRow, MonitoringUnavailable, SeverityIcon } from './AlertBits';
 import { SIM_BUILDING_ID } from './SimulatorPanel';
 import { SEVERITY_RANK, formatClock, isActive } from './format';
+import { SensorsOrigin } from '@/components/DataOrigin';
 
 export type GroupStatus = 'ok' | 'warning' | 'critical' | 'unknown';
 
@@ -291,7 +292,7 @@ export default function HealthOverview({ building, alerts }: { building: Buildin
         </div>
 
         {simActive && (
-          <p className="mt-3 rounded border border-dashed border-fuchsia-500/40 bg-fuchsia-500/5 px-2.5 py-1.5 text-[11px] text-fuchsia-200">
+          <p className="mt-3 rounded border border-dashed border-violet-500/40 bg-violet-500/5 px-2.5 py-1.5 text-[11px] text-violet-200">
             Synthetic fault simulation is in use for this building — figures may include test data.
           </p>
         )}
@@ -300,6 +301,7 @@ export default function HealthOverview({ building, alerts }: { building: Buildin
       <section className="rounded-lg border border-gray-800 bg-[#111118] p-3 sm:p-4" aria-label="Active alerts">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-white">
+            <SensorsOrigin data={alerts.data} sensorIds={open.map((a) => a.sensorId)} className="mr-1.5" />
             Open alerts
             {!unknown && open.length > 0 && (
               <span className="ml-2 text-xs font-normal text-gray-500">
