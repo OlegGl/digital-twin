@@ -4,13 +4,9 @@
  * Neon supports TimescaleDB Apache-2 features (no compression).
  * Run: npx tsx scripts/migrate-timeseries.ts
  */
-import { config } from 'dotenv';
-import { Pool } from '@neondatabase/serverless';
-
-config({ path: '.env.local' });
+import { pool } from './db';
 
 async function migrate() {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const client = await pool.connect();
 
   try {

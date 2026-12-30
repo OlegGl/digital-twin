@@ -7,39 +7,42 @@ Interactive 3D digital twin for mixed-use commercial buildings. Built with Next.
 ## Features
 
 ### 3D View (`/`)
-- Interactive 3D building model with orbit controls (rotate, zoom, pan)
-- 114 color-coded sensor cubes across 8 building systems
-- Hover tooltips showing sensor name and system type
-- Click any sensor to open the detail panel with 24h telemetry chart
-- Building configurator panel showing floor details
-- Responsive — works on desktop and mobile
+- Interactive 3D model with orbit controls; every building is drawn from its own data (floor outlines, elevations, structures)
+- Colour-coded sensor cubes; sensors in alarm turn amber / red, pulse and are listed in an open-alerts overlay
+- X-Ray mode shows the MEP systems (electrical, HVAC, water, gas)
+- `/?sensor=<id>` opens a sensor directly and points the camera at it
 
 ### Dashboard (`/dashboard`)
-- Building summary: 7 floors, 117,000 sqft, 114 sensors, 8 systems
-- System cards with sensor counts and status indicators
-- Time range selector: 1h, 6h, 24h, 7d, 30d
-- 4 interactive charts:
-  - **Temperature (HVAC)** — sinusoidal day/night pattern
-  - **Energy Consumption** — commercial vs residential load profiles
-  - **Water Usage** — bar chart with usage peaks
-  - **Security Events** — access event patterns
+- Health header: critical / warning counts, sensors online, per-structure status
+- Active alerts, then system cards and charts with a time-range selector and per-sensor drill-down
 
-### Building: Cascade Commons
-A mixed-use building at 1200 Pacific Avenue, Seattle:
-- **Floor 1:** Safeway grocery (45,000 sqft, 20ft ceilings) — 24 sensors
-- **Floors 2–7:** Residential condos (12,000 sqft each, 10ft ceilings) — 15 sensors per floor
+### Alerts (`/alerts`)
+- Open / acknowledged / resolved tabs; each alert shows severity, location, current value against its limit
+- Detail: chart with the alarm limit and fault period, evidence, impact, first-response runbook, related points and equipment, timeline
+- Operator workflow: acknowledge, add notes, resolve with a resolution note, reopen
+- **Fault simulator** — injects ten synthetic faults (per browser) so every scenario can be exercised end to end
 
-### Sensor Systems (8 types, 114 total)
-| System | Color | Count | Unit |
-|--------|-------|-------|------|
-| HVAC | Cyan | 22 | °F |
-| Electrical | Gold | 15 | kW |
-| Fire Protection | Red | 30 | status |
-| Plumbing/Water | Green | 8 | GPM |
-| Elevators | Orange | 6 | % |
-| Security | Purple | 15 | events |
-| Lighting | Gray | 16 | lux |
-| Gas | Brown | 2 | therms |
+The ten faults, their detection rules and the acceptance criteria are specified in
+[docs/MONITORING_SCENARIOS.md](docs/MONITORING_SCENARIOS.md).
+
+### Demo buildings
+
+**2200 Westlake** (bundled, default) — the full-block complex at Denny Way / Westlake Ave in Seattle:
+
+| Structure | What it is |
+|---|---|
+| Aria Tower | 18 storeys — 1 Hotel Seattle (153 keys, levels 1–11) and 33 Aria residences (levels 12–18) |
+| Arte Tower | 15 storeys, 126 condominium homes, plaza-level shops |
+| Azur Tower | 12 storeys, 102 homes incl. live/work lofts, fitness and terrace |
+| Whole Foods Market | 47,367 SF anchor grocer on the Westlake Ave level |
+| Westlake Shops | Two-level retail building with a rooftop garden |
+| Parking Garage | Two levels, 412 stalls |
+
+53 levels, 510 sensors, 74 MEP nodes. Footprints come from OpenStreetMap; the programme (storeys, unit and key
+counts, tenants) from public sources. Sensors, equipment and ratings are plausible demo data, not as-built
+records. Regenerate with `npm run generate:2200-westlake` (`scripts/generate-2200-westlake.ts`).
+
+**Cascade Commons** — the original fictional 7-floor mixed-use building (114 sensors).
 
 ## Tech Stack
 
@@ -49,34 +52,46 @@ A mixed-use building at 1200 Pacific Avenue, Seattle:
 - **Tailwind CSS v4** (styling)
 - **TypeScript** (strict mode)
 
-## Telemetry Generation
+## Telemetry
 
-All sensor data is deterministic (seeded PRNG) — same sensor + same timestamp = same value. No database needed.
-
-Patterns vary by sensor type:
-- HVAC: sinusoidal temperature curve (cooler at night, warmer midday)
-- Electrical: commercial loads follow store hours, residential peaks in evening
-- Water: morning/evening residential spikes, steady commercial during hours
-- Security: clustered at commute hours and shift changes
-- Lighting: tracks daylight + occupancy
-- Gas: bakery starts early, steady during store hours
+Real readings posted to `/api/ingest` are stored in the `sensor_readings` hypertable and used whenever a sensor
+has them. Otherwise telemetry is synthetic and deterministic (same sensor + same timestamp = same value),
+following each point's range and rating: comfort zones swing with the day, controlled points (freezers, chilled
+water) hold their setpoint, electrical load is a fraction of the panel rating, and so on.
 
 ## API
 
 ```
-GET /api/telemetry?sensorId={id}&from={ISO}&to={ISO}&interval={minutes}
+GET  /api/buildings                 GET/PUT/DELETE /api/buildings/{id}
+GET  /api/telemetry?sensorId={id}&from={ISO}&to={ISO}&interval={minutes}
+GET  /api/alerts?buildingId={id}
+POST /api/alerts/actions            { buildingId, alertId, action, actor, note? }
+POST /api/ingest                    { api_key, readings: [...] }
 ```
-
-Returns `TelemetryPoint[]` — `{ timestamp, value, unit }`.
 
 ## Getting Started
 
 ```bash
 npm install
+npm run db:up        # local Postgres (TimescaleDB) + Neon protocol proxy in Docker
+cat >> .env.local <<'EOF'
+DATABASE_URL=postgres://postgres:postgres@db.localtest.me:5439/main
+NEON_LOCAL_PROXY=db.localtest.me:4444
+INGEST_API_KEY=dev-key
+EOF
+npm run db:seed      # tables + Cascade Commons (2200 Westlake is bundled and needs no seed)
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000](http://localhost:3000). Against Neon, set `DATABASE_URL` only.
+New columns and the `alert_actions` table are added automatically on first use.
+
+## Tests
+
+```bash
+npm test             # unit tests: detection rules, scenarios, latency, healthy baseline (fixed clock)
+npm run test:e2e     # Playwright: all ten scenarios end to end (needs the local database)
+```
 
 ## Deploy
 

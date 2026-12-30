@@ -12,7 +12,7 @@ export enum SensorType {
 export const SENSOR_COLORS: Record<SensorType, string> = {
   [SensorType.HVAC]: '#00BFFF',
   [SensorType.ELECTRICAL]: '#FFD700',
-  [SensorType.FIRE]: '#FF4444',
+  [SensorType.FIRE]: '#FF7AA8', // rose — pure red is reserved for alarm state
   [SensorType.WATER]: '#44BB44',
   [SensorType.ELEVATOR]: '#FF8C00',
   [SensorType.SECURITY]: '#9944FF',
@@ -39,7 +39,7 @@ export const SENSOR_UNITS: Record<SensorType, string> = {
   [SensorType.ELEVATOR]: '%',
   [SensorType.SECURITY]: 'events',
   [SensorType.LIGHTING]: 'lux',
-  [SensorType.GAS]: 'therms',
+  [SensorType.GAS]: 'therms/h',
 };
 
 export interface Position {

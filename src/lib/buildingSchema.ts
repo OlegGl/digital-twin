@@ -21,6 +21,14 @@ export const PositionSchema = z.object({
 
 export const SensorStatusEnum = z.enum(['normal', 'warning', 'alert']);
 
+export const SensorRoleEnum = z.enum(['zone-temp', 'cold-storage', 'chilled-water', 'process-temp']);
+export type SensorRole = z.infer<typeof SensorRoleEnum>;
+
+export const SensorAlarmSchema = z.object({
+  low: z.number().optional(),
+  high: z.number().optional(),
+});
+
 export const SensorConfigSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -30,6 +38,10 @@ export const SensorConfigSchema = z.object({
   min: z.number(),
   max: z.number(),
   status: SensorStatusEnum,
+  // Monitoring: what the point measures (selects the fault rules that apply)
+  // and its alarm limits. Both optional — defaults come from the sensor type.
+  role: SensorRoleEnum.optional(),
+  alarm: SensorAlarmSchema.optional(),
 });
 export type SensorConfig = z.infer<typeof SensorConfigSchema>;
 
@@ -42,6 +54,10 @@ export const FloorConfigSchema = z.object({
   outline: z.array(z.tuple([z.number(), z.number()])).min(3),
   sqft: z.number().nonnegative(),
   sensors: z.array(SensorConfigSchema),
+  // Multi-structure sites: which structure this floor belongs to, and its base
+  // height above grade in feet. When omitted, floors stack by `number`.
+  structureId: z.string().optional(),
+  elevation: z.number().optional(),
 });
 export type FloorConfig = z.infer<typeof FloorConfigSchema>;
 
@@ -85,6 +101,40 @@ export const DefaultViewSchema = z.object({
   cameraTarget: z.tuple([z.number(), z.number(), z.number()]),
 });
 
+// ─── Multi-structure sites (several towers / podiums on one block) ────────────
+export const StructureKindEnum = z.enum(['tower', 'podium', 'parking', 'pavilion']);
+
+export const StructureConfigSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: StructureKindEnum,
+  address: z.string().optional(),
+  description: z.string().optional(),
+  color: z.string().optional(),       // floor-plate / cladding colour
+  glassColor: z.string().optional(),  // glazing colour
+  label: PositionSchema.optional(),   // where to float the name in the 3D view
+  facts: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+});
+export type StructureConfig = z.infer<typeof StructureConfigSchema>;
+
+export const SiteFeatureKindEnum = z.enum(['road', 'plaza', 'green', 'canopy']);
+
+export const SiteFeatureConfigSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: SiteFeatureKindEnum,
+  outline: z.array(z.tuple([z.number(), z.number()])).min(3),
+  elevation: z.number(),
+  height: z.number().positive(),
+  label: z.boolean().optional(),
+});
+export type SiteFeatureConfig = z.infer<typeof SiteFeatureConfigSchema>;
+
+export const SiteConfigSchema = z.object({
+  features: z.array(SiteFeatureConfigSchema),
+});
+export type SiteConfig = z.infer<typeof SiteConfigSchema>;
+
 export const BuildingConfigSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/, 'ID must be a lowercase slug'),
   name: z.string().min(1),
@@ -95,6 +145,8 @@ export const BuildingConfigSchema = z.object({
   defaultView: DefaultViewSchema,
   floors: z.array(FloorConfigSchema),
   systems: z.array(SystemConfigSchema),
+  structures: z.array(StructureConfigSchema).optional(),
+  site: SiteConfigSchema.optional(),
 });
 export type BuildingConfig = z.infer<typeof BuildingConfigSchema>;
 
