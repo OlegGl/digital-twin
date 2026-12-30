@@ -350,6 +350,7 @@ export function createMonitoringService(deps: ServiceDeps) {
       if (at && alert.workflow === 'resolved') alert.reraiseAt = at;
     }
     response.latestValues = entry.latest ?? (entry.latest = latestValues(series));
+    response.realSensorIds = [...series.realSensorIds];
     if (degraded) response.degraded = DEGRADED_MESSAGE;
     return { building, response, scopeOf, storedIdOf, actionsOf, historyScopes, degraded, evaluationMs };
   }

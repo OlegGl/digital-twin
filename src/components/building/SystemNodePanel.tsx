@@ -1,5 +1,6 @@
 'use client';
 
+import { OriginIcon } from '@/components/DataOrigin';
 import { useMemo } from 'react';
 import { SystemNode, SENSOR_COLORS, SENSOR_LABELS, TelemetryPoint } from '@/types';
 import {
@@ -160,7 +161,7 @@ export default function SystemNodePanel({ node, onClose }: Props) {
         </button>
       </div>
 
-      <h2 className="text-lg font-semibold text-white mb-1">{node.name}</h2>
+      <h2 className="text-lg font-semibold text-white mb-1"><OriginIcon origin="test" className="mr-1.5" />{node.name}</h2>
       <p className="text-sm text-gray-500 mb-1">
         Floor {node.floor === 8 ? 'Penthouse' : node.floor} · Status:{' '}
         <span className={node.status === 'normal' ? 'text-green-400' : node.status === 'warning' ? 'text-yellow-400' : 'text-red-400'}>

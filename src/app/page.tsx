@@ -17,6 +17,9 @@ import SystemNodePanel from '@/components/building/SystemNodePanel';
 import Configurator from '@/components/building/Configurator';
 import type { CameraGoal } from '@/components/building/BuildingScene';
 import ContextWindow from '@/components/scene/ContextWindow';
+import { SiteLine } from '@/components/realworld/RealWorld';
+import { useRealWorld } from '@/lib/realworld/client';
+import { sensorOrigin } from '@/components/DataOrigin';
 import SceneBreadcrumb, { type Crumb } from '@/components/scene/SceneBreadcrumb';
 import { buildSceneIndex, groupHealth, writeSelection, type SceneSelection } from '@/components/scene/sceneNav';
 import type { GroupState } from '@/components/monitoring/HealthOverview';
@@ -96,6 +99,7 @@ function HomeInner() {
   const isPhone = useIsPhone();
   const isNarrow = useIsNarrow();
   const alerts = useAlerts(selectedId);
+  const realWorld = useRealWorld(selectedId);
   const sensorStatus = alerts.data?.sensorStatus;
   const alertSensorCount = sensorStatus ? Object.keys(sensorStatus).length : 0;
 
@@ -381,6 +385,7 @@ function HomeInner() {
           entry={focusedEntry}
           floor={focusedFloor}
           alerts={alerts}
+          realWorld={realWorld.data}
           selectedSensorId={selectedSensor?.id ?? null}
           collapsed={windowCollapsed}
           onToggleCollapsed={() => setWindowFolded(!windowCollapsed)}
@@ -421,6 +426,7 @@ function HomeInner() {
         wireframeMode={wireframeMode}
         visibleSystems={visibleSystems}
         onToggleSystem={toggleSystem}
+        site={realWorld.data ? <SiteLine data={realWorld.data} /> : undefined}
         hint={
           !wireframeMode && sceneIndex.structures.length > 0 && !focusedEntry
             ? 'Open a structure to see its points'
@@ -439,6 +445,8 @@ function HomeInner() {
           latestValue={alerts.data?.latestValues ? alerts.data.latestValues[selectedSensor.id] : undefined}
           place={sensorPlace(buildingConfig, selectedSensor.floorId)}
           refreshKey={alerts.data?.generatedAt ?? ''}
+          origin={sensorOrigin(alerts.data, selectedSensor.id)}
+          realWorld={realWorld.data}
         />
       )}
 

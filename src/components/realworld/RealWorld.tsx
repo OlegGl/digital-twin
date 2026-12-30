@@ -1,13 +1,14 @@
 'use client';
 
-import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import type {
   EnergyData, Incident, IncidentCategory, IncidentData, OutageData, RealWorldResponse, SourceInfo, SourceResult, WeatherData,
 } from '@/lib/realworld/types';
+import { SensorType } from '@/types';
+import { OriginIcon } from '@/components/DataOrigin';
 
 // ─── shared bits ─────────────────────────────────────────────────────────────
 
@@ -18,18 +19,6 @@ const TOOLTIP = {
   labelStyle: { color: '#9ca3af' },
   itemStyle: { color: '#e5e7eb' },
 } as const;
-
-/** Marks a block as real, measured data — the rest of the twin is simulated. */
-export function RealBadge({ className = '' }: { className?: string }) {
-  return (
-    <span
-      data-testid="real-badge"
-      className={`rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300 ${className}`}
-    >
-      Real data
-    </span>
-  );
-}
 
 const CATEGORY_LABEL: Record<IncidentCategory, string> = {
   'fire-alarm': 'Fire alarm',
@@ -69,7 +58,7 @@ function Section<T>({
     <section data-testid={testId} data-status={result.status} className="rounded-lg border border-gray-800 bg-[#111118] p-3 sm:p-4">
       <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
         <h2 className="text-sm font-semibold text-white">{title}</h2>
-        <RealBadge />
+        <OriginIcon origin="real" detail={result.source.name} />
       </div>
       {result.status === 'ok' ? children(result.data) : (
         <p className="text-sm text-gray-400">
@@ -257,15 +246,21 @@ function EnergyBody({ data }: { data: EnergyData }) {
   );
 }
 
-// ─── the page body ───────────────────────────────────────────────────────────
+// ─── full detail of one source ───────────────────────────────────────────────
 
-export function RealWorldSections({ data }: { data: RealWorldResponse }) {
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Section title="Outdoor conditions" result={data.weather} testId="real-weather">
+export type RealTopic = 'weather' | 'outages' | 'incidents' | 'earthquakes' | 'energy' | 'permits';
+
+function TopicDetail({ topic, data }: { topic: RealTopic; data: RealWorldResponse }) {
+  switch (topic) {
+    case 'weather':
+      return (
+        <Section title="Outdoor conditions" result={data.weather} testId="real-weather">
         {(d) => <WeatherBody data={d} />}
       </Section>
-      <Section
+      );
+    case 'incidents':
+      return (
+        <Section
         title="Fire department responses to the block"
         result={data.incidents}
         testId="real-incidents"
@@ -273,7 +268,10 @@ export function RealWorldSections({ data }: { data: RealWorldResponse }) {
       >
         {(d) => <IncidentsBody data={d} />}
       </Section>
-      <Section
+      );
+    case 'outages':
+      return (
+        <Section
         title="Power grid"
         result={data.outages}
         testId="real-outages"
@@ -281,7 +279,10 @@ export function RealWorldSections({ data }: { data: RealWorldResponse }) {
       >
         {(d) => <OutagesBody data={d} />}
       </Section>
-      <Section title="Earthquakes, last 30 days" result={data.earthquakes} testId="real-earthquakes">
+      );
+    case 'earthquakes':
+      return (
+        <Section title="Earthquakes, last 30 days" result={data.earthquakes} testId="real-earthquakes">
         {(d) => d.items.length === 0 ? (
           <p className="text-sm text-gray-100">No magnitude 2+ earthquake within 150 km.</p>
         ) : (
@@ -296,7 +297,9 @@ export function RealWorldSections({ data }: { data: RealWorldResponse }) {
           </ul>
         )}
       </Section>
-      <div className="lg:col-span-2">
+      );
+    case 'energy':
+      return (
         <Section
           title="Energy use reported to the city"
           result={data.energy}
@@ -305,8 +308,9 @@ export function RealWorldSections({ data }: { data: RealWorldResponse }) {
         >
           {(d) => <EnergyBody data={d} />}
         </Section>
-      </div>
-      <div className="lg:col-span-2">
+      );
+    case 'permits':
+      return (
         <Section
           title="Recent work on building systems"
           result={data.permits}
@@ -332,46 +336,250 @@ export function RealWorldSections({ data }: { data: RealWorldResponse }) {
             </ul>
           )}
         </Section>
+      );
+  }
+}
+
+// ─── one-line readings, shared by every view ─────────────────────────────────
+
+interface Reading {
+  value: string;
+  sub: string;
+  attention?: boolean;
+}
+
+const UNAVAILABLE: Reading = { value: 'Unavailable', sub: 'source not answering' };
+
+function plural(n: number, word: string): string {
+  return `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+}
+
+function latestEnergy(data: RealWorldResponse) {
+  return data.energy.status === 'ok' ? data.energy.data.years[data.energy.data.years.length - 1] ?? null : null;
+}
+
+function reading(topic: RealTopic, data: RealWorldResponse): Reading {
+  switch (topic) {
+    case 'weather': {
+      if (data.weather.status !== 'ok') return UNAVAILABLE;
+      const w = data.weather.data;
+      return {
+        value: w.tempF === null ? '—' : `${Math.round(w.tempF)}°F`,
+        sub: w.alerts.length > 0
+          ? `Weather alert: ${w.alerts[0].event}`
+          : [w.description, w.humidityPct === null ? null : `${w.humidityPct}% humidity`].filter(Boolean).join(' · ') || 'outdoor air',
+        attention: w.alerts.length > 0,
+      };
+    }
+    case 'outages': {
+      if (data.outages.status !== 'ok') return UNAVAILABLE;
+      const o = data.outages.data;
+      return o.nearby.length === 0
+        ? { value: 'No outage', sub: `within ${o.radiusMiles} mi · ${o.total} city-wide` }
+        : { value: plural(o.nearby.length, 'outage'), sub: `within ${o.radiusMiles} mi · nearest ${o.nearby[0].distanceMiles} mi`, attention: true };
+    }
+    case 'incidents': {
+      if (data.incidents.status !== 'ok') return UNAVAILABLE;
+      const i = data.incidents.data;
+      const last = i.items[0];
+      return {
+        value: plural(i.items.length, 'response'),
+        sub: last ? `12 months · last ${incidentTime(last.time).split(',')[0]}: ${CATEGORY_LABEL[last.category].toLowerCase()}` : 'in the last 12 months',
+      };
+    }
+    case 'earthquakes': {
+      if (data.earthquakes.status !== 'ok') return UNAVAILABLE;
+      const q = data.earthquakes.data.items;
+      if (q.length === 0) return { value: 'None', sub: 'magnitude 2+ within 150 km, 30 days' };
+      const top = [...q].sort((a, b) => b.magnitude - a.magnitude)[0];
+      return { value: `M ${top.magnitude.toFixed(1)}`, sub: `strongest of ${q.length} in 30 days · ${top.distanceMiles} mi away` };
+    }
+    case 'energy': {
+      if (data.energy.status !== 'ok') return UNAVAILABLE;
+      const y = latestEnergy(data);
+      if (!y || y.electricityKwh === null) return { value: '—', sub: 'no yearly report' };
+      return { value: `${(y.electricityKwh / 1e6).toFixed(2)} GWh`, sub: `electricity reported for ${y.year}` };
+    }
+    case 'permits': {
+      if (data.permits.status !== 'ok') return UNAVAILABLE;
+      const p = data.permits.data.items;
+      return p.length === 0 ? { value: 'None', sub: 'no recent permits' } : { value: plural(p.length, 'permit'), sub: `latest ${p[0].date} · ${p[0].kind}` };
+    }
+  }
+}
+
+const TOPICS: { topic: RealTopic; label: string }[] = [
+  { topic: 'weather', label: 'Outdoor air' },
+  { topic: 'outages', label: 'Power grid nearby' },
+  { topic: 'incidents', label: 'Fire dept. responses' },
+  { topic: 'earthquakes', label: 'Earthquakes' },
+  { topic: 'energy', label: 'Energy reported' },
+  { topic: 'permits', label: 'System work permits' },
+];
+
+// ─── dashboard: site conditions ──────────────────────────────────────────────
+
+/**
+ * Real conditions at and around the site, as tiles in the same shape as the
+ * system tiles. A tile opens its full detail in place.
+ */
+export function SiteConditions({ data }: { data: RealWorldResponse }) {
+  const [open, setOpen] = useState<RealTopic | null>(null);
+  return (
+    <div data-testid="site-conditions" className="mb-6">
+      <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
+        Site conditions <OriginIcon origin="real" detail="public sources" />
+      </h2>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {TOPICS.map(({ topic, label }) => {
+          const r = reading(topic, data);
+          const selected = open === topic;
+          return (
+            <button
+              key={topic}
+              type="button"
+              data-testid={`real-tile-${topic}`}
+              data-status={data[topic].status}
+              aria-pressed={selected}
+              onClick={() => setOpen(selected ? null : topic)}
+              className={`min-h-[44px] rounded-lg border bg-[#111118] p-3 text-left transition-all hover:brightness-125 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                r.attention ? 'border-amber-500/50' : 'border-gray-800'
+              } ${selected ? 'ring-2 ring-blue-500' : ''}`}
+            >
+              <div className="mb-1 flex items-center gap-1.5">
+                <OriginIcon origin="real" detail={data[topic].source.name} />
+                <span className="truncate text-xs font-medium text-gray-200">{label}</span>
+              </div>
+              <div className={`truncate text-sm font-semibold tabular-nums ${r.attention ? 'text-amber-200' : 'text-gray-100'}`}>{r.value}</div>
+              <div className="truncate text-[11px] text-gray-500" title={r.sub}>{r.sub}</div>
+            </button>
+          );
+        })}
       </div>
+      {open && (
+        <div className="mt-3">
+          <TopicDetail topic={open} data={data} />
+        </div>
+      )}
     </div>
   );
 }
 
-// ─── dashboard strip ─────────────────────────────────────────────────────────
+// ─── real context for one system (drill-downs, alerts) ───────────────────────
 
-function StripItem({ label, value, tone = 'normal' }: { label: string; value: string; tone?: 'normal' | 'attention' }) {
+function ContextItem({ label, value, attention }: { label: string; value: string; attention?: boolean }) {
   return (
-    <div className="min-w-0">
-      <div className={`truncate text-sm font-medium ${tone === 'attention' ? 'text-amber-200' : 'text-gray-100'}`}>{value}</div>
-      <div className="text-[10px] uppercase tracking-wide text-gray-500">{label}</div>
-    </div>
+    <span className="inline-flex min-w-0 items-baseline gap-1.5">
+      <span className="text-gray-500">{label}</span>
+      <span className={`font-medium ${attention ? 'text-amber-200' : 'text-gray-100'}`}>{value}</span>
+    </span>
   );
 }
 
-/** One line of real conditions for the dashboard, linking to the full page. */
-export function RealWorldStrip({ data }: { data: RealWorldResponse }) {
-  const weather = data.weather.status === 'ok' ? data.weather.data : null;
-  const outages = data.outages.status === 'ok' ? data.outages.data : null;
-  const incidents = data.incidents.status === 'ok' ? data.incidents.data : null;
-  const last = incidents?.items[0] ?? null;
+/** What the real world says that bears on one system. Null when nothing does. */
+function systemFacts(type: SensorType | string, data: RealWorldResponse): { label: string; value: string; attention?: boolean }[] {
+  const facts: { label: string; value: string; attention?: boolean }[] = [];
+  const weather = () => {
+    if (data.weather.status !== 'ok') return;
+    const r = reading('weather', data);
+    const w = data.weather.data;
+    facts.push({ label: 'Outdoor air', value: `${r.value}${w.description ? `, ${w.description.toLowerCase()}` : ''}` });
+    if (w.alerts.length > 0) facts.push({ label: 'Weather alert', value: w.alerts[0].event, attention: true });
+  };
+  const grid = () => {
+    if (data.outages.status !== 'ok') return;
+    const r = reading('outages', data);
+    facts.push({ label: 'Power grid', value: `${r.value.toLowerCase()} within ${data.outages.data.radiusMiles} mi`, attention: r.attention });
+  };
+  const incidents = (category: IncidentCategory, label: string) => {
+    if (data.incidents.status !== 'ok') return;
+    facts.push({ label, value: `${data.incidents.data.counts[category]} in 12 months` });
+  };
+  const energy = latestEnergy(data);
+  switch (type) {
+    case SensorType.HVAC:
+      weather();
+      break;
+    case SensorType.ELECTRICAL:
+    case SensorType.LIGHTING:
+      grid();
+      if (energy?.electricityKwh != null) facts.push({ label: `Electricity, ${energy.year}`, value: `${(energy.electricityKwh / 1e6).toFixed(2)} GWh` });
+      break;
+    case SensorType.GAS:
+      if (energy?.gasTherms != null) facts.push({ label: `Natural gas, ${energy.year}`, value: `${Math.round(energy.gasTherms).toLocaleString()} therms` });
+      incidents('gas', 'Gas odor responses');
+      break;
+    case SensorType.FIRE:
+      incidents('fire-alarm', 'Fire alarm responses');
+      incidents('fire', 'Fires');
+      break;
+    case SensorType.ELEVATOR:
+      incidents('elevator-rescue', 'Elevator rescues');
+      grid();
+      break;
+    case SensorType.WATER:
+      weather();
+      break;
+    default:
+      break;
+  }
+  return facts;
+}
+
+export function SystemRealContext({ type, data, className = '' }: { type: SensorType | string; data: RealWorldResponse | null; className?: string }) {
+  if (!data) return null;
+  const facts = systemFacts(type, data);
+  if (facts.length === 0) return null;
   return (
-    <Link
-      href="/realworld"
-      data-testid="realworld-strip"
-      className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border border-gray-800 bg-[#111118] px-3 py-2.5 transition-colors hover:border-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-    >
-      <RealBadge />
-      <StripItem label="Outdoor air" value={weather?.tempF == null ? 'unavailable' : `${Math.round(weather.tempF)}°F${weather.description ? ` · ${weather.description}` : ''}`} />
-      <StripItem
-        label="Power grid nearby"
-        value={outages ? (outages.nearby.length === 0 ? 'No outage' : `${outages.nearby.length} outage${outages.nearby.length === 1 ? '' : 's'} within ${outages.radiusMiles} mi`) : 'unavailable'}
-        tone={outages && outages.nearby.length > 0 ? 'attention' : 'normal'}
-      />
-      <StripItem
-        label="Last fire dept. response"
-        value={incidents ? (last ? `${CATEGORY_LABEL[last.category]} · ${incidentTime(last.time).split(' · ')[0]}` : 'None in 12 months') : 'unavailable'}
-      />
-      <span className="ml-auto text-xs font-medium text-blue-300">Real-world data →</span>
-    </Link>
+    <p data-testid="system-real-context" className={`flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs ${className}`}>
+      <OriginIcon origin="real" detail="public sources" className="self-center" />
+      {facts.map((f) => <ContextItem key={f.label} {...f} />)}
+    </p>
+  );
+}
+
+// ─── real context for the 3D view ────────────────────────────────────────────
+
+/** Outdoor air and the grid in a few words, for a legend or a HUD corner. */
+export function SiteLine({ data, className = '' }: { data: RealWorldResponse; className?: string }) {
+  const w = reading('weather', data);
+  const o = reading('outages', data);
+  return (
+    <p data-testid="site-line" className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gray-300 ${className}`}>
+      <OriginIcon origin="real" detail="public sources" />
+      <span>Outdoor {w.value}</span>
+      <span className="text-gray-600">·</span>
+      <span className={o.attention ? 'text-amber-200' : ''}>{o.value === 'No outage' ? 'No power outage nearby' : `${o.value} nearby`}</span>
+    </p>
+  );
+}
+
+/** Real events tied to one structure of the twin: fire department responses to its address. */
+export function StructureRealContext({ data, structureId }: { data: RealWorldResponse; structureId: string }) {
+  const w = reading('weather', data);
+  const o = reading('outages', data);
+  const mine = data.incidents.status === 'ok' ? data.incidents.data.items.filter((i) => i.structureId === structureId) : null;
+  return (
+    <div data-testid="structure-real-context" className="rounded-md border border-gray-800 bg-[#0d0d14] p-2">
+      <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+        Around this structure <OriginIcon origin="real" detail="public sources" />
+      </div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+        <ContextItem label="Outdoor" value={w.value} attention={w.attention} />
+        <ContextItem label="Grid" value={o.value} attention={o.attention} />
+      </div>
+      {mine && (
+        <div className="mt-1.5 border-t border-gray-800 pt-1.5 text-[11px]">
+          <div className="text-gray-300">
+            {mine.length === 0 ? 'No fire dept. response to this address in 12 months.' : `${plural(mine.length, 'fire dept. response')} to this address in 12 months`}
+          </div>
+          {mine.slice(0, 3).map((i) => (
+            <div key={i.id} className="truncate text-gray-500">
+              {incidentTime(i.time).split(' · ')[0]} · {CATEGORY_LABEL[i.category]}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

@@ -7,6 +7,8 @@ import { useAlerts, useAlertsNow, useBuilding, useNow, useSimulation } from '@/l
 import { SilencedFaultRow, silencedFaults, silencedHeadline } from '@/components/monitoring/Silenced';
 import type { Alert } from '@/lib/monitoring/types';
 import AlertDetail from '@/components/monitoring/AlertDetail';
+import { OriginLegend, sensorOrigin } from '@/components/DataOrigin';
+import { useRealWorld } from '@/lib/realworld/client';
 import { AlertRow, MonitoringUnavailable, SeverityIcon } from '@/components/monitoring/AlertBits';
 import SimulatorPanel, { SIM_BUILDING_ID } from '@/components/monitoring/SimulatorPanel';
 import { DegradedBanner } from '@/components/monitoring/HealthOverview';
@@ -34,6 +36,7 @@ function AlertsPageInner() {
   const [buildingId, setBuildingId] = useSelectedBuildingId();
   const building = useBuilding(buildingId);
   const alerts = useAlerts(buildingId);
+  const realWorld = useRealWorld(buildingId);
   const sim = useSimulation();
   const clock = useNow();
   const now = useAlertsNow(alerts);
@@ -122,6 +125,7 @@ function AlertsPageInner() {
               {building?.name ?? (buildingId || 'Loading building…')}
               {alerts.updatedAt ? ` · updated ${formatClock(alerts.updatedAt)}` : ''}
             </p>
+            <OriginLegend className="mt-1" />
           </div>
           <dl className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-sm ${selectedAlertId ? 'max-lg:hidden' : ''}`} aria-label="Open alert summary">
             <div className={`flex items-center gap-1.5 ${critical ? 'text-red-300' : 'text-gray-500'}`}>
@@ -153,17 +157,17 @@ function AlertsPageInner() {
             aria-expanded={simOpen}
             aria-controls="simulator-panel"
             onClick={() => setSimOpen((v) => !v)}
-            className={`ml-auto inline-flex min-h-[40px] items-center gap-2 rounded-md border border-dashed px-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-300 ${
-              simOpen ? 'border-fuchsia-400 bg-fuchsia-500/15 text-fuchsia-100' : 'border-fuchsia-500/60 text-fuchsia-200 hover:bg-fuchsia-500/10'
+            className={`ml-auto inline-flex min-h-[40px] items-center gap-2 rounded-md border border-dashed px-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 ${
+              simOpen ? 'border-violet-400 bg-violet-500/15 text-violet-100' : 'border-violet-500/60 text-violet-200 hover:bg-violet-500/10'
             }`}
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 3.1v5.6a2.25 2.25 0 01-.66 1.6L5 14.5m4.75-11.4c-.25.02-.5.05-.75.08m.75-.08a24.3 24.3 0 014.5 0m0 0v5.6c0 .6.24 1.17.66 1.6L19 14.5m-4.25-11.4c.25.02.5.05.75.08M19 14.5l1.4 4.2a1.5 1.5 0 01-1.42 1.98H5.02a1.5 1.5 0 01-1.42-1.98L5 14.5m14 0H5" />
             </svg>
             Fault simulator
-            <span className="rounded bg-fuchsia-500/25 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider">Test data</span>
+            <span className="rounded bg-violet-500/25 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider">Test data</span>
             {sim.runningCount > 0 && (
-              <span className="rounded-full bg-fuchsia-500 px-1.5 text-[11px] font-bold tabular-nums text-white" title="Simulated faults running">
+              <span className="rounded-full bg-violet-500 px-1.5 text-[11px] font-bold tabular-nums text-white" title="Simulated faults running">
                 {sim.runningCount}
               </span>
             )}
@@ -181,7 +185,7 @@ function AlertsPageInner() {
         )}
 
         {simActive && !simOpen && (
-          <p data-testid="simulation-active-note" className={`rounded-md border border-dashed border-fuchsia-500/40 bg-fuchsia-500/5 px-3 py-2 text-xs text-fuchsia-200 ${selectedAlertId ? 'max-lg:hidden' : ''}`}>
+          <p data-testid="simulation-active-note" className={`rounded-md border border-dashed border-violet-500/40 bg-violet-500/5 px-3 py-2 text-xs text-violet-200 ${selectedAlertId ? 'max-lg:hidden' : ''}`}>
             Synthetic fault simulation is in use
             {sim.runningCount > 0 ? ` — ${sim.runningCount} simulated fault${sim.runningCount === 1 ? '' : 's'} running` : ' — all simulated faults are repaired'}.
             Alerts on this page may come from test data.
@@ -292,6 +296,8 @@ function AlertsPageInner() {
                 now={now}
                 refreshKey={alerts.data?.generatedAt ?? ''}
                 onBack={clearSelection}
+                origin={sensorOrigin(alerts.data, selected.sensorId)}
+                realWorld={realWorld.data}
               />
             ) : selectedAlertId ? (
               <div data-testid="alert-detail-missing" className="rounded-lg border border-gray-800 bg-[#111118] p-8 text-center">

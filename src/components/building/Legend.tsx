@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
+import { OriginLegend } from '@/components/DataOrigin';
 import { SensorType, SENSOR_COLORS, SENSOR_LABELS } from '@/types';
 
 const allTypes = Object.values(SensorType);
@@ -12,9 +13,11 @@ interface Props {
   onToggleSystem?: (type: SensorType) => void;
   /** Replaces the default one-line hint (e.g. when no ordinary points are drawn yet). */
   hint?: string;
+  /** Real conditions at the site, shown under the systems. */
+  site?: ReactNode;
 }
 
-export default function Legend({ wireframeMode, visibleSystems, onToggleSystem, hint }: Props) {
+export default function Legend({ wireframeMode, visibleSystems, onToggleSystem, hint, site }: Props) {
   const types = wireframeMode ? mepTypes : allTypes;
   const [collapsed, setCollapsed] = useState(false);
 
@@ -91,6 +94,10 @@ export default function Legend({ wireframeMode, visibleSystems, onToggleSystem, 
             {types.every((t) => visibleSystems?.has(t)) ? 'Hide All' : 'Show All'}
           </button>
         )}
+        <div className="mt-2 space-y-1.5 border-t border-gray-800 pt-2">
+          {site}
+          <OriginLegend />
+        </div>
       </div>
     </div>
   );

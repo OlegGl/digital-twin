@@ -64,7 +64,9 @@ water) hold their setpoint, electrical load is a fraction of the panel rating, a
 
 ## Real-world data
 
-The **Real data** page (`/realworld`, `GET /api/realworld?buildingId=…`) and a strip on the dashboard show real data about the 2200 Westlake block. All of it comes from public sources that need no key and no access to the building; requests carry only the block's public addresses and coordinates. Everything else in the twin (sensor readings, alerts) is simulated.
+Real data about the 2200 Westlake block (`GET /api/realworld?buildingId=…`) is shown inside the views it bears on, not on a page of its own: a row of **Site conditions** tiles on the dashboard (each opens its full detail in place), a line of real context in every system drill-down, sensor panel and alert, and an "Around this structure" block in the 3D view's floating window. All of it comes from public sources that need no key and no access to the building; requests carry only the block's public addresses and coordinates.
+
+Every figure carries one of two small marks (`src/components/DataOrigin.tsx`): a **green plug** for real data and a **violet flask** for test data — generated sensor readings and simulated faults. Violet is used for nothing else. A sensor turns green on its own once the building feeds it real readings through `POST /api/ingest`.
 
 | What | Source |
 |---|---|
