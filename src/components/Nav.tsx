@@ -20,6 +20,7 @@ export default function Nav() {
   const links = [
     { href: '/', label: '3D View' },
     { href: '/dashboard', label: 'Dashboard' },
+    { href: '/realworld', label: 'Real data' },
     { href: '/buildings', label: 'Buildings' },
   ];
 

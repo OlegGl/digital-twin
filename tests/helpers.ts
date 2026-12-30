@@ -9,13 +9,14 @@ export const MIN = 60_000;
 export const HOUR = 60 * MIN;
 export const DAY = 24 * HOUR;
 
-export function loadBuilding(file: string): BuildingConfig {
-  const raw = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'public', 'buildings', file), 'utf8'));
+export function loadBuilding(file: string, dir = path.join(__dirname, '..', 'public', 'buildings')): BuildingConfig {
+  const raw = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
   return BuildingConfigSchema.parse(raw);
 }
 
 export const westlake = loadBuilding('2200-westlake.json');
-export const cascade = loadBuilding('cascade-commons.json');
+// No longer shipped with the app; kept as a fixture so the engine is still checked on a second building.
+export const cascade = loadBuilding('cascade-commons.json', path.join(__dirname, 'fixtures'));
 
 /** Evaluate a building at a fixed clock: synthetic telemetry + simulation → alerts. */
 export function evaluate(building: BuildingConfig, now: number, simulation: SimulationState = {}): Alert[] {

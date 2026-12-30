@@ -17,8 +17,8 @@
       "sqft": 107510,
       "sensors": [
         {"id":"w22-gar-p2-elec-1","name":"P2 Lighting & Ventilation Panel","type":"ELECTRICAL","position":{"x":-24,"y":-5.5,"z":-21},"unit":"kW","min":0,"max":120,"status":"normal"},
-        {"id":"w22-gar-p2-elec-2","name":"EV Charging — Blink Bank (8 ports)","type":"ELECTRICAL","position":{"x":-216,"y":-5.5,"z":-189},"unit":"kW","min":0,"max":120,"status":"normal"},
-        {"id":"w22-gar-p2-elec-3","name":"EV Charging — Greenlots Bank (6 ports)","type":"ELECTRICAL","position":{"x":210,"y":-5.5,"z":33},"unit":"kW","min":0,"max":120,"status":"normal"},
+        {"id":"w22-gar-p2-elec-2","name":"EV Charging — Level 2 Stations (3)","type":"ELECTRICAL","position":{"x":-216,"y":-5.5,"z":-189},"unit":"kW","min":0,"max":120,"status":"normal"},
+        {"id":"w22-gar-p2-elec-3","name":"EV Charging — EVgo DC Fast (6 chargers)","type":"ELECTRICAL","position":{"x":210,"y":-5.5,"z":33},"unit":"kW","min":0,"max":400,"status":"normal"},
         {"id":"w22-gar-p2-fire-1","name":"P2 Sprinkler Flow — North","type":"FIRE","position":{"x":42,"y":-5.5,"z":183},"unit":"status","min":0,"max":1,"status":"normal"},
         {"id":"w22-gar-p2-fire-2","name":"P2 Sprinkler Flow — South","type":"FIRE","position":{"x":-198,"y":-5.5,"z":-15},"unit":"status","min":0,"max":1,"status":"normal"},
         {"id":"w22-gar-p2-fire-3","name":"P2 CO / NO₂ Detection Loop","type":"FIRE","position":{"x":-42,"y":-5.5,"z":-189},"unit":"status","min":0,"max":1,"status":"normal"},
@@ -46,8 +46,8 @@
         {"id":"w22-gar-p1-elec-2","name":"Garage Entry Gate & Signage","type":"ELECTRICAL","position":{"x":-99.8,"y":10,"z":69},"unit":"kW","min":0,"max":120,"status":"normal"},
         {"id":"w22-gar-p1-fire-1","name":"P1 Sprinkler Flow","type":"FIRE","position":{"x":206.2,"y":10,"z":27},"unit":"status","min":0,"max":1,"status":"normal"},
         {"id":"w22-gar-p1-fire-2","name":"P1 CO / NO₂ Detection Loop","type":"FIRE","position":{"x":80.2,"y":10,"z":-81},"unit":"status","min":0,"max":1,"status":"normal"},
-        {"id":"w22-gar-p1-sec-1","name":"Lenora St Entry Gate — Ticket Dispenser","type":"SECURITY","position":{"x":38.2,"y":10,"z":183},"unit":"events","min":0,"max":25,"status":"normal"},
-        {"id":"w22-gar-p1-sec-2","name":"Lenora St Exit Gate — Pay Station","type":"SECURITY","position":{"x":134.2,"y":10,"z":123},"unit":"events","min":0,"max":25,"status":"normal"},
+        {"id":"w22-gar-p1-sec-1","name":"9th Ave Entry Gate — Ticket Dispenser","type":"SECURITY","position":{"x":38.2,"y":10,"z":183},"unit":"events","min":0,"max":25,"status":"normal"},
+        {"id":"w22-gar-p1-sec-2","name":"9th Ave Exit Gate — Pay Station","type":"SECURITY","position":{"x":134.2,"y":10,"z":123},"unit":"events","min":0,"max":25,"status":"normal"},
         {"id":"w22-gar-p1-sec-3","name":"Whole Foods Shopper Lobby Camera","type":"SECURITY","position":{"x":-15.8,"y":10,"z":105},"unit":"events","min":0,"max":25,"status":"normal"},
         {"id":"w22-gar-p1-light-1","name":"P1 Drive Aisle","type":"LIGHTING","position":{"x":128.2,"y":10,"z":-9},"unit":"lux","min":0,"max":800,"status":"normal"},
         {"id":"w22-gar-p1-light-2","name":"P1 Shopper Elevator Lobby","type":"LIGHTING","position":{"x":-33.8,"y":10,"z":21},"unit":"lux","min":0,"max":800,"status":"normal"},
@@ -1236,10 +1236,10 @@
         {"id":"w22-elec-src","name":"Seattle City Light Service Vault","systemType":"ELECTRICAL","nodeType":"source","position":{"x":105,"y":-1.7,"z":124},"floor":-2,"description":"Network service from the Lenora St vault, 480/277V 3-phase, serving separate hotel, retail and residential services.","specs":{"voltage":"480/277V","phase":"3-phase","utility":"Seattle City Light","feeders":3},"status":"normal"},
         {"id":"w22-elec-swgr","name":"Main Switchgear Room","systemType":"ELECTRICAL","nodeType":"equipment","position":{"x":75,"y":-1.7,"z":104},"floor":-2,"description":"Service-entrance switchgear line-up with utility metering sections for each ownership unit of the commercial condominium.","specs":{"amperage":4000,"voltage":"480/277V","sections":6,"aic":"65 kA"},"status":"normal"},
         {"id":"w22-elec-gar","name":"Garage Panel GP","systemType":"ELECTRICAL","nodeType":"panel","position":{"x":15,"y":-1.7,"z":54},"floor":-2,"description":"Garage lighting, exhaust fans and gate equipment.","specs":{"amperage":400,"voltage":"480/277V"},"status":"normal"},
-        {"id":"w22-elec-ev","name":"EV Charging Distribution","systemType":"ELECTRICAL","nodeType":"terminal","position":{"x":-85,"y":-1.7,"z":4},"floor":-2,"description":"Level 2 charging banks operated by Blink and Greenlots.","specs":{"ports":14,"kwPerPort":7.2,"voltage":"208V"},"status":"normal"},
+        {"id":"w22-elec-ev","name":"EV Charging Distribution","systemType":"ELECTRICAL","nodeType":"terminal","position":{"x":-85,"y":-1.7,"z":4},"floor":-2,"description":"Six EVgo DC fast chargers for Whole Foods shoppers (installed 2020) and three Level 2 stations (installed 2011).","specs":{"dcFastChargers":6,"level2Stations":3,"dcNetwork":"EVgo"},"status":"normal"},
         {"id":"w22-elec-wfm-meter","name":"Whole Foods Utility Meter","systemType":"ELECTRICAL","nodeType":"meter","position":{"x":35,"y":6,"z":-16},"floor":1,"description":"Dedicated tenant service for the grocery anchor.","specs":{"amperage":2000,"voltage":"480/277V"},"status":"normal"},
         {"id":"w22-elec-wfm-msb","name":"Whole Foods Main Switchboard","systemType":"ELECTRICAL","nodeType":"panel","position":{"x":-85,"y":17,"z":-156},"floor":1,"description":"Store main distribution: refrigeration, kitchen, HVAC and lighting.","specs":{"amperage":2000,"voltage":"480/277V","sections":4},"status":"normal"},
-        {"id":"w22-elec-wfm-ref","name":"Refrigeration Rack Panel","systemType":"ELECTRICAL","nodeType":"panel","position":{"x":-155,"y":17,"z":-176},"floor":1,"description":"Feeds parallel compressor racks A (medium temp) and B (low temp).","specs":{"amperage":800,"compressors":9,"refrigerant":"R-448A"},"status":"normal"},
+        {"id":"w22-elec-wfm-ref","name":"Refrigeration Rack Panel","systemType":"ELECTRICAL","nodeType":"panel","position":{"x":-155,"y":17,"z":-176},"floor":1,"description":"Feeds refrigeration racks A (medium temp) and B (low temp), installed with the store in 2006.","specs":{"amperage":800,"racks":2},"status":"normal"},
         {"id":"w22-elec-wfm-kit","name":"Bakery & Kitchen Panel","systemType":"ELECTRICAL","nodeType":"terminal","position":{"x":-185,"y":17,"z":-151},"floor":1,"description":"Prepared foods kitchen, bakery and coffee bar loads.","specs":{"amperage":400,"voltage":"208/120V"},"status":"normal"},
         {"id":"w22-elec-wfm-ltg","name":"Sales Floor Lighting Panel","systemType":"ELECTRICAL","nodeType":"terminal","position":{"x":-25,"y":17,"z":-66},"floor":1,"description":"LED sales-floor and case lighting on daylight and schedule control.","specs":{"amperage":225,"voltage":"277V"},"status":"normal"},
         {"id":"w22-elec-rtl","name":"Retail House Switchboard","systemType":"ELECTRICAL","nodeType":"panel","position":{"x":-145,"y":17,"z":-11},"floor":11,"description":"House loads and tenant meter stack for the Westlake Shops.","specs":{"amperage":1200,"voltage":"208/120V","tenantMeters":14},"status":"normal"},
@@ -1250,14 +1250,14 @@
         {"id":"w22-elec-aria-r2","name":"Aria Bus Riser — Level 7","systemType":"ELECTRICAL","nodeType":"riser","position":{"x":-10,"y":96.1,"z":-141},"floor":107,"description":"Mid-rise tap feeding guest-room panels on levels 3–11.","specs":{"amperage":2500,"floorsServed":9},"status":"normal"},
         {"id":"w22-elec-aria-r3","name":"Aria Residences Meter Centre","systemType":"ELECTRICAL","nodeType":"meter","position":{"x":-10,"y":144.4,"z":-141},"floor":112,"description":"Residential meter stack for the 33 Aria homes.","specs":{"amperage":1200,"meters":33,"voltage":"208/120V"},"status":"normal"},
         {"id":"w22-elec-aria-r4","name":"Aria Penthouse Panel","systemType":"ELECTRICAL","nodeType":"terminal","position":{"x":-10,"y":207.4,"z":-141},"floor":118,"description":"Penthouse levels 17–18 distribution.","specs":{"amperage":400,"voltage":"208/120V"},"status":"normal"},
-        {"id":"w22-elec-aria-plant","name":"Central Plant MCC","systemType":"ELECTRICAL","nodeType":"panel","position":{"x":-20,"y":219.2,"z":-146},"floor":119,"description":"Motor control centre for chillers, pumps and cooling tower fans.","specs":{"amperage":1600,"voltage":"480V","vfds":8},"status":"normal"},
-        {"id":"w22-elec-gen","name":"Emergency Generator","systemType":"ELECTRICAL","nodeType":"equipment","position":{"x":5,"y":219.2,"z":-151},"floor":119,"description":"Diesel standby generator serving life safety for the hotel tower and garage.","specs":{"kw":750,"fuel":"Diesel","runtimeHrs":24,"voltage":"480/277V"},"status":"normal"},
+        {"id":"w22-elec-aria-plant","name":"Central Plant MCC","systemType":"ELECTRICAL","nodeType":"panel","position":{"x":-20,"y":219.2,"z":-146},"floor":119,"description":"Motor control centre for condenser loop pumps, heat rejection fans and boiler auxiliaries.","specs":{"amperage":1600,"voltage":"480V","vfds":8},"status":"normal"},
+        {"id":"w22-elec-gen","name":"Emergency Generator","systemType":"ELECTRICAL","nodeType":"equipment","position":{"x":5,"y":219.2,"z":-151},"floor":119,"description":"Diesel standby generator serving life safety for the hotel tower and garage; load-bank tested yearly (Pacific Power Group).","specs":{"kw":750,"fuel":"Diesel","runtimeHrs":24,"voltage":"480/277V"},"status":"normal"},
         {"id":"w22-elec-arte-r1","name":"Arte Main Distribution","systemType":"ELECTRICAL","nodeType":"panel","position":{"x":143,"y":33.6,"z":46},"floor":201,"description":"Residential service and meter centre for 126 homes.","specs":{"amperage":2500,"voltage":"208/120V","meters":126},"status":"normal"},
         {"id":"w22-elec-arte-r2","name":"Arte Riser — Level 8","systemType":"ELECTRICAL","nodeType":"riser","position":{"x":143,"y":102.8,"z":46},"floor":208,"description":"Mid-rise riser tap.","specs":{"amperage":1600,"floorsServed":14},"status":"normal"},
-        {"id":"w22-elec-arte-r3","name":"Arte Roof Mechanical Panel","systemType":"ELECTRICAL","nodeType":"terminal","position":{"x":143,"y":181,"z":46},"floor":216,"description":"Make-up air unit, boilers and elevator machine room.","specs":{"amperage":400,"voltage":"208V"},"status":"normal"},
+        {"id":"w22-elec-arte-r3","name":"Arte Roof Mechanical Panel","systemType":"ELECTRICAL","nodeType":"terminal","position":{"x":143,"y":181,"z":46},"floor":216,"description":"Make-up air unit, loop boilers and elevator controllers (machine-room-less cars).","specs":{"amperage":400,"voltage":"208V"},"status":"normal"},
         {"id":"w22-elec-azur-r1","name":"Azur Main Distribution","systemType":"ELECTRICAL","nodeType":"panel","position":{"x":-15,"y":33.6,"z":112},"floor":301,"description":"Residential service and meter centre for 102 homes.","specs":{"amperage":2000,"voltage":"208/120V","meters":102},"status":"normal"},
         {"id":"w22-elec-azur-r2","name":"Azur Riser — Level 6","systemType":"ELECTRICAL","nodeType":"riser","position":{"x":-15,"y":83.3,"z":112},"floor":306,"description":"Mid-rise riser tap.","specs":{"amperage":1200,"floorsServed":11},"status":"normal"},
-        {"id":"w22-elec-azur-r3","name":"Azur Roof Mechanical Panel","systemType":"ELECTRICAL","nodeType":"terminal","position":{"x":-15,"y":151.8,"z":112},"floor":313,"description":"Make-up air unit, boilers and elevator machine room.","specs":{"amperage":400,"voltage":"208V"},"status":"normal"}
+        {"id":"w22-elec-azur-r3","name":"Azur Roof Mechanical Panel","systemType":"ELECTRICAL","nodeType":"terminal","position":{"x":-15,"y":151.8,"z":112},"floor":313,"description":"Make-up air unit, loop boilers and elevator controllers (machine-room-less cars).","specs":{"amperage":400,"voltage":"208V"},"status":"normal"}
       ],
       "pipes": [
         {"id":"w22-elec-p-src-swgr","systemType":"ELECTRICAL","fromNode":"w22-elec-src","toNode":"w22-elec-swgr","waypoints":[[105,-1.7,124],[75,-1.7,104]],"diameter":1.8,"label":"Service lateral"},
@@ -1289,33 +1289,49 @@
     {
       "type": "HVAC",
       "nodes": [
-        {"id":"w22-hvac-ct","name":"Cooling Towers CT-1/2","systemType":"HVAC","nodeType":"source","position":{"x":-35,"y":219.2,"z":-156},"floor":119,"description":"Induced-draft cooling towers on the Aria roof rejecting heat for the chiller plant and condenser loop.","specs":{"tons":700,"cells":2,"fans":"VFD"},"status":"normal"},
-        {"id":"w22-hvac-ch","name":"Chiller Plant CH-1/2","systemType":"HVAC","nodeType":"equipment","position":{"x":-18,"y":219.2,"z":-153},"floor":119,"description":"Water-cooled chillers serving hotel air handlers and guest-room fan coils.","specs":{"tons":600,"chillers":2,"type":"Magnetic-bearing centrifugal","chwSupplyF":44},"status":"normal"},
-        {"id":"w22-hvac-blr","name":"Condensing Boiler Plant","systemType":"HVAC","nodeType":"equipment","position":{"x":-2,"y":219.2,"z":-137},"floor":119,"description":"Gas-fired condensing boilers for heating hot water and domestic hot water pre-heat.","specs":{"mbh":6000,"boilers":3,"efficiencyPct":95},"status":"normal"},
+        {"id":"w22-hvac-ct","name":"Cooling Towers CT-1/2","systemType":"HVAC","nodeType":"source","position":{"x":-35,"y":219.2,"z":-156},"floor":119,"description":"Rooftop heat rejection for the condenser water loop that every heat pump in the block rejects to. Inferred: a heat-pump loop needs it, but no permit names the equipment.","specs":{"tons":700,"cells":2,"fans":"VFD","evidence":"Inferred"},"status":"normal"},
+        {"id":"w22-hvac-ch","name":"Chiller Plant CH-1/2","systemType":"HVAC","nodeType":"equipment","position":{"x":-18,"y":219.2,"z":-153},"floor":119,"description":"Demo equipment for the chiller-degradation scenario. City permit records show no chiller on this block: cooling comes from water-source heat pumps on the condenser loop.","specs":{"evidence":"Demo only — not installed","chwSupplyF":44},"status":"normal"},
+        {"id":"w22-hvac-blr","name":"Aria Roof Boilers B-1/2","systemType":"HVAC","nodeType":"equipment","position":{"x":-2,"y":219.2,"z":-137},"floor":119,"description":"Two gas boilers on the tower roof that add heat to the condenser loop in cold weather (installed by McKinstry, 2005), with hot-water storage and expansion tanks.","specs":{"boilers":2,"fuel":"Natural gas","installer":"McKinstry (2005)"},"status":"normal"},
+        {"id":"w22-hvac-hx","name":"Loop Heat Exchangers HX-1/2","systemType":"HVAC","nodeType":"equipment","position":{"x":4,"y":219.2,"z":-145},"floor":119,"description":"Plate heat exchangers separating the boiler and heat-rejection circuits from the building loop (Holaday-Parks, 2005–06).","specs":{"exchangers":2,"installer":"Holaday-Parks"},"status":"normal"},
         {"id":"w22-hvac-doas","name":"Guest Room DOAS","systemType":"HVAC","nodeType":"equipment","position":{"x":10,"y":219.2,"z":-153},"floor":119,"description":"Dedicated outdoor air unit with energy recovery ventilating guest corridors and rooms.","specs":{"cfm":22000,"recovery":"Enthalpy wheel"},"status":"normal"},
-        {"id":"w22-hvac-r-res","name":"Aria Residences Heat Pump Loop","systemType":"HVAC","nodeType":"terminal","position":{"x":-10,"y":175.9,"z":-141},"floor":115,"description":"Water-source heat pumps in each Aria home on the condenser water loop.","specs":{"homes":33,"loopF":"65–90"},"status":"normal"},
-        {"id":"w22-hvac-r-mid","name":"Guest Floors 4-Pipe Riser","systemType":"HVAC","nodeType":"riser","position":{"x":-10,"y":96.1,"z":-141},"floor":107,"description":"Chilled / heating hot water risers to guest-room fan coil units with smart thermostats.","specs":{"fcus":153,"pipes":4},"status":"normal"},
+        {"id":"w22-hvac-r-res","name":"Aria Residences Heat Pump Loop","systemType":"HVAC","nodeType":"terminal","position":{"x":-10,"y":175.9,"z":-141},"floor":115,"description":"Water-source heat pump in each Aria home on the condenser water loop; units are replaced one home at a time.","specs":{"homes":33,"loopF":"65–90"},"status":"normal"},
+        {"id":"w22-hvac-r-mid","name":"Guest Floors Heat Pump Riser","systemType":"HVAC","nodeType":"riser","position":{"x":-10,"y":96.1,"z":-141},"floor":107,"description":"Condenser water risers to a water-source heat pump in each guest room, with occupancy-sensing thermostats added in the 2025 renovation.","specs":{"guestRooms":153,"pipes":2},"status":"normal"},
         {"id":"w22-hvac-ahu2","name":"AHU-2 Rainier Ballroom","systemType":"HVAC","nodeType":"equipment","position":{"x":-55,"y":47.9,"z":-161},"floor":102,"description":"Variable-air-volume unit with demand-controlled ventilation for the ballroom and meeting rooms.","specs":{"cfm":18000,"control":"CO₂ DCV"},"status":"normal"},
         {"id":"w22-hvac-ahu1","name":"AHU-1 Lobby, Drift & La Loba","systemType":"HVAC","nodeType":"equipment","position":{"x":20,"y":33.6,"z":-111},"floor":101,"description":"Lobby and restaurant air handler with enhanced filtration.","specs":{"cfm":24000,"filtration":"MERV 14"},"status":"normal"},
         {"id":"w22-hvac-kex","name":"La Loba Kitchen Exhaust","systemType":"HVAC","nodeType":"terminal","position":{"x":43,"y":33.6,"z":-116},"floor":101,"description":"Wood-fire and range hood exhaust with pollution control unit and make-up air.","specs":{"cfm":9000,"hoods":3},"status":"normal"},
         {"id":"w22-hvac-wf-ahu","name":"Whole Foods AHUs","systemType":"HVAC","nodeType":"equipment","position":{"x":-105,"y":17,"z":-171},"floor":1,"description":"Dehumidifying air handlers with refrigeration heat reclaim for the sales floor.","specs":{"cfm":48000,"units":3,"heatReclaim":"Yes"},"status":"normal"},
-        {"id":"w22-hvac-wf-rack","name":"Refrigeration Racks A/B","systemType":"HVAC","nodeType":"equipment","position":{"x":-160,"y":17,"z":-184},"floor":1,"description":"Parallel compressor racks serving display cases and walk-in coolers.","specs":{"compressors":9,"refrigerant":"R-448A","cases":120},"status":"normal"},
+        {
+          "id": "w22-hvac-wf-rack",
+          "name": "Refrigeration Racks A/B",
+          "systemType": "HVAC",
+          "nodeType": "equipment",
+          "position": {"x":-160,"y":17,"z":-184},
+          "floor": 1,
+          "description": "Refrigeration racks A and B serving display cases and walk-ins (Key Mechanical, 2006), supervised by a Micro Thermo (Parker) store controller since 2011.",
+          "specs": {"racks":2,"controller":"Micro Thermo (Parker)","installer":"Key Mechanical (2006)"},
+          "status": "normal"
+        },
         {"id":"w22-hvac-wf-cond","name":"Refrigeration Condensers","systemType":"HVAC","nodeType":"terminal","position":{"x":-165,"y":33.6,"z":-161},"floor":101,"description":"Air-cooled condensers on the west wing roof behind the terrace screen.","specs":{"fans":12,"control":"Floating head pressure"},"status":"normal"},
         {"id":"w22-hvac-wf-floor","name":"Sales Floor Supply Loop","systemType":"HVAC","nodeType":"terminal","position":{"x":-35,"y":17,"z":-76},"floor":1,"description":"Overhead supply ductwork loop for produce, centre store and checkout zones.","specs":{"zones":8},"status":"normal"},
-        {"id":"w22-hvac-rtl","name":"Retail Condenser Water Tap","systemType":"HVAC","nodeType":"junction","position":{"x":-145,"y":31.9,"z":-6},"floor":12,"description":"Tenant water-source heat pumps on the shared condenser loop.","specs":{"tenants":14},"status":"normal"},
+        {"id":"w22-hvac-rtl","name":"Retail Condenser Water Tap","systemType":"HVAC","nodeType":"junction","position":{"x":-145,"y":31.9,"z":-6},"floor":12,"description":"Tenant water-source heat pumps on the shared condenser loop (Kimco-owned retail).","specs":{"tenants":14},"status":"normal"},
         {"id":"w22-hvac-gar-ef","name":"Garage Exhaust Fans","systemType":"HVAC","nodeType":"equipment","position":{"x":55,"y":-1.7,"z":84},"floor":-2,"description":"CO / NO₂-controlled exhaust fans with VFDs.","specs":{"cfm":90000,"fans":4,"control":"CO / NO₂ demand"},"status":"normal"},
+        {"id":"w22-hvac-gar-blr","name":"Garage Level Boilers B-7/8","systemType":"HVAC","nodeType":"equipment","position":{"x":15,"y":-1.7,"z":-56},"floor":-2,"description":"Two gas boilers at the lowest garage level heating the condenser loop (installed by McKinstry, 2005; level P-4 in the real garage).","specs":{"boilers":2,"fuel":"Natural gas","installer":"McKinstry (2005)"},"status":"normal"},
         {"id":"w22-hvac-gar-p1","name":"P1 Exhaust Plenum","systemType":"HVAC","nodeType":"terminal","position":{"x":105,"y":17,"z":44},"floor":-1,"description":"Upper garage level exhaust pick-up.","specs":{"cfm":30000},"status":"normal"},
         {"id":"w22-hvac-arte-mau","name":"Arte Make-Up Air Unit","systemType":"HVAC","nodeType":"source","position":{"x":149,"y":181,"z":40},"floor":216,"description":"Gas-fired rooftop unit pressurising residential corridors.","specs":{"cfm":14000,"heating":"Gas, 800 MBH"},"status":"normal"},
         {"id":"w22-hvac-arte-mid","name":"Arte Corridor Riser","systemType":"HVAC","nodeType":"riser","position":{"x":149,"y":102.8,"z":40},"floor":208,"description":"Corridor supply riser with fire/smoke dampers at each floor.","specs":{"floorsServed":14},"status":"normal"},
-        {"id":"w22-hvac-arte-l1","name":"Arte Lobby & Retail Heat Pumps","systemType":"HVAC","nodeType":"terminal","position":{"x":149,"y":33.6,"z":40},"floor":201,"description":"Split heat pumps for the lobby, party room and shops.","specs":{"units":9},"status":"normal"},
+        {"id":"w22-hvac-arte-l1","name":"Arte Lobby & Retail Heat Pumps","systemType":"HVAC","nodeType":"terminal","position":{"x":149,"y":33.6,"z":40},"floor":201,"description":"Water-source heat pumps for the lobby, party room and shops.","specs":{"units":9},"status":"normal"},
+        {"id":"w22-hvac-arte-blr","name":"Arte Roof Boilers B-3/4","systemType":"HVAC","nodeType":"equipment","position":{"x":139,"y":181,"z":36},"floor":216,"description":"Two gas boilers on the tower roof heating the condenser loop for the heat pump in each of the 126 homes (installed by McKinstry, 2005).","specs":{"boilers":2,"fuel":"Natural gas","installer":"McKinstry (2005)"},"status":"normal"},
         {"id":"w22-hvac-azur-mau","name":"Azur Make-Up Air Unit","systemType":"HVAC","nodeType":"source","position":{"x":-9,"y":151.8,"z":106},"floor":313,"description":"Gas-fired rooftop unit pressurising residential corridors.","specs":{"cfm":11000,"heating":"Gas, 650 MBH"},"status":"normal"},
         {"id":"w22-hvac-azur-mid","name":"Azur Corridor Riser","systemType":"HVAC","nodeType":"riser","position":{"x":-9,"y":83.3,"z":106},"floor":306,"description":"Corridor supply riser with fire/smoke dampers at each floor.","specs":{"floorsServed":11},"status":"normal"},
-        {"id":"w22-hvac-azur-l1","name":"Azur Lobby & Fitness Heat Pumps","systemType":"HVAC","nodeType":"terminal","position":{"x":-9,"y":33.6,"z":106},"floor":301,"description":"Split heat pumps for the lobby, fitness room and shops.","specs":{"units":8},"status":"normal"}
+        {"id":"w22-hvac-azur-l1","name":"Azur Lobby & Fitness Heat Pumps","systemType":"HVAC","nodeType":"terminal","position":{"x":-9,"y":33.6,"z":106},"floor":301,"description":"Water-source heat pumps for the lobby, fitness room and shops.","specs":{"units":8},"status":"normal"},
+        {"id":"w22-hvac-azur-blr","name":"Azur Roof Boilers B-5/6","systemType":"HVAC","nodeType":"equipment","position":{"x":-19,"y":151.8,"z":102},"floor":313,"description":"Two gas boilers on the tower roof heating the condenser loop for the heat pump in each of the 102 homes (installed by McKinstry, 2005).","specs":{"boilers":2,"fuel":"Natural gas","installer":"McKinstry (2005)"},"status":"normal"}
       ],
       "pipes": [
         {"id":"w22-hvac-p-ct-ch","systemType":"HVAC","fromNode":"w22-hvac-ct","toNode":"w22-hvac-ch","waypoints":[[-35,219.2,-156],[-18,219.2,-153]],"diameter":1.8,"label":"Condenser water"},
-        {"id":"w22-hvac-p-ch-r-res","systemType":"HVAC","fromNode":"w22-hvac-ch","toNode":"w22-hvac-r-res","waypoints":[[-18,219.2,-153],[-10,175.9,-141]],"diameter":1.5,"label":"CHW / CW risers"},
-        {"id":"w22-hvac-p-blr-r-res","systemType":"HVAC","fromNode":"w22-hvac-blr","toNode":"w22-hvac-r-res","waypoints":[[-2,219.2,-137],[-10,175.9,-141]],"diameter":1,"label":"HHW riser"},
+        {"id":"w22-hvac-p-ch-r-res","systemType":"HVAC","fromNode":"w22-hvac-ch","toNode":"w22-hvac-r-res","waypoints":[[-18,219.2,-153],[-10,175.9,-141]],"diameter":1.5,"label":"Demo chilled water"},
+        {"id":"w22-hvac-p-ct-hx","systemType":"HVAC","fromNode":"w22-hvac-ct","toNode":"w22-hvac-hx","waypoints":[[-35,219.2,-156],[4,219.2,-145]],"diameter":1.5,"label":"Heat rejection"},
+        {"id":"w22-hvac-p-blr-hx","systemType":"HVAC","fromNode":"w22-hvac-blr","toNode":"w22-hvac-hx","waypoints":[[-2,219.2,-137],[4,219.2,-145]],"diameter":1,"label":"Boiler water"},
+        {"id":"w22-hvac-p-hx-r-res","systemType":"HVAC","fromNode":"w22-hvac-hx","toNode":"w22-hvac-r-res","waypoints":[[4,219.2,-145],[-10,175.9,-141]],"diameter":1.5,"label":"Condenser loop risers"},
         {"id":"w22-hvac-p-doas-r-res","systemType":"HVAC","fromNode":"w22-hvac-doas","toNode":"w22-hvac-r-res","waypoints":[[10,219.2,-153],[-10,175.9,-141]],"diameter":1.5,"label":"Ventilation riser"},
         {"id":"w22-hvac-p-r-res-r-mid","systemType":"HVAC","fromNode":"w22-hvac-r-res","toNode":"w22-hvac-r-mid","waypoints":[[-10,175.9,-141],[-10,96.1,-141]],"diameter":1.5},
         {"id":"w22-hvac-p-r-mid-ahu2","systemType":"HVAC","fromNode":"w22-hvac-r-mid","toNode":"w22-hvac-ahu2","waypoints":[[-10,96.1,-141],[-55,47.9,-161]],"diameter":1.5},
@@ -1326,6 +1342,9 @@
         {"id":"w22-hvac-p-wf-rack-wf-ahu","systemType":"HVAC","fromNode":"w22-hvac-wf-rack","toNode":"w22-hvac-wf-ahu","waypoints":[[-160,17,-184],[-105,17,-171]],"diameter":0.6,"label":"Heat reclaim"},
         {"id":"w22-hvac-p-wf-ahu-wf-floor","systemType":"HVAC","fromNode":"w22-hvac-wf-ahu","toNode":"w22-hvac-wf-floor","waypoints":[[-105,17,-171],[-35,17,-76]],"diameter":1.8,"label":"Supply duct"},
         {"id":"w22-hvac-p-gar-ef-gar-p1","systemType":"HVAC","fromNode":"w22-hvac-gar-ef","toNode":"w22-hvac-gar-p1","waypoints":[[55,-1.7,84],[105,17,44]],"diameter":1.8,"label":"Exhaust duct"},
+        {"id":"w22-hvac-p-arte-blr-arte-mid","systemType":"HVAC","fromNode":"w22-hvac-arte-blr","toNode":"w22-hvac-arte-mid","waypoints":[[139,181,36],[149,102.8,40]],"diameter":1,"label":"Condenser loop"},
+        {"id":"w22-hvac-p-azur-blr-azur-mid","systemType":"HVAC","fromNode":"w22-hvac-azur-blr","toNode":"w22-hvac-azur-mid","waypoints":[[-19,151.8,102],[-9,83.3,106]],"diameter":1,"label":"Condenser loop"},
+        {"id":"w22-hvac-p-gar-blr-rtl","systemType":"HVAC","fromNode":"w22-hvac-gar-blr","toNode":"w22-hvac-rtl","waypoints":[[15,-1.7,-56],[-145,31.9,-6]],"diameter":1,"label":"Condenser loop"},
         {"id":"w22-hvac-p-arte-mau-arte-mid","systemType":"HVAC","fromNode":"w22-hvac-arte-mau","toNode":"w22-hvac-arte-mid","waypoints":[[149,181,40],[149,102.8,40]],"diameter":1.5,"label":"Corridor supply"},
         {"id":"w22-hvac-p-arte-mid-arte-l1","systemType":"HVAC","fromNode":"w22-hvac-arte-mid","toNode":"w22-hvac-arte-l1","waypoints":[[149,102.8,40],[149,33.6,40]],"diameter":1.5},
         {"id":"w22-hvac-p-azur-mau-azur-mid","systemType":"HVAC","fromNode":"w22-hvac-azur-mau","toNode":"w22-hvac-azur-mid","waypoints":[[-9,151.8,106],[-9,83.3,106]],"diameter":1.5,"label":"Corridor supply"},
@@ -1342,7 +1361,7 @@
         {"id":"w22-water-fp","name":"Fire Pump","systemType":"WATER","nodeType":"equipment","position":{"x":-5,"y":-1.7,"z":-96},"floor":-2,"description":"Electric fire pump feeding combined standpipe / sprinkler risers in all three towers.","specs":{"gpm":1000,"psi":175,"driver":"Electric, 150 hp"},"status":"normal"},
         {"id":"w22-water-wfm","name":"Whole Foods Domestic & Prepared Foods","systemType":"WATER","nodeType":"terminal","position":{"x":-125,"y":17,"z":-161},"floor":1,"description":"Store domestic water, kitchen, misting and case defrost drains.","specs":{"sizeIn":3,"greaseInterceptorGal":1500},"status":"normal"},
         {"id":"w22-water-rtl","name":"Retail Tenant Sub-Meters","systemType":"WATER","nodeType":"terminal","position":{"x":-140,"y":17,"z":-16},"floor":11,"description":"Sub-metered tenant connections.","specs":{"subMeters":14,"sizeIn":2},"status":"normal"},
-        {"id":"w22-water-aria-bp","name":"Hotel Booster Pump Skid","systemType":"WATER","nodeType":"equipment","position":{"x":-18,"y":33.6,"z":-133},"floor":101,"description":"Triplex variable-speed booster with UV filtration for hotel drinking water.","specs":{"gpm":350,"pumps":3,"treatment":"UV filtration"},"status":"normal"},
+        {"id":"w22-water-aria-bp","name":"Hotel Booster Pump Skid","systemType":"WATER","nodeType":"equipment","position":{"x":-18,"y":33.6,"z":-133},"floor":101,"description":"Triplex variable-speed booster with UV treatment (Aquafine) for hotel drinking water.","specs":{"gpm":350,"pumps":3,"treatment":"UV filtration"},"status":"normal"},
         {"id":"w22-water-aria-mid","name":"Aria Riser — Level 11 PRV Station","systemType":"WATER","nodeType":"valve","position":{"x":-18,"y":134.1,"z":-133},"floor":111,"description":"Pressure-reducing station splitting hotel and residential zones.","specs":{"zones":2,"setPsi":65},"status":"normal"},
         {"id":"w22-water-aria-top","name":"Aria Residences Riser","systemType":"WATER","nodeType":"terminal","position":{"x":-18,"y":207.4,"z":-133},"floor":118,"description":"Domestic riser to the Aria homes.","specs":{"homes":33},"status":"normal"},
         {"id":"w22-water-aria-dhw","name":"Hotel Domestic Hot Water Plant","systemType":"WATER","nodeType":"equipment","position":{"x":-28,"y":219.2,"z":-141},"floor":119,"description":"Semi-instantaneous water heaters with recirculation; low-flow fixtures cut use 37%.","specs":{"gph":2400,"storageGal":1500,"reductionPct":37},"status":"normal"},
@@ -1383,9 +1402,9 @@
         {"id":"w22-gas-rtl","name":"45th Poke Bar Kitchen","systemType":"GAS","nodeType":"terminal","position":{"x":-105,"y":17,"z":-6},"floor":11,"description":"Tenant kitchen range line.","specs":{"mbh":300},"status":"normal"},
         {"id":"w22-gas-htl-kit","name":"La Loba Kitchen","systemType":"GAS","nodeType":"terminal","position":{"x":43,"y":33.6,"z":-120},"floor":101,"description":"Range line supplementing the wood-fired hearth.","specs":{"mbh":1200},"status":"normal"},
         {"id":"w22-gas-aria-riser","name":"Aria Gas Riser","systemType":"GAS","nodeType":"riser","position":{"x":0,"y":124.6,"z":-129},"floor":110,"description":"Welded steel riser in rated shaft to the rooftop plant.","specs":{"sizeIn":3,"psig":2},"status":"normal"},
-        {"id":"w22-gas-aria-blr","name":"Hotel Boiler Plant","systemType":"GAS","nodeType":"equipment","position":{"x":0,"y":219.2,"z":-129},"floor":119,"description":"Condensing boilers and domestic hot water heaters.","specs":{"mbh":8000},"status":"normal"},
-        {"id":"w22-gas-arte-top","name":"Arte Rooftop MAU & Boilers","systemType":"GAS","nodeType":"terminal","position":{"x":143,"y":181,"z":36},"floor":216,"description":"Make-up air heating and central water heaters.","specs":{"mbh":2300},"status":"normal"},
-        {"id":"w22-gas-azur-top","name":"Azur Rooftop MAU & Boilers","systemType":"GAS","nodeType":"terminal","position":{"x":-15,"y":151.8,"z":102},"floor":313,"description":"Make-up air heating and central water heaters.","specs":{"mbh":1850},"status":"normal"}
+        {"id":"w22-gas-aria-blr","name":"Hotel Boiler Plant","systemType":"GAS","nodeType":"equipment","position":{"x":0,"y":219.2,"z":-129},"floor":119,"description":"Two loop boilers and the hotel domestic hot water boiler (replaced 2018). The block has no district steam: all heat is gas.","specs":{"mbh":8000},"status":"normal"},
+        {"id":"w22-gas-arte-top","name":"Arte Rooftop MAU & Boilers","systemType":"GAS","nodeType":"terminal","position":{"x":143,"y":181,"z":36},"floor":216,"description":"Make-up air heating, two condenser loop boilers and central water heaters.","specs":{"mbh":2300},"status":"normal"},
+        {"id":"w22-gas-azur-top","name":"Azur Rooftop MAU & Boilers","systemType":"GAS","nodeType":"terminal","position":{"x":-15,"y":151.8,"z":102},"floor":313,"description":"Make-up air heating, two condenser loop boilers and central water heaters.","specs":{"mbh":1850},"status":"normal"}
       ],
       "pipes": [
         {"id":"w22-gas-p-src-meter","systemType":"GAS","fromNode":"w22-gas-src","toNode":"w22-gas-meter","waypoints":[[-170,-1.7,26],[-150,17,9]],"diameter":1,"label":"4\" service"},
@@ -1409,7 +1428,20 @@
       "color": "#d6c79c",
       "glassColor": "#6f9fb0",
       "label": {"x":-15,"y":252,"z":-141},
-      "facts": {"storeys":18,"hotelKeys":153,"hotelSuites":45,"condoHomes":33,"operator":"Starwood Hotels (1 Hotels)","owner":"KHP Capital Partners","restaurants":"La Loba, Drift","eventSpaces":6,"sustainability":"Targeting LEED Silver"}
+      "facts": {
+        "storeys": 18,
+        "hotelKeys": 153,
+        "hotelSuites": 45,
+        "condoHomes": 33,
+        "operator": "SH Hotels & Resorts / Starwood Hotels (1 Hotels)",
+        "owner": "KHP Capital Partners",
+        "restaurants": "La Loba, Drift",
+        "eventSpaces": 6,
+        "sustainability": "Targeting LEED Silver",
+        "heatingCooling": "Water-source heat pumps on the condenser loop",
+        "elevators": "ThyssenKrupp (2006), under modernisation by Mitsubishi Electric (2026)",
+        "guestApp": "Hudini (mobile key, check-in)"
+      }
     },
     {
       "id": "arte",
@@ -1420,7 +1452,7 @@
       "color": "#d9cba6",
       "glassColor": "#7aa7b5",
       "label": {"x":143,"y":208,"z":46},
-      "facts": {"storeys":15,"condoHomes":126,"amenities":"Party room with kitchen, 18-seat theatre, guest suite","unitPrefix":"S"}
+      "facts": {"storeys":15,"condoHomes":126,"amenities":"Party room with kitchen, 18-seat theatre, guest suite","unitPrefix":"S","association":"2200 Residential Condominium","manager":"CWD Group","heatingCooling":"Water-source heat pump in each home","elevators":"ThyssenKrupp (2006)"}
     },
     {
       "id": "azur",
@@ -1431,9 +1463,19 @@
       "color": "#d4c7a4",
       "glassColor": "#78a5b3",
       "label": {"x":-15,"y":180,"z":114},
-      "facts": {"storeys":12,"condoHomes":102,"amenities":"Fitness room, hot tub & sauna, community terrace","unitPrefix":"W"}
+      "facts": {"storeys":12,"condoHomes":102,"amenities":"Fitness room, hot tub & sauna, community terrace","unitPrefix":"W","association":"2200 Residential Condominium","manager":"CWD Group","heatingCooling":"Water-source heat pump in each home","elevators":"ThyssenKrupp (2006)"}
     },
-    {"id":"wfm","name":"Whole Foods Market","kind":"podium","address":"2210 Westlake Ave","description":"Anchor grocer, 47,367 SF on the Westlake Ave level beneath the hotel base and motor court. Open 7am–10pm daily.","color":"#8c8272","glassColor":"#8fc0b0","label":{"x":-195,"y":50,"z":-164},"facts":{"leasedSqft":47367,"hours":"7am–10pm daily","landlord":"Kimco Realty"}},
+    {
+      "id": "wfm",
+      "name": "Whole Foods Market",
+      "kind": "podium",
+      "address": "2210 Westlake Ave",
+      "description": "Anchor grocer, 47,367 SF on the Westlake Ave level beneath the hotel base and motor court. Open 7am–10pm daily.",
+      "color": "#8c8272",
+      "glassColor": "#8fc0b0",
+      "label": {"x":-195,"y":50,"z":-164},
+      "facts": {"leasedSqft":47367,"hours":"7am–10pm daily","landlord":"Kimco Realty","refrigeration":"Racks A and B (installed 2006)","storeController":"Micro Thermo (Parker)","evCharging":"6 EVgo DC fast chargers in the garage"}
+    },
     {
       "id": "rtl",
       "name": "Westlake Shops",
@@ -1445,7 +1487,16 @@
       "label": {"x":-140,"y":62,"z":-8},
       "facts": {"retailSqftComplex":87014,"landlord":"Kimco Realty","tenants":"Bank of America, Xfinity, 45th Stop N Shop & Poke Bar, 2200 Westlake Dentistry, Salon Refine, Amazing Lash Studio, Dryp Yoga"}
     },
-    {"id":"gar","name":"Parking Garage","kind":"parking","address":"Entry from Lenora St","description":"Below-grade garage with 412 stalls shared by shoppers, hotel valet and residents. EV charging by Blink and Greenlots.","color":"#4b4b52","glassColor":"#4b4b52","facts":{"stalls":412,"levels":2,"evCharging":"Blink, Greenlots"}}
+    {
+      "id": "gar",
+      "name": "Parking Garage",
+      "kind": "parking",
+      "address": "Entrance at 2190 9th Ave",
+      "description": "Below-grade garage with 412 stalls shared by shoppers, hotel valet and residents, operated by SP+ (Metropolis). Six EVgo DC fast chargers for Whole Foods shoppers plus three Level 2 stations. The block has thirteen elevators (ten traction, three hydraulic) and two escalators.",
+      "color": "#4b4b52",
+      "glassColor": "#4b4b52",
+      "facts": {"stalls":412,"levels":2,"operator":"SP+ (Metropolis)","hours":"6am–10:30pm","evCharging":"6 EVgo DC fast, 3 Level 2","blockElevators":"10 traction, 3 hydraulic, 2 escalators"}
+    }
   ],
   "site": {
     "features": [

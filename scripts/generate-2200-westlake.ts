@@ -10,8 +10,17 @@
 //     390512473 AZUR, 385177278 retail), simplified and converted to feet.
 //   - Programme: Vulcan / Weingarten / Kimco property pages, 1 Hotel Seattle press release,
 //     condo listings (tower names, storeys, unit counts).
-//   - Everything operational (sensors, MEP equipment, ratings) is plausible DEMO data,
-//     not as-built information.
+//   - Installed systems: City of Seattle permit records (data.seattle.gov trade and electrical
+//     permits for 2200/2210 Westlake Ave, 2121/2125 Terry Ave, 900/910 Lenora St) — a
+//     water-source heat pump condenser loop with gas boilers (McKinstry, Holaday-Parks 2005–06),
+//     no chiller and no district steam; ThyssenKrupp elevators (ten traction, three hydraulic,
+//     two escalators), cars 1–9 being modernised by Mitsubishi Electric in 2026; Whole Foods
+//     refrigeration racks A and B with a Micro Thermo (Parker) store controller; EVgo fast
+//     chargers at Whole Foods. Brands that no public record names (BMS, fire alarm panel,
+//     access control, generator) are left unnamed.
+//   - Sensors, ratings and sizes are plausible DEMO data, not as-built information. The
+//     "Chilled Water Supply" point and the chiller node exist only for the chiller-degradation
+//     demo scenario (docs/MONITORING_SCENARIOS.md); the real block has no chiller.
 //
 // Coordinates: 1 unit = 1 ft. Site frame is (east, north) from the OSM conversion; the
 // app's world frame is x = east, z = -north (so north is "into the screen"), y = up.
@@ -189,25 +198,25 @@ const structures: StructureConfig[] = [
     id: 'aria', name: 'Aria Tower — 1 Hotel Seattle', kind: 'tower', address: '2125 Terry Ave (hotel) · 2121 Terry Ave (residences)',
     description: '18-storey tower. 1 Hotel Seattle (153 keys incl. 45 suites, formerly Pan Pacific Seattle, rebranded 2025) occupies levels 1–11; 33 Aria condominium homes occupy levels 12–18.',
     color: '#d6c79c', glassColor: '#6f9fb0', label: w(30, 105, 252),
-    facts: { storeys: 18, hotelKeys: 153, hotelSuites: 45, condoHomes: 33, operator: 'Starwood Hotels (1 Hotels)', owner: 'KHP Capital Partners', restaurants: 'La Loba, Drift', eventSpaces: 6, sustainability: 'Targeting LEED Silver' },
+    facts: { storeys: 18, hotelKeys: 153, hotelSuites: 45, condoHomes: 33, operator: 'SH Hotels & Resorts / Starwood Hotels (1 Hotels)', owner: 'KHP Capital Partners', restaurants: 'La Loba, Drift', eventSpaces: 6, sustainability: 'Targeting LEED Silver', heatingCooling: 'Water-source heat pumps on the condenser loop', elevators: 'ThyssenKrupp (2006), under modernisation by Mitsubishi Electric (2026)', guestApp: 'Hudini (mobile key, check-in)' },
   },
   {
     id: 'arte', name: 'Arte Tower', kind: 'tower', address: '910 Lenora St',
     description: '15-storey condominium tower at Lenora St & Terry Ave with 126 homes over plaza-level shops (FedEx Office, salons). Houses the residents\' party room and theatre.',
     color: '#d9cba6', glassColor: '#7aa7b5', label: w(188, -82, 208),
-    facts: { storeys: 15, condoHomes: 126, amenities: 'Party room with kitchen, 18-seat theatre, guest suite', unitPrefix: 'S' },
+    facts: { storeys: 15, condoHomes: 126, amenities: 'Party room with kitchen, 18-seat theatre, guest suite', unitPrefix: 'S', association: '2200 Residential Condominium', manager: 'CWD Group', heatingCooling: 'Water-source heat pump in each home', elevators: 'ThyssenKrupp (2006)' },
   },
   {
     id: 'azur', name: 'Azur Tower', kind: 'tower', address: '900 Lenora St',
     description: '12-storey condominium tower along 9th Ave with 102 homes including live/work lofts, plus the fitness centre and landscaped community terrace.',
     color: '#d4c7a4', glassColor: '#78a5b3', label: w(30, -150, 180),
-    facts: { storeys: 12, condoHomes: 102, amenities: 'Fitness room, hot tub & sauna, community terrace', unitPrefix: 'W' },
+    facts: { storeys: 12, condoHomes: 102, amenities: 'Fitness room, hot tub & sauna, community terrace', unitPrefix: 'W', association: '2200 Residential Condominium', manager: 'CWD Group', heatingCooling: 'Water-source heat pump in each home', elevators: 'ThyssenKrupp (2006)' },
   },
   {
     id: 'wfm', name: 'Whole Foods Market', kind: 'podium', address: '2210 Westlake Ave',
     description: 'Anchor grocer, 47,367 SF on the Westlake Ave level beneath the hotel base and motor court. Open 7am–10pm daily.',
     color: '#8c8272', glassColor: '#8fc0b0', label: w(-150, 128, 50),
-    facts: { leasedSqft: 47367, hours: '7am–10pm daily', landlord: 'Kimco Realty' },
+    facts: { leasedSqft: 47367, hours: '7am–10pm daily', landlord: 'Kimco Realty', refrigeration: 'Racks A and B (installed 2006)', storeController: 'Micro Thermo (Parker)', evCharging: '6 EVgo DC fast chargers in the garage' },
   },
   {
     id: 'rtl', name: 'Westlake Shops', kind: 'podium', address: '2200 Westlake Ave',
@@ -216,10 +225,10 @@ const structures: StructureConfig[] = [
     facts: { retailSqftComplex: 87014, landlord: 'Kimco Realty', tenants: 'Bank of America, Xfinity, 45th Stop N Shop & Poke Bar, 2200 Westlake Dentistry, Salon Refine, Amazing Lash Studio, Dryp Yoga' },
   },
   {
-    id: 'gar', name: 'Parking Garage', kind: 'parking', address: 'Entry from Lenora St',
-    description: 'Below-grade garage with 412 stalls shared by shoppers, hotel valet and residents. EV charging by Blink and Greenlots.',
+    id: 'gar', name: 'Parking Garage', kind: 'parking', address: 'Entrance at 2190 9th Ave',
+    description: 'Below-grade garage with 412 stalls shared by shoppers, hotel valet and residents, operated by SP+ (Metropolis). Six EVgo DC fast chargers for Whole Foods shoppers plus three Level 2 stations. The block has thirteen elevators (ten traction, three hydraulic) and two escalators.',
     color: '#4b4b52', glassColor: '#4b4b52',
-    facts: { stalls: 412, levels: 2, evCharging: 'Blink, Greenlots' },
+    facts: { stalls: 412, levels: 2, operator: 'SP+ (Metropolis)', hours: '6am–10:30pm', evCharging: '6 EVgo DC fast, 3 Level 2', blockElevators: '10 traction, 3 hydraulic, 2 escalators' },
   },
 ];
 
@@ -263,7 +272,7 @@ specs.push({
   structureId: 'gar', zone: 'gar', number: -2, name: 'Garage P2 — Resident & Valet Parking', type: 'parking',
   elevation: -11, height: 11, outline: BLOCK,
   sensors: [
-    elecC('P2 Lighting & Ventilation Panel', 120), elecC('EV Charging — Blink Bank (8 ports)', 120), elecC('EV Charging — Greenlots Bank (6 ports)', 120),
+    elecC('P2 Lighting & Ventilation Panel', 120), elecC('EV Charging — Level 2 Stations (3)', 120), elecC('EV Charging — EVgo DC Fast (6 chargers)', 400),
     fire('P2 Sprinkler Flow — North'), fire('P2 Sprinkler Flow — South'), fire('P2 CO / NO₂ Detection Loop'),
     water('Storm Sump Pump Discharge'), water('Fire Pump Room Test Header'),
     sec('Resident Gate Reader'), sec('P2 Stair 3 Door Contact'), sec('Hotel Valet Key Vault'),
@@ -276,7 +285,7 @@ specs.push({
   sensors: [
     elecC('P1 Lighting & Exhaust Fan Panel', 120), elecC('Garage Entry Gate & Signage', 120),
     fire('P1 Sprinkler Flow'), fire('P1 CO / NO₂ Detection Loop'),
-    sec('Lenora St Entry Gate — Ticket Dispenser'), sec('Lenora St Exit Gate — Pay Station'), sec('Whole Foods Shopper Lobby Camera'),
+    sec('9th Ave Entry Gate — Ticket Dispenser'), sec('9th Ave Exit Gate — Pay Station'), sec('Whole Foods Shopper Lobby Camera'),
     light('P1 Drive Aisle'), light('P1 Shopper Elevator Lobby'),
     lift('Garage Shuttle Elevator G1 Load'), lift('Garage Shuttle Elevator G2 Load'),
   ],
@@ -521,10 +530,10 @@ function electrical(): SystemConfig {
   s.node('src', 'Seattle City Light Service Vault', 'source', [150, -160], -2, 'Network service from the Lenora St vault, 480/277V 3-phase, serving separate hotel, retail and residential services.', { voltage: '480/277V', phase: '3-phase', utility: 'Seattle City Light', feeders: 3 });
   s.node('swgr', 'Main Switchgear Room', 'equipment', [120, -140], -2, 'Service-entrance switchgear line-up with utility metering sections for each ownership unit of the commercial condominium.', { amperage: 4000, voltage: '480/277V', sections: 6, aic: '65 kA' });
   s.node('gar', 'Garage Panel GP', 'panel', [60, -90], -2, 'Garage lighting, exhaust fans and gate equipment.', { amperage: 400, voltage: '480/277V' });
-  s.node('ev', 'EV Charging Distribution', 'terminal', [-40, -40], -2, 'Level 2 charging banks operated by Blink and Greenlots.', { ports: 14, kwPerPort: 7.2, voltage: '208V' });
+  s.node('ev', 'EV Charging Distribution', 'terminal', [-40, -40], -2, 'Six EVgo DC fast chargers for Whole Foods shoppers (installed 2020) and three Level 2 stations (installed 2011).', { dcFastChargers: 6, level2Stations: 3, dcNetwork: 'EVgo' });
   s.node('wfm-meter', 'Whole Foods Utility Meter', 'meter', [80, -20], 1, 'Dedicated tenant service for the grocery anchor.', { amperage: 2000, voltage: '480/277V' }, 6);
   s.node('wfm-msb', 'Whole Foods Main Switchboard', 'panel', [-40, 120], 1, 'Store main distribution: refrigeration, kitchen, HVAC and lighting.', { amperage: 2000, voltage: '480/277V', sections: 4 });
-  s.node('wfm-ref', 'Refrigeration Rack Panel', 'panel', [-110, 140], 1, 'Feeds parallel compressor racks A (medium temp) and B (low temp).', { amperage: 800, compressors: 9, refrigerant: 'R-448A' });
+  s.node('wfm-ref', 'Refrigeration Rack Panel', 'panel', [-110, 140], 1, 'Feeds refrigeration racks A (medium temp) and B (low temp), installed with the store in 2006.', { amperage: 800, racks: 2 });
   s.node('wfm-kit', 'Bakery & Kitchen Panel', 'terminal', [-140, 115], 1, 'Prepared foods kitchen, bakery and coffee bar loads.', { amperage: 400, voltage: '208/120V' });
   s.node('wfm-ltg', 'Sales Floor Lighting Panel', 'terminal', [20, 30], 1, 'LED sales-floor and case lighting on daylight and schedule control.', { amperage: 225, voltage: '277V' });
   s.node('rtl', 'Retail House Switchboard', 'panel', [-100, -25], 11, 'House loads and tenant meter stack for the Westlake Shops.', { amperage: 1200, voltage: '208/120V', tenantMeters: 14 });
@@ -535,14 +544,14 @@ function electrical(): SystemConfig {
   s.node('aria-r2', 'Aria Bus Riser — Level 7', 'riser', CORE.aria, 107, 'Mid-rise tap feeding guest-room panels on levels 3–11.', { amperage: 2500, floorsServed: 9 });
   s.node('aria-r3', 'Aria Residences Meter Centre', 'meter', CORE.aria, 112, 'Residential meter stack for the 33 Aria homes.', { amperage: 1200, meters: 33, voltage: '208/120V' });
   s.node('aria-r4', 'Aria Penthouse Panel', 'terminal', CORE.aria, 118, 'Penthouse levels 17–18 distribution.', { amperage: 400, voltage: '208/120V' });
-  s.node('aria-plant', 'Central Plant MCC', 'panel', off(CORE.aria, -10, 5), 119, 'Motor control centre for chillers, pumps and cooling tower fans.', { amperage: 1600, voltage: '480V', vfds: 8 });
-  s.node('gen', 'Emergency Generator', 'equipment', off(CORE.aria, 15, 10), 119, 'Diesel standby generator serving life safety for the hotel tower and garage.', { kw: 750, fuel: 'Diesel', runtimeHrs: 24, voltage: '480/277V' });
+  s.node('aria-plant', 'Central Plant MCC', 'panel', off(CORE.aria, -10, 5), 119, 'Motor control centre for condenser loop pumps, heat rejection fans and boiler auxiliaries.', { amperage: 1600, voltage: '480V', vfds: 8 });
+  s.node('gen', 'Emergency Generator', 'equipment', off(CORE.aria, 15, 10), 119, 'Diesel standby generator serving life safety for the hotel tower and garage; load-bank tested yearly (Pacific Power Group).', { kw: 750, fuel: 'Diesel', runtimeHrs: 24, voltage: '480/277V' });
   s.node('arte-r1', 'Arte Main Distribution', 'panel', CORE.arte, 201, 'Residential service and meter centre for 126 homes.', { amperage: 2500, voltage: '208/120V', meters: 126 });
   s.node('arte-r2', 'Arte Riser — Level 8', 'riser', CORE.arte, 208, 'Mid-rise riser tap.', { amperage: 1600, floorsServed: 14 });
-  s.node('arte-r3', 'Arte Roof Mechanical Panel', 'terminal', CORE.arte, 216, 'Make-up air unit, boilers and elevator machine room.', { amperage: 400, voltage: '208V' });
+  s.node('arte-r3', 'Arte Roof Mechanical Panel', 'terminal', CORE.arte, 216, 'Make-up air unit, loop boilers and elevator controllers (machine-room-less cars).', { amperage: 400, voltage: '208V' });
   s.node('azur-r1', 'Azur Main Distribution', 'panel', CORE.azur, 301, 'Residential service and meter centre for 102 homes.', { amperage: 2000, voltage: '208/120V', meters: 102 });
   s.node('azur-r2', 'Azur Riser — Level 6', 'riser', CORE.azur, 306, 'Mid-rise riser tap.', { amperage: 1200, floorsServed: 11 });
-  s.node('azur-r3', 'Azur Roof Mechanical Panel', 'terminal', CORE.azur, 313, 'Make-up air unit, boilers and elevator machine room.', { amperage: 400, voltage: '208V' });
+  s.node('azur-r3', 'Azur Roof Mechanical Panel', 'terminal', CORE.azur, 313, 'Make-up air unit, loop boilers and elevator controllers (machine-room-less cars).', { amperage: 400, voltage: '208V' });
   s.pipe('src', 'swgr', 1.8, 'Service lateral');
   s.pipe('swgr', 'gar', 0.8); s.pipe('gar', 'ev', 0.6, 'EV feeder');
   s.pipe('swgr', 'wfm-meter', 1.5, 'Whole Foods service'); s.pipe('wfm-meter', 'wfm-msb', 1.5);
@@ -559,33 +568,38 @@ function electrical(): SystemConfig {
 function hvacSystem(): SystemConfig {
   const s = makeSystem(T.HVAC);
   const c = CORE.aria;
-  s.node('ct', 'Cooling Towers CT-1/2', 'source', off(c, -25, 15), 119, 'Induced-draft cooling towers on the Aria roof rejecting heat for the chiller plant and condenser loop.', { tons: 700, cells: 2, fans: 'VFD' });
-  s.node('ch', 'Chiller Plant CH-1/2', 'equipment', off(c, -8, 12), 119, 'Water-cooled chillers serving hotel air handlers and guest-room fan coils.', { tons: 600, chillers: 2, type: 'Magnetic-bearing centrifugal', chwSupplyF: 44 });
-  s.node('blr', 'Condensing Boiler Plant', 'equipment', off(c, 8, -4), 119, 'Gas-fired condensing boilers for heating hot water and domestic hot water pre-heat.', { mbh: 6000, boilers: 3, efficiencyPct: 95 });
+  s.node('ct', 'Cooling Towers CT-1/2', 'source', off(c, -25, 15), 119, 'Rooftop heat rejection for the condenser water loop that every heat pump in the block rejects to. Inferred: a heat-pump loop needs it, but no permit names the equipment.', { tons: 700, cells: 2, fans: 'VFD', evidence: 'Inferred' });
+  s.node('ch', 'Chiller Plant CH-1/2', 'equipment', off(c, -8, 12), 119, 'Demo equipment for the chiller-degradation scenario. City permit records show no chiller on this block: cooling comes from water-source heat pumps on the condenser loop.', { evidence: 'Demo only — not installed', chwSupplyF: 44 });
+  s.node('blr', 'Aria Roof Boilers B-1/2', 'equipment', off(c, 8, -4), 119, 'Two gas boilers on the tower roof that add heat to the condenser loop in cold weather (installed by McKinstry, 2005), with hot-water storage and expansion tanks.', { boilers: 2, fuel: 'Natural gas', installer: 'McKinstry (2005)' });
+  s.node('hx', 'Loop Heat Exchangers HX-1/2', 'equipment', off(c, 14, 4), 119, 'Plate heat exchangers separating the boiler and heat-rejection circuits from the building loop (Holaday-Parks, 2005–06).', { exchangers: 2, installer: 'Holaday-Parks' });
   s.node('doas', 'Guest Room DOAS', 'equipment', off(c, 20, 12), 119, 'Dedicated outdoor air unit with energy recovery ventilating guest corridors and rooms.', { cfm: 22000, recovery: 'Enthalpy wheel' });
-  s.node('r-res', 'Aria Residences Heat Pump Loop', 'terminal', c, 115, 'Water-source heat pumps in each Aria home on the condenser water loop.', { homes: 33, loopF: '65–90' });
-  s.node('r-mid', 'Guest Floors 4-Pipe Riser', 'riser', c, 107, 'Chilled / heating hot water risers to guest-room fan coil units with smart thermostats.', { fcus: 153, pipes: 4 });
+  s.node('r-res', 'Aria Residences Heat Pump Loop', 'terminal', c, 115, 'Water-source heat pump in each Aria home on the condenser water loop; units are replaced one home at a time.', { homes: 33, loopF: '65–90' });
+  s.node('r-mid', 'Guest Floors Heat Pump Riser', 'riser', c, 107, 'Condenser water risers to a water-source heat pump in each guest room, with occupancy-sensing thermostats added in the 2025 renovation.', { guestRooms: 153, pipes: 2 });
   s.node('ahu2', 'AHU-2 Rainier Ballroom', 'equipment', off(c, -45, 20), 102, 'Variable-air-volume unit with demand-controlled ventilation for the ballroom and meeting rooms.', { cfm: 18000, control: 'CO₂ DCV' });
   s.node('ahu1', 'AHU-1 Lobby, Drift & La Loba', 'equipment', off(c, 30, -30), 101, 'Lobby and restaurant air handler with enhanced filtration.', { cfm: 24000, filtration: 'MERV 14' });
   s.node('kex', 'La Loba Kitchen Exhaust', 'terminal', [88, 80], 101, 'Wood-fire and range hood exhaust with pollution control unit and make-up air.', { cfm: 9000, hoods: 3 });
   s.node('wf-ahu', 'Whole Foods AHUs', 'equipment', [-60, 135], 1, 'Dehumidifying air handlers with refrigeration heat reclaim for the sales floor.', { cfm: 48000, units: 3, heatReclaim: 'Yes' });
-  s.node('wf-rack', 'Refrigeration Racks A/B', 'equipment', [-115, 148], 1, 'Parallel compressor racks serving display cases and walk-in coolers.', { compressors: 9, refrigerant: 'R-448A', cases: 120 });
+  s.node('wf-rack', 'Refrigeration Racks A/B', 'equipment', [-115, 148], 1, 'Refrigeration racks A and B serving display cases and walk-ins (Key Mechanical, 2006), supervised by a Micro Thermo (Parker) store controller since 2011.', { racks: 2, controller: 'Micro Thermo (Parker)', installer: 'Key Mechanical (2006)' });
   s.node('wf-cond', 'Refrigeration Condensers', 'terminal', [-120, 125], 101, 'Air-cooled condensers on the west wing roof behind the terrace screen.', { fans: 12, control: 'Floating head pressure' });
   s.node('wf-floor', 'Sales Floor Supply Loop', 'terminal', [10, 40], 1, 'Overhead supply ductwork loop for produce, centre store and checkout zones.', { zones: 8 });
-  s.node('rtl', 'Retail Condenser Water Tap', 'junction', [-100, -30], 12, 'Tenant water-source heat pumps on the shared condenser loop.', { tenants: 14 });
+  s.node('rtl', 'Retail Condenser Water Tap', 'junction', [-100, -30], 12, 'Tenant water-source heat pumps on the shared condenser loop (Kimco-owned retail).', { tenants: 14 });
   s.node('gar-ef', 'Garage Exhaust Fans', 'equipment', [100, -120], -2, 'CO / NO₂-controlled exhaust fans with VFDs.', { cfm: 90000, fans: 4, control: 'CO / NO₂ demand' });
+  s.node('gar-blr', 'Garage Level Boilers B-7/8', 'equipment', [60, 20], -2, 'Two gas boilers at the lowest garage level heating the condenser loop (installed by McKinstry, 2005; level P-4 in the real garage).', { boilers: 2, fuel: 'Natural gas', installer: 'McKinstry (2005)' });
   s.node('gar-p1', 'P1 Exhaust Plenum', 'terminal', [150, -80], -1, 'Upper garage level exhaust pick-up.', { cfm: 30000 });
   s.node('arte-mau', 'Arte Make-Up Air Unit', 'source', off(CORE.arte, 6, 6), 216, 'Gas-fired rooftop unit pressurising residential corridors.', { cfm: 14000, heating: 'Gas, 800 MBH' });
   s.node('arte-mid', 'Arte Corridor Riser', 'riser', off(CORE.arte, 6, 6), 208, 'Corridor supply riser with fire/smoke dampers at each floor.', { floorsServed: 14 });
-  s.node('arte-l1', 'Arte Lobby & Retail Heat Pumps', 'terminal', off(CORE.arte, 6, 6), 201, 'Split heat pumps for the lobby, party room and shops.', { units: 9 });
+  s.node('arte-l1', 'Arte Lobby & Retail Heat Pumps', 'terminal', off(CORE.arte, 6, 6), 201, 'Water-source heat pumps for the lobby, party room and shops.', { units: 9 });
+  s.node('arte-blr', 'Arte Roof Boilers B-3/4', 'equipment', off(CORE.arte, -4, 10), 216, 'Two gas boilers on the tower roof heating the condenser loop for the heat pump in each of the 126 homes (installed by McKinstry, 2005).', { boilers: 2, fuel: 'Natural gas', installer: 'McKinstry (2005)' });
   s.node('azur-mau', 'Azur Make-Up Air Unit', 'source', off(CORE.azur, 6, 6), 313, 'Gas-fired rooftop unit pressurising residential corridors.', { cfm: 11000, heating: 'Gas, 650 MBH' });
   s.node('azur-mid', 'Azur Corridor Riser', 'riser', off(CORE.azur, 6, 6), 306, 'Corridor supply riser with fire/smoke dampers at each floor.', { floorsServed: 11 });
-  s.node('azur-l1', 'Azur Lobby & Fitness Heat Pumps', 'terminal', off(CORE.azur, 6, 6), 301, 'Split heat pumps for the lobby, fitness room and shops.', { units: 8 });
-  s.pipe('ct', 'ch', 1.8, 'Condenser water'); s.pipe('ch', 'r-res', 1.5, 'CHW / CW risers'); s.pipe('blr', 'r-res', 1, 'HHW riser'); s.pipe('doas', 'r-res', 1.5, 'Ventilation riser');
+  s.node('azur-l1', 'Azur Lobby & Fitness Heat Pumps', 'terminal', off(CORE.azur, 6, 6), 301, 'Water-source heat pumps for the lobby, fitness room and shops.', { units: 8 });
+  s.node('azur-blr', 'Azur Roof Boilers B-5/6', 'equipment', off(CORE.azur, -4, 10), 313, 'Two gas boilers on the tower roof heating the condenser loop for the heat pump in each of the 102 homes (installed by McKinstry, 2005).', { boilers: 2, fuel: 'Natural gas', installer: 'McKinstry (2005)' });
+  s.pipe('ct', 'ch', 1.8, 'Condenser water'); s.pipe('ch', 'r-res', 1.5, 'Demo chilled water'); s.pipe('ct', 'hx', 1.5, 'Heat rejection'); s.pipe('blr', 'hx', 1, 'Boiler water'); s.pipe('hx', 'r-res', 1.5, 'Condenser loop risers'); s.pipe('doas', 'r-res', 1.5, 'Ventilation riser');
   s.pipe('r-res', 'r-mid', 1.5); s.pipe('r-mid', 'ahu2', 1.5); s.pipe('r-mid', 'ahu1', 1.5); s.pipe('ahu1', 'kex', 1);
   s.pipe('ahu1', 'rtl', 0.8, 'Condenser loop to retail');
   s.pipe('wf-rack', 'wf-cond', 0.8, 'Refrigerant discharge'); s.pipe('wf-rack', 'wf-ahu', 0.6, 'Heat reclaim'); s.pipe('wf-ahu', 'wf-floor', 1.8, 'Supply duct');
   s.pipe('gar-ef', 'gar-p1', 1.8, 'Exhaust duct');
+  s.pipe('arte-blr', 'arte-mid', 1, 'Condenser loop'); s.pipe('azur-blr', 'azur-mid', 1, 'Condenser loop'); s.pipe('gar-blr', 'rtl', 1, 'Condenser loop');
   s.pipe('arte-mau', 'arte-mid', 1.5, 'Corridor supply'); s.pipe('arte-mid', 'arte-l1', 1.5);
   s.pipe('azur-mau', 'azur-mid', 1.5, 'Corridor supply'); s.pipe('azur-mid', 'azur-l1', 1.5);
   return s.build();
@@ -600,7 +614,7 @@ function waterSystem(): SystemConfig {
   s.node('fp', 'Fire Pump', 'equipment', [40, 60], -2, 'Electric fire pump feeding combined standpipe / sprinkler risers in all three towers.', { gpm: 1000, psi: 175, driver: 'Electric, 150 hp' });
   s.node('wfm', 'Whole Foods Domestic & Prepared Foods', 'terminal', [-80, 125], 1, 'Store domestic water, kitchen, misting and case defrost drains.', { sizeIn: 3, greaseInterceptorGal: 1500 });
   s.node('rtl', 'Retail Tenant Sub-Meters', 'terminal', [-95, -20], 11, 'Sub-metered tenant connections.', { subMeters: 14, sizeIn: 2 });
-  s.node('aria-bp', 'Hotel Booster Pump Skid', 'equipment', off(CORE.aria, -8, -8), 101, 'Triplex variable-speed booster with UV filtration for hotel drinking water.', { gpm: 350, pumps: 3, treatment: 'UV filtration' });
+  s.node('aria-bp', 'Hotel Booster Pump Skid', 'equipment', off(CORE.aria, -8, -8), 101, 'Triplex variable-speed booster with UV treatment (Aquafine) for hotel drinking water.', { gpm: 350, pumps: 3, treatment: 'UV filtration' });
   s.node('aria-mid', 'Aria Riser — Level 11 PRV Station', 'valve', off(CORE.aria, -8, -8), 111, 'Pressure-reducing station splitting hotel and residential zones.', { zones: 2, setPsi: 65 });
   s.node('aria-top', 'Aria Residences Riser', 'terminal', off(CORE.aria, -8, -8), 118, 'Domestic riser to the Aria homes.', { homes: 33 });
   s.node('aria-dhw', 'Hotel Domestic Hot Water Plant', 'equipment', off(CORE.aria, -18, 0), 119, 'Semi-instantaneous water heaters with recirculation; low-flow fixtures cut use 37%.', { gph: 2400, storageGal: 1500, reductionPct: 37 });
@@ -627,9 +641,9 @@ function gasSystem(): SystemConfig {
   s.node('rtl', '45th Poke Bar Kitchen', 'terminal', [-60, -30], 11, 'Tenant kitchen range line.', { mbh: 300 });
   s.node('htl-kit', 'La Loba Kitchen', 'terminal', [88, 84], 101, 'Range line supplementing the wood-fired hearth.', { mbh: 1200 });
   s.node('aria-riser', 'Aria Gas Riser', 'riser', off(CORE.aria, 10, -12), 110, 'Welded steel riser in rated shaft to the rooftop plant.', { sizeIn: 3, psig: 2 });
-  s.node('aria-blr', 'Hotel Boiler Plant', 'equipment', off(CORE.aria, 10, -12), 119, 'Condensing boilers and domestic hot water heaters.', { mbh: 8000 });
-  s.node('arte-top', 'Arte Rooftop MAU & Boilers', 'terminal', off(CORE.arte, 0, 10), 216, 'Make-up air heating and central water heaters.', { mbh: 2300 });
-  s.node('azur-top', 'Azur Rooftop MAU & Boilers', 'terminal', off(CORE.azur, 0, 10), 313, 'Make-up air heating and central water heaters.', { mbh: 1850 });
+  s.node('aria-blr', 'Hotel Boiler Plant', 'equipment', off(CORE.aria, 10, -12), 119, 'Two loop boilers and the hotel domestic hot water boiler (replaced 2018). The block has no district steam: all heat is gas.', { mbh: 8000 });
+  s.node('arte-top', 'Arte Rooftop MAU & Boilers', 'terminal', off(CORE.arte, 0, 10), 216, 'Make-up air heating, two condenser loop boilers and central water heaters.', { mbh: 2300 });
+  s.node('azur-top', 'Azur Rooftop MAU & Boilers', 'terminal', off(CORE.azur, 0, 10), 313, 'Make-up air heating, two condenser loop boilers and central water heaters.', { mbh: 1850 });
   s.pipe('src', 'meter', 1, '4" service'); s.pipe('meter', 'wfm', 0.7, 'Whole Foods'); s.pipe('meter', 'rtl', 0.4);
   s.pipe('meter', 'htl-kit', 0.7, 'Hotel'); s.pipe('htl-kit', 'aria-riser', 0.6); s.pipe('aria-riser', 'aria-blr', 0.6);
   s.pipe('meter', 'azur-top', 0.6, 'Azur'); s.pipe('meter', 'arte-top', 0.6, 'Arte');

@@ -38,11 +38,14 @@ The ten faults, their detection rules and the acceptance criteria are specified 
 | Westlake Shops | Two-level retail building with a rooftop garden |
 | Parking Garage | Two levels, 412 stalls |
 
-53 levels, 510 sensors, 74 MEP nodes. Footprints come from OpenStreetMap; the programme (storeys, unit and key
-counts, tenants) from public sources. Sensors, equipment and ratings are plausible demo data, not as-built
-records. Regenerate with `npm run generate:2200-westlake` (`scripts/generate-2200-westlake.ts`).
-
-**Cascade Commons** — the original fictional 7-floor mixed-use building (114 sensors).
+53 levels, 510 sensors, 78 MEP nodes. Footprints come from OpenStreetMap; the programme (storeys, unit and key
+counts, tenants) from public sources. Installed systems follow City of Seattle permit records: a water-source
+heat pump condenser loop with gas boilers (no chiller, no district steam), ThyssenKrupp elevators under
+modernisation by Mitsubishi Electric, Whole Foods refrigeration racks A and B with a Micro Thermo controller,
+EVgo fast chargers in the garage. Brands no public record names (BMS, fire panel, access control) are left
+unnamed. Sensors, ratings and sizes are plausible demo data, not as-built records; the chiller node and its
+"Chilled Water Supply" point exist only for the chiller-degradation demo scenario. Regenerate with
+`npm run generate:2200-westlake` (`scripts/generate-2200-westlake.ts`).
 
 ## Tech Stack
 
@@ -58,6 +61,21 @@ Real readings posted to `/api/ingest` are stored in the `sensor_readings` hypert
 has them. Otherwise telemetry is synthetic and deterministic (same sensor + same timestamp = same value),
 following each point's range and rating: comfort zones swing with the day, controlled points (freezers, chilled
 water) hold their setpoint, electrical load is a fraction of the panel rating, and so on.
+
+## Real-world data
+
+The **Real data** page (`/realworld`, `GET /api/realworld?buildingId=…`) and a strip on the dashboard show real data about the 2200 Westlake block. All of it comes from public sources that need no key and no access to the building; requests carry only the block's public addresses and coordinates. Everything else in the twin (sensor readings, alerts) is simulated.
+
+| What | Source |
+|---|---|
+| Outdoor temperature, humidity, wind, forecast, weather alerts | National Weather Service (`api.weather.gov`, station KBFI) |
+| Fire alarms, elevator rescues, gas odors and fires dispatched to the block | Seattle Fire real-time 911 calls (`kzjm-xkqj`). Medical responses are never requested or shown. |
+| Power outages within a mile | The feed behind Seattle City Light's outage map — undocumented, may change |
+| Earthquakes within 150 km | U.S. Geological Survey |
+| Electricity, gas, ENERGY STAR score per year, 2015 onward | Seattle Building Energy Benchmarking (`teqw-tu6e`, building 657 — one record for the whole block) |
+| Elevator, boiler, refrigeration, mechanical, sprinkler and electrical work | Seattle SDCI permits (`c87v-5hwh`, `c4tj-daue`) |
+
+Each source is cached in memory for a few minutes and fails on its own: one that does not answer is shown as unavailable, never replaced with invented values. The sources and addresses are configured in `src/lib/realworld/site.ts`.
 
 ## API
 
@@ -79,7 +97,7 @@ DATABASE_URL=postgres://postgres:postgres@db.localtest.me:5439/main
 NEON_LOCAL_PROXY=db.localtest.me:4444
 INGEST_API_KEY=dev-key
 EOF
-npm run db:seed      # tables + Cascade Commons (2200 Westlake is bundled and needs no seed)
+npm run db:seed      # tables (2200 Westlake is bundled; seeding stores an editable copy)
 npm run dev
 ```
 

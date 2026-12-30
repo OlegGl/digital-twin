@@ -9,7 +9,6 @@ import path from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 export const WESTLAKE = '2200-westlake';
-export const CASCADE = 'cascade-commons';
 export const BUILDING_STORAGE_KEY = 'digital-twin-selected-building';
 
 /** §7: "within 15 s". */

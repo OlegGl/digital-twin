@@ -15,6 +15,11 @@ import Legend from '@/components/building/Legend';
 import SensorPanel from '@/components/building/SensorPanel';
 import SystemNodePanel from '@/components/building/SystemNodePanel';
 import Configurator from '@/components/building/Configurator';
+import type { CameraGoal } from '@/components/building/BuildingScene';
+import ContextWindow from '@/components/scene/ContextWindow';
+import SceneBreadcrumb, { type Crumb } from '@/components/scene/SceneBreadcrumb';
+import { buildSceneIndex, groupHealth, writeSelection, type SceneSelection } from '@/components/scene/sceneNav';
+import type { GroupState } from '@/components/monitoring/HealthOverview';
 
 const BuildingScene = dynamic(() => import('@/components/building/BuildingScene'), {
   ssr: false,
@@ -25,24 +30,32 @@ const BuildingScene = dynamic(() => import('@/components/building/BuildingScene'
   ),
 });
 
-const MEP_TYPES = new Set([SensorType.ELECTRICAL, SensorType.HVAC, SensorType.WATER, SensorType.GAS]);
+const ALL_TYPES = Object.values(SensorType);
 
-function setSensorParam(sensorId: string | null) {
-  // Keep the address shareable without a navigation (Next syncs useSearchParams).
-  const url = new URL(window.location.href);
-  if (sensorId) url.searchParams.set('sensor', sensorId);
-  else url.searchParams.delete('sensor');
-  window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+function useMedia(query: string) {
+  return useSyncExternalStore(
+    (listener) => {
+      const mq = window.matchMedia(query);
+      mq.addEventListener('change', listener);
+      return () => mq.removeEventListener('change', listener);
+    },
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
 }
+const useIsPhone = () => useMedia('(max-width: 639px)');
+/** Too narrow for the context window and the sensor panel side by side. */
+const useIsNarrow = () => useMedia('(max-width: 1179px)');
 
-const PHONE_QUERY = '(max-width: 639px)';
-function subscribePhone(listener: () => void) {
-  const mq = window.matchMedia(PHONE_QUERY);
-  mq.addEventListener('change', listener);
-  return () => mq.removeEventListener('change', listener);
+const SENSOR_PANEL_PX = 384;
+const WINDOW_PX = 336;
+const GAP_PX = 16;
+
+/** The operator is typing: keys belong to the field, not to the scene. */
+function isTyping(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 }
-const useIsPhone = () =>
-  useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false);
 
 interface LoadedBuilding {
   id: string;
@@ -52,19 +65,36 @@ interface LoadedBuilding {
 function HomeInner() {
   const searchParams = useSearchParams();
   const sensorParam = searchParams.get('sensor');
-  // `/?sensor=<id>` selects that sensor on load and points the camera at it.
-  const [selectedSensorId, setSelectedSensorId] = useState<string | null>(sensorParam);
-  const [focus, setFocus] = useState<{ sensorId: string; nonce: number } | null>(
-    sensorParam ? { sensorId: sensorParam, nonce: 0 } : null,
+  const structureParam = searchParams.get('structure');
+  const floorParam = searchParams.get('floor');
+  // Site › Structure › Floor › Point, mirrored in the address:
+  // `/?sensor=<id>` selects that sensor on load and points the camera at it;
+  // `/?structure=<id>&floor=<id>` opens that structure (and floor).
+  const [selection, setSelection] = useState<SceneSelection>({
+    structureId: structureParam,
+    floorId: structureParam ? floorParam : null,
+    sensorId: sensorParam,
+  });
+  const selectedSensorId = selection.sensorId;
+  const [focus, setFocus] = useState<CameraGoal | null>(
+    sensorParam
+      ? { kind: 'sensor', sensorId: sensorParam, nonce: 0 }
+      : structureParam
+        ? { kind: 'structure', structureId: structureParam, floorId: floorParam, nonce: 0 }
+        : null,
   );
+  // null = automatic: folded while a point's own panel is open.
+  const [windowFolded, setWindowFolded] = useState<boolean | null>(null);
+  const [showKeys, setShowKeys] = useState(false);
   const [selectedNode, setSelectedNode] = useState<SystemNode | null>(null);
   const [showConfig, setShowConfig] = useState(false);
   const [wireframeMode, setWireframeMode] = useState(false);
-  const [visibleSystems, setVisibleSystems] = useState<Set<SensorType>>(new Set(MEP_TYPES));
+  const [visibleSystems, setVisibleSystems] = useState<Set<SensorType>>(new Set(ALL_TYPES));
   const [selectedId] = useSelectedBuildingId();
   const [loadedBuilding, setLoadedBuilding] = useState<LoadedBuilding | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const isPhone = useIsPhone();
+  const isNarrow = useIsNarrow();
   const alerts = useAlerts(selectedId);
   const sensorStatus = alerts.data?.sensorStatus;
   const alertSensorCount = sensorStatus ? Object.keys(sensorStatus).length : 0;
@@ -84,18 +114,128 @@ function HomeInner() {
   const selectedOpen = selectedSensor ? alerts.open.filter((a) => a.sensorId === selectedSensor.id) : [];
   const selectedAlert = selectedOpen.find((a) => a.condition === 'active') ?? selectedOpen[0] ?? null;
 
-  const selectSensor = useCallback((sensor: Sensor | null) => {
-    setSelectedSensorId(sensor ? sensor.id : null);
-    if (sensor) setSelectedNode(null);
-    setSensorParam(sensor ? sensor.id : null);
+  // ── Navigation: Site › Structure › Floor › Point ──────────────────────────
+  const sceneIndex = useMemo(() => buildSceneIndex(buildingConfig), [buildingConfig]);
+  // A point always sits in its structure: selecting one (or a deep link to one) focuses that structure.
+  const sensorPlaceIds = selectedSensor ? sceneIndex.placeOf.get(selectedSensor.id) ?? null : null;
+  const focusedEntry =
+    sceneIndex.byId.get(selection.structureId ?? '') ?? sceneIndex.byId.get(sensorPlaceIds?.structureId ?? '') ?? null;
+  const focusedFloor =
+    focusedEntry && selection.floorId ? focusedEntry.floors.find((f) => f.floor.id === selection.floorId) ?? null : null;
+  const structureId = focusedEntry?.structure.id ?? null;
+  const floorId = focusedFloor?.floor.id ?? null;
+
+  const navigate = useCallback((next: SceneSelection, camera?: (nonce: number) => CameraGoal) => {
+    setSelection(next);
+    writeSelection(next);
+    if (camera) setFocus((prev) => camera((prev?.nonce ?? 0) + 1));
   }, []);
 
-  const focusAlert = useCallback((alert: Alert) => {
-    setSelectedSensorId(alert.sensorId);
-    setSelectedNode(null);
-    setFocus((prev) => ({ sensorId: alert.sensorId, nonce: (prev?.nonce ?? 0) + 1 }));
-    setSensorParam(alert.sensorId);
-  }, []);
+  const selectSensor = useCallback(
+    (sensor: Sensor | null) => {
+      if (!sensor) {
+        navigate({ structureId, floorId, sensorId: null });
+        return;
+      }
+      setSelectedNode(null);
+      setWindowFolded(null);
+      const place = sceneIndex.placeOf.get(sensor.id);
+      navigate({
+        structureId: place?.structureId ?? structureId,
+        // Stay on the picked floor only if the point is on it.
+        floorId: place && place.floorId === floorId ? floorId : null,
+        sensorId: sensor.id,
+      });
+    },
+    [navigate, sceneIndex, structureId, floorId],
+  );
+
+  /** Select a point and fly to it (alert lists, off-screen indicators, the context window). */
+  const showPoint = useCallback(
+    (sensorId: string) => {
+      setSelectedNode(null);
+      setWindowFolded(null);
+      const place = sceneIndex.placeOf.get(sensorId);
+      navigate(
+        {
+          structureId: place?.structureId ?? null,
+          floorId: place && place.floorId === floorId ? floorId : null,
+          sensorId,
+        },
+        (nonce) => ({ kind: 'sensor', sensorId, nonce }),
+      );
+    },
+    [navigate, sceneIndex, floorId],
+  );
+  const focusAlert = useCallback((alert: Alert) => showPoint(alert.sensorId), [showPoint]);
+
+  const goSite = useCallback(() => {
+    navigate({ structureId: null, floorId: null, sensorId: null }, (nonce) => ({ kind: 'home', nonce }));
+  }, [navigate]);
+
+  const goStructure = useCallback(
+    (id: string, floor: string | null = null) => {
+      setWindowFolded(null);
+      navigate({ structureId: id, floorId: floor, sensorId: null }, (nonce) => ({ kind: 'structure', structureId: id, floorId: floor, nonce }));
+    },
+    [navigate],
+  );
+
+  /** A marker or a structure's volume was clicked: into it — or, if it already has the focus, back out. */
+  const toggleStructure = useCallback(
+    (id: string) => {
+      if (id === structureId && !floorId && !selectedSensorId) goSite();
+      else goStructure(id);
+    },
+    [structureId, floorId, selectedSensorId, goSite, goStructure],
+  );
+
+  const stepFloor = useCallback(
+    (delta: number) => {
+      if (!focusedEntry || focusedEntry.floors.length < 2) return;
+      const floors = focusedEntry.floors;
+      const at = focusedFloor ? floors.indexOf(focusedFloor) : -1;
+      const next = at < 0 ? (delta > 0 ? 0 : floors.length - 1) : at + delta;
+      goStructure(focusedEntry.structure.id, next < 0 || next >= floors.length ? null : floors[next].floor.id);
+    },
+    [focusedEntry, focusedFloor, goStructure],
+  );
+
+  /** One level up: point → floor → structure → site. */
+  const goUp = useCallback(() => {
+    if (selectedSensorId) navigate({ structureId, floorId, sensorId: null });
+    else if (structureId && floorId) goStructure(structureId);
+    else if (structureId) goSite();
+  }, [selectedSensorId, structureId, floorId, navigate, goStructure, goSite]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+      if (e.key === 'Escape') {
+        if (showConfig) setShowConfig(false);
+        else if (selectedNode) setSelectedNode(null);
+        else goUp();
+      } else if (showConfig) {
+        return;
+      } else if (e.key === '[') stepFloor(-1);
+      else if (e.key === ']') stepFloor(1);
+      else if (e.key === '0') goSite();
+      else if (e.key === '?') setShowKeys((v) => !v);
+      else if (/^[1-9]$/.test(e.key)) {
+        const entry = sceneIndex.structures[Number(e.key) - 1];
+        if (entry) goStructure(entry.structure.id);
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [goUp, goSite, goStructure, stepFloor, sceneIndex, showConfig, selectedNode]);
+
+  const structureHealth = useMemo(() => {
+    const map = new Map<string, GroupState>();
+    for (const entry of sceneIndex.structures) map.set(entry.structure.id, groupHealth(alerts.data, alerts.open, entry.sensorIds));
+    return map;
+  }, [sceneIndex, alerts.data, alerts.open]);
 
   // Load building config when selection changes
   useEffect(() => {
@@ -140,17 +280,50 @@ function HomeInner() {
     });
   }, []);
 
-  const handleNodeSelect = useCallback((node: SystemNode) => {
-    setSelectedNode(node);
-    setSelectedSensorId(null);
-    setSensorParam(null);
-  }, []);
+  const handleNodeSelect = useCallback(
+    (node: SystemNode) => {
+      setSelectedNode(node);
+      navigate({ structureId, floorId, sensorId: null });
+    },
+    [navigate, structureId, floorId],
+  );
+
+  // One floating window beside (never under) the point's panel; on small screens the panel takes its place.
+  const windowShown = !!focusedEntry && !(selectedSensor && (isPhone || isNarrow)) && !(selectedNode && wireframeMode);
+  const windowCollapsed = windowFolded ?? !!selectedSensor;
+  const rightPanelPx = selectedSensor
+    ? SENSOR_PANEL_PX
+    : windowShown && !windowCollapsed && !isPhone
+      ? WINDOW_PX + GAP_PX
+      : 0;
+  const scenePanel: 'right' | 'bottom' | null = isPhone
+    ? selectedSensor || (windowShown && !windowCollapsed)
+      ? 'bottom'
+      : null
+    : rightPanelPx
+      ? 'right'
+      : null;
+
+  const crumbs: Crumb[] = [
+    { key: 'site', label: buildingConfig?.name ?? 'Site', title: 'Whole site (0)', onClick: goSite },
+  ];
+  if (focusedEntry) {
+    const id = focusedEntry.structure.id;
+    crumbs.push({ key: 'structure', label: focusedEntry.shortName, title: focusedEntry.structure.name, onClick: () => goStructure(id) });
+    if (focusedFloor) {
+      const fid = focusedFloor.floor.id;
+      crumbs.push({ key: 'floor', label: focusedFloor.short, title: focusedFloor.floor.name, onClick: () => goStructure(id, fid) });
+    }
+  }
+  if (selectedSensor) crumbs.push({ key: 'point', label: selectedSensor.name });
 
   return (
     <div
       data-testid="scene-root"
       data-alert-sensor-count={alertSensorCount}
       data-selected-sensor={selectedSensor?.id ?? ''}
+      data-focus-structure={structureId ?? ''}
+      data-focus-floor={floorId ?? ''}
       data-monitoring={alerts.data ? 'ok' : alerts.error ? 'unavailable' : 'loading'}
       className="relative w-full h-full overflow-hidden"
     >
@@ -174,7 +347,15 @@ function HomeInner() {
         </div>
       ) : (
       <BuildingScene
-        panel={selectedSensor ? (isPhone ? 'bottom' : 'right') : null}
+        panel={scenePanel}
+        panelWidth={rightPanelPx || SENSOR_PANEL_PX}
+        sceneIndex={sceneIndex}
+        focusStructureId={structureId}
+        focusFloorId={floorId}
+        onStructureSelect={toggleStructure}
+        structureHealth={structureHealth}
+        latestValues={alerts.data?.latestValues}
+        onFaultFocus={showPoint}
         onSensorSelect={selectSensor}
         wireframeMode={wireframeMode}
         visibleSystems={visibleSystems}
@@ -186,12 +367,65 @@ function HomeInner() {
       />
       )}
 
+      {buildingConfig && (
+        <SceneBreadcrumb
+          crumbs={crumbs}
+          className={selectedSensor && !isPhone ? 'max-w-[calc(100vw-26rem)]' : 'max-w-[calc(100vw-9.5rem)]'}
+        />
+      )}
+
       <SceneAlertsOverlay alerts={alerts} selectedSensorId={selectedSensor?.id ?? null} onSelect={focusAlert} />
+
+      {windowShown && focusedEntry && (
+        <ContextWindow
+          entry={focusedEntry}
+          floor={focusedFloor}
+          alerts={alerts}
+          selectedSensorId={selectedSensor?.id ?? null}
+          collapsed={windowCollapsed}
+          onToggleCollapsed={() => setWindowFolded(!windowCollapsed)}
+          onClose={goSite}
+          onFloor={(id) => goStructure(focusedEntry.structure.id, id)}
+          onShowPoint={showPoint}
+          layout={isPhone ? 'sheet' : 'card'}
+          rightPx={selectedSensor ? SENSOR_PANEL_PX + GAP_PX : GAP_PX}
+        />
+      )}
+
+      {/* Shortcuts: one quiet line, spelled out on demand */}
+      {buildingConfig && sceneIndex.structures.length > 0 && (
+        <div className="absolute bottom-4 left-[19rem] z-10 hidden text-[10px] text-gray-500 lg:block" data-testid="scene-keys" data-hud="keys">
+          <button
+            type="button"
+            onClick={() => setShowKeys((v) => !v)}
+            aria-expanded={showKeys}
+            className="rounded border border-gray-800 bg-[#111118]/80 px-2 py-1 hover:text-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          >
+            {showKeys ? (
+              <span className="flex flex-wrap gap-x-3">
+                <span><kbd className="text-gray-300">1</kbd>–<kbd className="text-gray-300">{sceneIndex.structures.length}</kbd> structure</span>
+                <span><kbd className="text-gray-300">[</kbd> <kbd className="text-gray-300">]</kbd> floor down / up</span>
+                <span><kbd className="text-gray-300">Esc</kbd> back one level</span>
+                <span><kbd className="text-gray-300">0</kbd> whole site</span>
+              </span>
+            ) : (
+              <span>
+                {focusedEntry ? 'Esc back · [ ] floors' : 'Click a structure to open it'} · <kbd className="text-gray-300">?</kbd> keys
+              </span>
+            )}
+          </button>
+        </div>
+      )}
 
       <Legend
         wireframeMode={wireframeMode}
         visibleSystems={visibleSystems}
         onToggleSystem={toggleSystem}
+        hint={
+          !wireframeMode && sceneIndex.structures.length > 0 && !focusedEntry
+            ? 'Open a structure to see its points'
+            : undefined
+        }
       />
 
       {selectedSensor && (
@@ -214,6 +448,7 @@ function HomeInner() {
 
       <button
         onClick={toggleWireframe}
+        data-hud="xray"
         className={`absolute top-4 right-16 z-20 min-w-[44px] min-h-[44px] px-3 flex items-center gap-2 rounded-lg border transition-all ${
           wireframeMode
             ? 'bg-blue-600/20 border-blue-500/50 text-blue-400'
@@ -230,6 +465,7 @@ function HomeInner() {
 
       <button
         onClick={() => setShowConfig(!showConfig)}
+        data-hud="config"
         className="absolute top-4 right-4 z-20 w-11 h-11 min-w-[44px] min-h-[44px] bg-[#111118] border border-gray-700 rounded-lg flex items-center justify-center hover:bg-[#1a1a28] transition-colors"
         title="Building Configuration"
       >

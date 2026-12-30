@@ -7,6 +7,8 @@ import type { BuildingConfig, SensorConfig } from '@/lib/buildingSchema';
 import { useAlerts, useBuilding } from '@/lib/monitoring/client';
 import type { Alert } from '@/lib/monitoring/types';
 import { SensorType, SENSOR_COLORS, SENSOR_LABELS, TelemetryPoint } from '@/types';
+import { RealWorldStrip } from '@/components/realworld/RealWorld';
+import { useRealWorld } from '@/lib/realworld/client';
 import HealthOverview, { GroupGlyph, groupState, groupTileClass, silencedSensorIds } from '@/components/monitoring/HealthOverview';
 import SensorTrendChart from '@/components/monitoring/SensorTrendChart';
 import { headroom, limitSummary, sensorLimits } from '@/components/monitoring/sensorLimits';
@@ -393,6 +395,7 @@ export default function Dashboard() {
   const [rangeIdx, setRangeIdx] = useState(2);
   const range = RANGES[rangeIdx];
 
+  const realWorld = useRealWorld(building?.id);
   const points = useMemo(() => (building ? locate(building) : []), [building]);
   const totalSqft = useMemo(() => building?.floors.reduce((s, f) => s + f.sqft, 0) ?? 0, [building]);
 
@@ -425,6 +428,9 @@ export default function Dashboard() {
 
       {/* Monitoring first: is anything wrong, where, how bad */}
       <HealthOverview building={building} alerts={alerts} />
+
+      {/* Real conditions around the site (public sources) */}
+      {realWorld.data && <RealWorldStrip data={realWorld.data} />}
 
       {/* System cards — same convention as the structure tiles above */}
       <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500">Systems</h2>
