@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import {
+  Area,
   CartesianGrid,
   ComposedChart,
   Line,
@@ -44,8 +45,19 @@ interface Props {
  */
 export default function SensorTrendChart({ data, unit, name, color, limits = [], from, to, compact = false }: Props) {
   const model = useMemo(() => {
-    const rows = data
-      .map((p) => ({ t: Date.parse(p.timestamp), value: Number(p.value) }))
+    // Long ranges: a point may stand for a whole bucket and carry its min / max.
+    type Bucketed = TelemetryPoint & { min?: number; max?: number };
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+    const rows = (data as Bucketed[])
+      .map((p) => {
+        const lo = num(p.min);
+        const hi = num(p.max);
+        return {
+          t: Date.parse(p.timestamp),
+          value: Number(p.value),
+          band: lo !== undefined && hi !== undefined && hi > lo ? ([lo, hi] as [number, number]) : undefined,
+        };
+      })
       .filter((p) => !Number.isNaN(p.t) && !Number.isNaN(p.value))
       .sort((a, b) => a.t - b.t);
     const start = from ?? rows[0]?.t ?? 0;
@@ -53,13 +65,17 @@ export default function SensorTrendChart({ data, unit, name, color, limits = [],
     // Break the line where samples are missing (more than 2.5 sample intervals apart).
     const gaps = rows.slice(1).map((r, i) => r.t - rows[i].t).sort((a, b) => a - b);
     const typical = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
-    const points: { t: number; value: number | null }[] = [];
+    const points: { t: number; value: number | null; band?: [number, number] }[] = [];
+    const hasBand = rows.some((r) => r.band);
     rows.forEach((r, i) => {
       if (i > 0 && typical > 0 && r.t - rows[i - 1].t > typical * 2.5) points.push({ t: rows[i - 1].t + 1, value: null });
       points.push(r);
     });
-    const axis = niceAxis([...rows.map((r) => r.value), ...limits.map((l) => l.value)], unit);
-    return { points, start, end, axis, ticks: timeTicks(start, end, compact ? 4 : 6) };
+    const axis = niceAxis(
+      [...rows.map((r) => r.value), ...rows.flatMap((r) => r.band ?? []), ...limits.map((l) => l.value)],
+      unit,
+    );
+    return { points, start, end, axis, hasBand, ticks: timeTicks(start, end, compact ? 4 : 6) };
   }, [data, unit, limits, from, to, compact]);
 
   const span = model.end - model.start;
@@ -90,7 +106,11 @@ export default function SensorTrendChart({ data, unit, name, color, limits = [],
         <Tooltip
           contentStyle={{ backgroundColor: '#111118', border: '1px solid #333', borderRadius: 8, fontSize: 12 }}
           labelFormatter={(v) => formatFullTime(Number(v))}
-          formatter={(val) => [formatValue(Number(val), unit), name]}
+          formatter={(val, key) =>
+            Array.isArray(val)
+              ? [`${formatValue(Number(val[0]), unit)} – ${formatValue(Number(val[1]), unit)}`, 'Min – max in period']
+              : [formatValue(Number(val), unit), key === 'value' && model.hasBand ? `${name} (bucket)` : name]
+          }
         />
         {!status &&
           limits.map((l) => (
@@ -108,6 +128,9 @@ export default function SensorTrendChart({ data, unit, name, color, limits = [],
               }}
             />
           ))}
+        {model.hasBand && (
+          <Area type="linear" dataKey="band" stroke="none" fill={color} fillOpacity={0.2} connectNulls={false} isAnimationActive={false} />
+        )}
         <Line
           type={status ? 'stepAfter' : 'linear'}
           dataKey="value"

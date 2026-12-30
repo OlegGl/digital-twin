@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { generateTelemetry } from '@/data/telemetry';
+import { generateTelemetry, generateTelemetryBuckets } from '@/data/telemetry';
 import { SensorType } from '@/types';
 import { findSensorMetaById } from '@/lib/dbQueries';
 import { findBundledSensor } from '@/lib/bundledBuildings';
@@ -10,6 +10,8 @@ import { sql } from '@/lib/db';
 /** Most points one response may carry; longer ranges are served at a coarser interval. */
 const MAX_POINTS = 5000;
 const MAX_RANGE_MS = 366 * 24 * 3_600_000;
+/** Points this wide or wider represent their interval instead of one instant. */
+const BUCKET_FROM_MINUTES = 30;
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -52,7 +54,7 @@ export async function GET(request: NextRequest) {
     console.error('GET /api/telemetry: sensor lookup failed, trying bundled buildings:', err);
     const bundled = findBundledSensor(sensorId);
     sensor = bundled
-      ? { type: bundled.type, min: bundled.min, max: bundled.max, ...(bundled.role ? { role: bundled.role } : {}), ...(bundled.alarm ? { alarm: bundled.alarm } : {}) }
+      ? { type: bundled.type, name: bundled.name, min: bundled.min, max: bundled.max, ...(bundled.role ? { role: bundled.role } : {}), ...(bundled.alarm ? { alarm: bundled.alarm } : {}) }
       : null;
   }
   if (!sensor) {
@@ -72,7 +74,11 @@ export async function GET(request: NextRequest) {
   // Fallback to synthetic telemetry: shaped by the sensor's range / rating, with
   // any running fault scenario (simulation cookie) applied on top.
   const simulation = parseSimulation(request.cookies.get(SIM_COOKIE)?.value);
-  const data = generateTelemetry(sensorId, sensor.type as SensorType, fromIso, toIso, interval, sensor, simulation);
+  // From 30-minute points up, each point stands for its whole interval (with
+  // optional min / max / avg), so short excursions survive on long-range charts.
+  const data = interval >= BUCKET_FROM_MINUTES
+    ? generateTelemetryBuckets(sensorId, sensor.type as SensorType, fromIso, toIso, interval, sensor, simulation)
+    : generateTelemetry(sensorId, sensor.type as SensorType, fromIso, toIso, interval, sensor, simulation);
   return NextResponse.json(data);
 }
 
@@ -117,6 +123,8 @@ async function fetchRealTelemetry(
     SELECT
       time_bucket(${bucketInterval}::interval, time) AS timestamp,
       AVG(value) AS value,
+      MIN(value) AS min,
+      MAX(value) AS max,
       (array_agg(unit))[1] AS unit
     FROM sensor_readings
     WHERE sensor_id = ${sensorId}
@@ -129,5 +137,8 @@ async function fetchRealTelemetry(
     timestamp: (r.timestamp as Date).toISOString(),
     value: r.value as number,
     unit: r.unit as string,
+    min: r.min as number,
+    max: r.max as number,
+    avg: r.value as number,
   }));
 }

@@ -361,6 +361,17 @@ function subscribeClock(listener: () => void) {
   };
 }
 
+/**
+ * "Now" for durations shown next to alert text: the time of the evaluation the
+ * alerts came from, so "for 36 min" in the UI matches the same phrase generated
+ * by the server. Falls back to the local clock before data arrives.
+ */
+export function useAlertsNow(alerts: Pick<AlertsState, 'data'>): number {
+  const local = useNow();
+  const t = alerts.data ? Date.parse(alerts.data.generatedAt) : NaN;
+  return Number.isNaN(t) ? local : t;
+}
+
 /** A shared "now" (epoch ms) that ticks every 15 s — for "started 12 min ago". */
 export function useNow(): number {
   return useSyncExternalStore(subscribeClock, () => clockNow, () => 0);

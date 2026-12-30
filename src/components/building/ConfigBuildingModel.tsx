@@ -190,9 +190,11 @@ interface Props {
   config: BuildingConfig;
   wireframe?: boolean;
   showLabels?: boolean;
+  /** Structure whose floating name label is not drawn (it is already named elsewhere in the scene). */
+  hideLabelFor?: string;
 }
 
-export default function ConfigBuildingModel({ config, wireframe = false, showLabels = true }: Props) {
+export default function ConfigBuildingModel({ config, wireframe = false, showLabels = true, hideLabelFor }: Props) {
   const placed = useMemo(() => placeFloors(config), [config]);
   const structures = useMemo(
     () => new Map((config.structures ?? []).map((s) => [s.id, s])),
@@ -215,7 +217,7 @@ export default function ConfigBuildingModel({ config, wireframe = false, showLab
       ))}
       {showLabels &&
         (config.structures ?? []).map((s) =>
-          s.label ? <Label key={s.id} position={[s.label.x, s.label.y, s.label.z]} text={s.name} /> : null,
+          s.label && s.id !== hideLabelFor ? <Label key={s.id} position={[s.label.x, s.label.y, s.label.z]} text={s.name} /> : null,
         )}
       {showLabels &&
         features

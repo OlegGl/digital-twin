@@ -419,6 +419,9 @@ export interface KnownEpisode {
   /** Set once the fault has cleared. */
   clearedAt?: number;
   severity: Severity;
+  /** Highest / lowest value seen during the episode so far (a recorded peak never shrinks). */
+  peak?: number;
+  trough?: number;
   /**
    * The sensor's normal daily pattern from the 24 h before the episode: one
    * value per 5-minute slot of the day (slot 0 = 00:00 UTC), null where unknown.
@@ -459,12 +462,22 @@ export interface DetectionContext {
   /** Evaluation time (the live reading's time, else the last grid sample) and the index of that sample. */
   now: number;
   nowIdx: number;
+  /** When the fault cleared (epoch ms): the recorded time when there is one, else the sample that showed it. */
+  clearedAt?: number;
+  /** Highest / lowest value of the whole episode — including what was recorded before the current window. */
+  peak: number;
+  trough: number;
+  /** Names of the related points and upstream equipment listed with the alert (texts only refer to what is listed). */
+  relatedPoints: string[];
+  equipment: string[];
 }
 
 export interface DetectionResult {
   alerts: Alert[];
   /** Alert id → pre-episode daily baseline pattern, for sensors whose rules use a baseline (see `KnownEpisode.baseline`). */
   baselines: Map<string, Array<number | null>>;
+  /** Alert id → extremes of the episode, to be recorded with it. */
+  extremes: Map<string, { peak: number; trough: number }>;
 }
 
 /** After an episode, the recorded baseline stays in force this long (24 h + the ± 30 min window). */
@@ -497,6 +510,10 @@ export function detect(
 ): DetectionResult {
   const alerts: Alert[] = [];
   const baselines = new Map<string, Array<number | null>>();
+  const extremes = new Map<string, { peak: number; trough: number }>();
+  const nameOf = new Map<string, string>();
+  for (const f of building.floors) for (const s of f.sensors) nameOf.set(s.id, s.name);
+  for (const sys of building.systems) for (const n of sys.nodes) nameOf.set(n.id, n.name);
   const index = indexBuilding(building);
   const scanStart = series.count - 1 - DAY_STEPS;
   const count = series.count;
@@ -649,10 +666,33 @@ export function detect(
         const b = base(k);
         return Number.isNaN(b) ? baselineAt(values, k - DAY_STEPS, excluded ? exclude : undefined) : b;
       };
+      // Extremes over the whole episode: what the window shows, the live reading
+      // while the fault is present, and whatever was recorded before.
+      let peak = record?.peak ?? -Infinity;
+      let trough = record?.trough ?? Infinity;
+      for (let i = episode.startIdx; i <= episode.lastIdx; i++) {
+        const v = values[i];
+        if (Number.isNaN(v)) continue;
+        if (v > peak) peak = v;
+        if (v < trough) trough = v;
+      }
+      if (episode.clearIdx === null && currentValue !== null && faultType !== 'sensor-offline') {
+        if (currentValue > peak) peak = currentValue;
+        if (currentValue < trough) trough = currentValue;
+      }
+      if (Number.isFinite(peak) && Number.isFinite(trough)) extremes.set(id, { peak, trough });
+      // Once recorded as cleared, the time it cleared does not move.
+      const clearedMs = episode.clearIdx === null ? undefined : record?.clearedAt ?? timeOf(episode.clearIdx);
+      const relatedSensorIds = relatedSensors(building, location);
+      const relatedNodeIds = relatedNodes(building, location);
       const text = describeAlert({
         building, series, location, values, episode: graded, faultType, timeOf, baseline: normal, currentValue,
         startedAt: startMs, detectedAt: detectMs,
         now: live ? live.time : series.end, nowIdx: liveValue !== undefined ? count : count - 1,
+        ...(clearedMs !== undefined ? { clearedAt: clearedMs } : {}),
+        peak, trough,
+        relatedPoints: relatedSensorIds.map((x) => nameOf.get(x) ?? x),
+        equipment: relatedNodeIds.map((x) => nameOf.get(x) ?? x),
       });
 
       if (!record && USES_BASELINE(sensor)) {
@@ -686,7 +726,7 @@ export function detect(
         ...(structure ? { structureId: structure.id, structureName: structure.name } : {}),
         startedAt,
         detectedAt: new Date(detectMs).toISOString(),
-        ...(episode.clearIdx !== null ? { clearedAt: new Date(timeOf(episode.clearIdx)).toISOString() } : {}),
+        ...(clearedMs !== undefined ? { clearedAt: new Date(clearedMs).toISOString() } : {}),
         currentValue,
         ...(text.threshold ? { threshold: { kind: 'limit' as const, ...text.threshold } } : {}),
         ...(text.prediction ? { prediction: text.prediction } : {}),
@@ -694,13 +734,13 @@ export function detect(
         evidence: text.evidence,
         impact: text.impact,
         runbook: text.runbook,
-        relatedSensorIds: relatedSensors(building, location),
-        relatedNodeIds: relatedNodes(building, location),
+        relatedSensorIds,
+        relatedNodeIds,
         actions: [],
       });
     }
   }
-  return { alerts, baselines };
+  return { alerts, baselines, extremes };
 }
 
 /** The alerts of `detect` (see there). */

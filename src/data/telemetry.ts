@@ -17,6 +17,8 @@ import type { ScenarioId, ScenarioRun, SimulationState } from '@/lib/monitoring/
 
 /** The parts of a sensor's configuration that shape its telemetry. */
 export interface SensorMeta {
+  /** The point's name: tells a kitchen gas line from a boiler plant. */
+  name?: string;
   min?: number;
   max?: number;
   role?: 'zone-temp' | 'cold-storage' | 'chilled-water' | 'process-temp';
@@ -183,12 +185,22 @@ function createHealthySampler(sensorId: string, sensorType: SensorType, meta?: S
       };
     }
     case SensorType.GAS: {
-      // Kitchen / bakery line: early start, lunch-to-dinner peak near 70 % of
-      // rating, pilot load overnight. Noise is capped at ± 0.5 therms.
+      // Gas follows what burns it, in local time (the demo buildings are in
+      // Seattle: Pacific Standard Time, UTC − 8). Noise is capped at ± 0.5.
       const noiseAmp = Math.min(0.06 * rating, 0.5);
+      const localHour = (ts: number) => (hourOf(ts) + 16) % 24;
+      if (/boiler|hot water|make-?up air|\bmau\b|fireplace|heater|furnace/i.test(meta?.name ?? '')) {
+        // Heating plant: follows the cold — highest before dawn, lowest late afternoon.
+        return (ts) => {
+          const fraction = 0.32 + 0.22 * Math.cos(((localHour(ts) - 6) / 24) * Math.PI * 2);
+          return round2(Math.max(0, rating * fraction + (2 * noiseAt(ts) - 1) * noiseAmp));
+        };
+      }
+      // Kitchen / bakery line: prep from early morning, a lunch service peak,
+      // a larger dinner service peak, pilot load overnight.
       return (ts) => {
-        const h = hourOf(ts);
-        const fraction = 0.06 + plateau(h, 4.5, 24, 0.75) * (0.4 + 0.24 * Math.sin(Math.PI * clamp01((h - 5) / 19)));
+        const h = localHour(ts);
+        const fraction = 0.06 + 0.26 * plateau(h, 5, 23.5, 1) + 0.2 * plateau(h, 10.5, 14.5, 1) + 0.3 * plateau(h, 16.5, 22, 1.25);
         return round2(Math.max(0, rating * fraction + (2 * noiseAt(ts) - 1) * noiseAmp));
       };
     }
@@ -297,5 +309,58 @@ export function generateTelemetry(
     points.push({ timestamp: new Date(ts).toISOString(), value, unit });
   }
 
+  return points;
+}
+
+/** A telemetry point that stands for a whole interval. */
+export interface TelemetryBucket extends TelemetryPoint {
+  /** Lowest, highest and mean sample of the interval. */
+  min: number;
+  max: number;
+  avg: number;
+}
+
+/**
+ * Synthetic telemetry for long ranges: one point per `intervalMinutes`, each
+ * representing the whole interval rather than the instant at its start, so a
+ * short excursion (a 45-minute overload on a 30-day chart) survives the
+ * downsampling. `value` is the highest sample of the interval; `min`, `max`
+ * and `avg` let a chart draw the full band (a dip — a power loss — shows in
+ * `min`). An interval with no samples at all (sensor offline) yields no point.
+ */
+export function generateTelemetryBuckets(
+  sensorId: string,
+  sensorType: SensorType,
+  from: string,
+  to: string,
+  intervalMinutes: number,
+  meta?: SensorMeta,
+  simulation?: SimulationState,
+): TelemetryBucket[] {
+  const fromTs = new Date(from).getTime();
+  const toTs = new Date(to).getTime();
+  const unit = SENSOR_UNITS[sensorType];
+  const intervalMs = Math.max(1, intervalMinutes) * 60_000;
+  // Every 5-minute sample of the interval counts — the grid the detection engine
+  // uses — so nothing an alert was raised on can fall between two samples.
+  // (The route caps the range at a year: at most ~105 000 samples per request.)
+  const subMs = Math.min(GRID_MS, intervalMs);
+  const sample = createTelemetrySampler(sensorId, sensorType, meta, simulation);
+  const points: TelemetryBucket[] = [];
+
+  for (let ts = fromTs; ts <= toTs; ts += intervalMs) {
+    let min = Infinity, max = -Infinity, sum = 0, n = 0;
+    for (let t = ts; t < ts + intervalMs && t <= toTs; t += subMs) {
+      const v = sample(t);
+      if (v === null) continue;
+      n++;
+      sum += v;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    if (n === 0) continue;
+    const avg = sum / n;
+    points.push({ timestamp: new Date(ts).toISOString(), value: max, unit, min, max, avg: Math.round(avg * 100) / 100 });
+  }
   return points;
 }

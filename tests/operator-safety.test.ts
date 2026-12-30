@@ -277,9 +277,10 @@ describe('related points and upstream equipment are relevant', () => {
     expect(r.points).toEqual(['Condenser Water Return', 'Chiller Plant Panel', 'Cooling Tower Make-Up']);
   });
 
-  it('Azur L9 water: the tower\'s booster pump, the same meter one floor down and up, and the tower meter — not "Azur Riser — Level 6"', () => {
+  // Round 4: the riser was misleading on its own; shown with what feeds it, in upstream order, it is the answer.
+  it('Azur L9 water: the riser that feeds it, then the booster pump and the header — in upstream order', () => {
     const r = related('water-leak');
-    expect(r.equipment).toEqual(['Azur Booster Pump']);
+    expect(r.equipment).toEqual(['Azur Riser — Level 6', 'Azur Booster Pump', 'Domestic Water Header']);
     expect(r.points).toEqual(['Azur L8 Domestic Water', 'Azur L10 Domestic Water', 'Azur Domestic Water Meter']);
   });
 
@@ -289,28 +290,44 @@ describe('related points and upstream equipment are relevant', () => {
     expect(r.points).toEqual(['Arte L7 Corridor Smoke Detection', 'Arte L6 Sprinkler Flow', 'Arte L8 Sprinkler Flow', 'Arte Fire Alarm Control Panel']);
   });
 
-  it('CO / NO₂ loop: no equipment (not the fire pump or backflow preventers); the other fire points of the garage', () => {
+  it('CO / NO₂ loop: the exhaust fans it controls (not the fire pump or backflow preventers); the other fire points of the garage', () => {
     const r = related('sensor-offline');
-    expect(r.equipment).toEqual([]);
+    expect(r.equipment).toEqual(['Garage Exhaust Fans']);
     expect(r.points).toEqual(['P2 Sprinkler Flow — North', 'P2 Sprinkler Flow — South', 'P1 CO / NO₂ Detection Loop']);
   });
 
-  it('panels, elevator and gas line', () => {
-    expect(related('electrical-overload')).toEqual({ points: ['FedEx Office Tenant Meter', 'Arte House Panel'], equipment: ['Arte Main Distribution'] });
-    expect(related('power-loss')).toEqual({ points: ['Azur Retail Panel', 'Live/Work Lofts Panel'], equipment: ['Azur Main Distribution'] });
-    const elevator = related('elevator-entrapment');
-    expect(elevator.points.slice(0, 2)).toEqual(['Hotel Elevator H1 Load', 'Hotel Elevator H3 Load']);
-    expect(elevator.equipment.sort()).toEqual(['Hotel Main Switchboard', 'Life-Safety ATS']);
-    const gas = related('gas-leak');
-    expect(gas.equipment).toEqual(['La Loba Kitchen']);
-    expect(gas.points).toEqual(['Drift Fireplace', 'La Loba Kitchen', 'La Loba Kitchen Panel', 'La Loba Hood Suppression']);
+  it('panels: what feeds them, toward the service entrance', () => {
+    expect(related('electrical-overload')).toEqual({
+      points: ['FedEx Office Tenant Meter', 'Arte House Panel'],
+      equipment: ['Arte Main Distribution', 'Main Switchgear Room', 'Seattle City Light Service Vault'],
+    });
+    expect(related('power-loss')).toEqual({
+      points: ['Azur Retail Panel', 'Live/Work Lofts Panel'],
+      equipment: ['Azur Main Distribution', 'Main Switchgear Room', 'Seattle City Light Service Vault'],
+    });
   });
 
-  it('for every sensor of the building: at most four points, never another structure; equipment from the own structure (or the fire pump)', () => {
+  it('elevator: the hotel switchboard only', () => {
+    const elevator = related('elevator-entrapment');
+    expect(elevator.points.slice(0, 2)).toEqual(['Hotel Elevator H1 Load', 'Hotel Elevator H3 Load']);
+    expect(elevator.equipment).toEqual(['Hotel Main Switchboard']);
+  });
+
+  it('gas line: the meter room and the service that feed it — never the downstream kitchen terminal', () => {
+    const gas = related('gas-leak');
+    expect(gas.equipment).toEqual(['Gas Meter Room', 'PSE Gas Service (9th Ave)']);
+    expect(one('gas-leak').relatedNodeIds[0]).toBe('w22-gas-meter');
+    expect(gas.equipment).not.toContain('La Loba Kitchen');
+    expect(gas.points).toEqual(['Drift Fireplace', 'La Loba Kitchen', 'La Loba Kitchen Panel', 'La Loba Hood Suppression']);
+    expect(one('sensor-offline').relatedNodeIds).toEqual(['w22-hvac-gar-ef']);
+  });
+
+  it('for every sensor of the building: at most four points, never another structure; equipment is upstream, in order, never a downstream end use', () => {
     const structureOfSensor = new Map<string, string | undefined>();
     for (const f of westlake.floors) for (const s of f.sensors) structureOfSensor.set(s.id, f.structureId);
     const structureOfFloor = new Map(westlake.floors.map((f) => [f.number, f.structureId]));
     const nodes = new Map(westlake.systems.flatMap((s) => s.nodes).map((n) => [n.id, n]));
+    const feeds = new Set(westlake.systems.flatMap((s) => s.pipes).map((p) => `${p.fromNode}>${p.toNode}`));
     // Every sensor offline at once is the quickest way to get an alert for each of them.
     const series = buildSeries(westlake, T0);
     for (const v of series.values.values()) v.fill(NaN, WINDOW_SAMPLES - 4);
@@ -322,13 +339,45 @@ describe('related points and upstream equipment are relevant', () => {
       expect(new Set(a.relatedSensorIds).size).toBe(a.relatedSensorIds.length);
       expect(a.relatedSensorIds).not.toContain(a.sensorId);
       for (const id of a.relatedSensorIds) expect(structureOfSensor.get(id), `${a.sensorName} → ${names.get(id)}`).toBe(a.structureId);
-      expect(a.relatedNodeIds.length).toBeLessThanOrEqual(2);
-      for (const id of a.relatedNodeIds) {
-        const node = nodes.get(id)!;
-        if (a.sensorType === SensorType.FIRE) expect(node.name).toBe('Fire Pump');
-        else expect(structureOfFloor.get(node.floor), `${a.sensorName} → ${node.name}`).toBe(a.structureId);
+      expect(a.relatedNodeIds.length).toBeLessThanOrEqual(3);
+      expect(new Set(a.relatedNodeIds).size).toBe(a.relatedNodeIds.length);
+      const listed = a.relatedNodeIds.map((id) => nodes.get(id)!);
+      const label = `${a.sensorName} → ${listed.map((n) => n.name).join(' → ')}`;
+      if (a.sensorType === SensorType.FIRE) {
+        for (const n of listed) expect(/Fire Pump|Exhaust/.test(n.name), label).toBe(true);
+        expect(listed.length).toBeLessThanOrEqual(1);
+      } else if (a.sensorType === SensorType.HVAC) {
+        for (const n of listed) expect(structureOfFloor.get(n.floor), label).toBe(a.structureId);
+      } else if (a.sensorType !== SensorType.ELEVATOR) {
+        // Each listed node is upstream of the one before it (directly, or past an end use that is not listed).
+        const upstreamOf = (id: string) => {
+          const out = new Set<string>();
+          for (let cursor: string | undefined = id, hop = 0; cursor && hop < 10; hop++) {
+            cursor = [...feeds].find((f) => f.endsWith(`>${cursor}`))?.split('>')[0];
+            if (cursor) out.add(cursor);
+          }
+          return out;
+        };
+        for (let i = 1; i < listed.length; i++) expect(upstreamOf(listed[i - 1].id).has(listed[i].id), label).toBe(true);
+        // Gas and water never start at an end use.
+        if (a.sensorType === SensorType.GAS || a.sensorType === SensorType.WATER) {
+          for (const n of listed) expect(n.nodeType, label).not.toBe('terminal');
+        }
       }
     }
+  });
+
+  it('runbooks only point at related points / equipment that are listed, and name the equipment', () => {
+    for (const s of SCENARIOS) {
+      const a = one(s.id);
+      const text = a.runbook.map((x) => x.text).join('\n');
+      if (a.relatedSensorIds.length === 0) expect(text, s.id).not.toMatch(/see related points/);
+      if (a.relatedNodeIds.length === 0) expect(text, s.id).not.toMatch(/upstream equipment|related equipment/);
+      expect(text, s.id).not.toMatch(/see related equipment/);
+    }
+    expect(one('gas-leak').runbook.map((x) => x.text).join(' ')).toContain('at Gas Meter Room (listed under upstream equipment)');
+    expect(one('sensor-offline').runbook.map((x) => x.text).join(' ')).toContain('run Garage Exhaust Fans (listed under upstream equipment) in manual');
+    expect(one('elevator-entrapment').runbook.map((x) => x.text).join(' ')).not.toMatch(/switchboard|equipment/i);
   });
 });
 
@@ -441,7 +490,8 @@ describe('simulation history (dt_sim_hist)', () => {
     // Reset: empty simulation, the run ids move to the history cookie.
     const afterReset = (await h.service.getAlerts('2200-westlake', {}, T0 + 5 * MIN, history))!.response;
     expect(afterReset.summary.open).toBe(0);
-    expect(afterReset.alerts.map((a) => `${a.id} ${a.workflow}`)).toEqual([`${fire.id} resolved`]);
+    // A history alert is listed under an id of its own: <id>~<run id>.
+    expect(afterReset.alerts.map((a) => `${a.id} ${a.workflow}`)).toEqual([`${fire.id}~run-fire-alarm resolved`]);
     expect(afterReset.alerts[0].actions.map((a) => a.note)).toEqual(['Drain valve left open']);
     expect(afterReset.sensorStatus).toEqual({});
     // Without the history cookie nothing of the old runs is visible at all.
@@ -460,7 +510,7 @@ describe('simulation history (dt_sim_hist)', () => {
     const r = (await h.service.getAlerts('2200-westlake', second, restartAt, ['run-gas-leak']))!.response;
     expect(r.alerts.map((a) => `${a.workflow} ${a.condition}`)).toEqual(['new active', 'resolved cleared']);
     expect(r.alerts[0].id).not.toBe(old.id);
-    expect(r.alerts[1].id).toBe(old.id);
+    expect(r.alerts[1].id).toBe(`${old.id}~run-gas-leak`);
     expect(r.summary.open).toBe(1);
   });
 
@@ -479,9 +529,11 @@ describe('simulation history (dt_sim_hist)', () => {
       expect(r.alerts.map((a) => `${a.workflow} ${a.condition}`)).toEqual(['resolved cleared']);
       expect(r.alerts[0].reraiseAt).toBeUndefined();
     }
-    const reopen = await h.service.applyAction({ buildingId: '2200-westlake', alertId: alert.id, action: 'reopen', actor: 'Dana' }, {}, T0 + 2 * HOUR, history);
+    const listed = (await get(T0 + 90 * MIN)).alerts[0].id;
+    expect(listed).toBe(`${alert.id}~run-elevator-entrapment`);
+    const reopen = await h.service.applyAction({ buildingId: '2200-westlake', alertId: listed, action: 'reopen', actor: 'Dana' }, {}, T0 + 2 * HOUR, history);
     expect(reopen.status).toBe('not-recordable');
-    const note = await h.service.applyAction({ buildingId: '2200-westlake', alertId: alert.id, action: 'note', actor: 'Dana', note: 'for the record' }, {}, T0 + 2 * HOUR, history);
+    const note = await h.service.applyAction({ buildingId: '2200-westlake', alertId: listed, action: 'note', actor: 'Dana', note: 'for the record' }, {}, T0 + 2 * HOUR, history);
     expect(note.status).toBe('ok');
     expect((await get(T0 + 3 * HOUR)).alerts[0].actions.map((a) => a.action)).toEqual(['resolve', 'note']);
   });

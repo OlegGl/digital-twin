@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { BuildingConfig } from '@/lib/buildingSchema';
-import { useNow, useSimulation, type UseAlerts } from '@/lib/monitoring/client';
+import { useAlertsNow, useSimulation, type UseAlerts } from '@/lib/monitoring/client';
+import { SilencedFaultRow, silencedFaults, silencedHeadline } from './Silenced';
 import type { Alert, Severity } from '@/lib/monitoring/types';
 import { AlertRow, MonitoringUnavailable, SeverityIcon } from './AlertBits';
 import { SIM_BUILDING_ID } from './SimulatorPanel';
@@ -107,7 +108,7 @@ function Stat({
         {icon}
         {label}
       </div>
-      <div data-testid={testId} className={`mt-0.5 whitespace-nowrap text-2xl font-bold leading-none tabular-nums sm:text-3xl ${tone}`}>
+      <div data-testid={testId} className={`mt-0.5 whitespace-nowrap text-xl font-bold leading-none tabular-nums sm:text-3xl ${tone}`}>
         {value}
       </div>
       <div className="mt-1 min-h-[1rem] text-[11px] leading-tight text-gray-400">{sub}</div>
@@ -122,7 +123,7 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
  * "Act now" (fault present) is kept apart from "sign off" (returned to normal).
  */
 export default function HealthOverview({ building, alerts }: { building: BuildingConfig; alerts: UseAlerts }) {
-  const now = useNow();
+  const now = useAlertsNow(alerts);
   const sim = useSimulation();
   const data = alerts.data;
   const unknown = !data;
@@ -135,7 +136,8 @@ export default function HealthOverview({ building, alerts }: { building: Buildin
   const activeWarning = warning.filter(isActive).length;
   const awaiting = open.filter((a) => !isActive(a)).length;
   const unack = open.filter((a) => a.workflow === 'new').length;
-  const silenced = silencedSensorIds(data?.sensorStatus, open);
+  const quietFaults = silencedFaults(data, open);
+  const silenced = quietFaults.map((f) => f.sensorId);
   const structureOfSensor = new Map<string, string>();
   for (const f of building.floors) {
     if (f.structureId) for (const sn of f.sensors) structureOfSensor.set(sn.id, f.structureId);
@@ -143,16 +145,18 @@ export default function HealthOverview({ building, alerts }: { building: Buildin
   const total = data?.summary.sensorsTotal ?? 0;
   const online = total - (data?.summary.sensorsOffline ?? 0);
 
-  type Tone = 'unknown' | 'critical' | 'warning' | 'awaiting' | 'ok';
+  type Tone = 'unknown' | 'critical' | 'warning' | 'silenced' | 'awaiting' | 'ok';
   const tone: Tone = unknown
     ? 'unknown'
     : activeCritical
       ? 'critical'
       : activeWarning
         ? 'warning'
-        : open.length > 0
-          ? 'awaiting'
-          : 'ok';
+        : silenced.length > 0
+          ? 'silenced'
+          : open.length > 0
+            ? 'awaiting'
+            : 'ok';
   const headline =
     tone === 'unknown'
       ? alerts.error
@@ -162,6 +166,8 @@ export default function HealthOverview({ building, alerts }: { building: Buildin
         ? `${activeCritical} critical ${plural(activeCritical, 'alert needs', 'alerts need')} action now`
         : tone === 'warning'
           ? `${activeWarning} ${plural(activeWarning, 'warning', 'warnings')} to act on this shift`
+          : tone === 'silenced'
+            ? silencedHeadline(quietFaults)
           : tone === 'awaiting'
             ? `No active faults — ${awaiting} returned to normal, awaiting sign-off`
             : 'All systems normal';
@@ -169,7 +175,8 @@ export default function HealthOverview({ building, alerts }: { building: Buildin
   if (tone === 'critical' && activeWarning) detail.push(`${activeWarning} active ${plural(activeWarning, 'warning', 'warnings')}`);
   if ((tone === 'critical' || tone === 'warning') && awaiting) detail.push(`${awaiting} returned to normal, awaiting sign-off`);
   if (!unknown && unack > 0) detail.push(`${unack} unacknowledged`);
-  if (silenced.length > 0) {
+  if (tone === 'silenced' && awaiting) detail.push(`${awaiting} returned to normal, awaiting sign-off`);
+  if (silenced.length > 0 && tone !== 'silenced') {
     detail.push(
       `${silenced.length} ${plural(silenced.length, 'fault is', 'faults are')} still present on resolved ${plural(silenced.length, 'alert', 'alerts')} — will be re-raised`,
     );
@@ -195,12 +202,13 @@ export default function HealthOverview({ building, alerts }: { building: Buildin
   const panelCls: Record<Tone, string> = {
     critical: 'border-red-500/60 bg-red-500/[0.06]',
     warning: 'border-amber-500/50 bg-amber-500/[0.05]',
+    silenced: 'border-dashed border-amber-500/60 bg-amber-500/[0.06]',
     awaiting: 'border-sky-500/40 bg-sky-500/[0.05]',
     ok: 'border-gray-800 bg-[#111118]',
     unknown: 'border-gray-800 bg-[#111118]',
   };
   const glyphState: GroupState = {
-    status: tone === 'critical' ? 'critical' : tone === 'warning' ? 'warning' : tone === 'unknown' ? 'unknown' : 'ok',
+    status: tone === 'critical' ? 'critical' : tone === 'warning' || tone === 'silenced' ? 'warning' : tone === 'unknown' ? 'unknown' : 'ok',
     open: open.length,
     active: activeCritical + activeWarning,
     awaiting,
@@ -229,7 +237,7 @@ export default function HealthOverview({ building, alerts }: { building: Buildin
               className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full ${
                 tone === 'critical'
                   ? 'bg-red-500/20'
-                  : tone === 'warning'
+                  : tone === 'warning' || tone === 'silenced'
                     ? 'bg-amber-500/20'
                     : tone === 'awaiting'
                       ? 'bg-sky-500/15'
@@ -255,7 +263,7 @@ export default function HealthOverview({ building, alerts }: { building: Buildin
             </div>
           </div>
 
-          <div className="grid grid-cols-[auto_auto_1fr] gap-5 sm:gap-8">
+          <div className="grid grid-cols-[auto_auto_auto] justify-between gap-4 sm:justify-start sm:gap-8">
             <Stat
               label="Critical open"
               testId="health-critical-count"
@@ -309,7 +317,7 @@ export default function HealthOverview({ building, alerts }: { building: Buildin
             <p className="py-4 text-center text-sm text-gray-500 xl:col-span-2">
               {alerts.error ? 'Alerts cannot be shown — monitoring data is unavailable.' : 'Loading alerts…'}
             </p>
-          ) : sorted.length === 0 ? (
+          ) : sorted.length === 0 && quietFaults.length > 0 ? null : sorted.length === 0 ? (
             <p data-testid="dashboard-all-clear" className="flex items-center justify-center gap-2 py-3 text-sm text-gray-300 xl:col-span-2">
               <svg className="h-4 w-4 text-green-400" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                 <path d="M2 6.5 4.8 9 10 3" strokeLinecap="round" strokeLinejoin="round" />
@@ -319,6 +327,9 @@ export default function HealthOverview({ building, alerts }: { building: Buildin
           ) : (
             sorted.map((a) => <AlertRow key={a.id} alert={a} now={now} compact />)
           )}
+          {quietFaults.map((f) => (
+            <SilencedFaultRow key={f.sensorId} fault={f} />
+          ))}
         </div>
       </section>
 

@@ -4,10 +4,11 @@
  * Fewer and right beats more: a neighbour that has nothing to do with the
  * fault sends the operator to the wrong place.
  *
- * Equipment: only from the sensor's own system and own structure — the nodes
- * on its floor that serve this kind of point, else the first piece of real
- * equipment up the pipe graph inside the structure. Fire points show the fire
- * pump, and only when they are sprinkler / standpipe points.
+ * Equipment: from the sensor's own system, starting in its own structure.
+ * Water, gas and electrical points list what feeds them, in upstream order
+ * toward the source — never a downstream end use. HVAC points list the
+ * equipment on their floor that serves this kind of point. Sprinkler points
+ * show the fire pump; CO / NO₂ detection shows the exhaust fans it controls.
  *
  * Points: same floor first, ranked by relevance (same type and role, shared
  * distinctive name words such as "Ballroom", freezer ↔ low-temp rack); then
@@ -133,24 +134,104 @@ const SERVES: Record<string, { include?: RegExp; exclude?: RegExp }> = {
   'zone-temp': { exclude: /refriger|\brack|condens|boiler|chiller|cooling tower/i },
 };
 
+/** How many pieces of upstream equipment to list. */
+const MAX_UPSTREAM = 3;
+
+/**
+ * Piped / wired systems (water, gas, electrical): the node that feeds the
+ * sensor, then the nodes upstream of it in order, toward the source. Never a
+ * downstream end use: a gas or water "terminal" is the load the sensor sits
+ * on, so the list starts one step up from it.
+ */
+function upstreamChain(
+  system: { nodes: SystemNodeConfig[]; pipes: Array<{ fromNode: string; toNode: string }> },
+  mine: SystemNodeConfig[],
+  loc: SensorLocation,
+  own: Set<string>,
+  distance: (n: SystemNodeConfig) => number,
+): string[] {
+  const { sensor, floor, structure } = loc;
+  const byId = new Map(system.nodes.map((n) => [n.id, n]));
+  const parentOf = (n: SystemNodeConfig) => {
+    const from = system.pipes.find((x) => x.toNode === n.id)?.fromNode;
+    return from ? byId.get(from) : undefined;
+  };
+
+  const onFloor = mine
+    .filter((n) => n.floor === floor.number)
+    .map((n) => ({ n, common: shared(own, words(n.name, structure)) }));
+  let start: SystemNodeConfig | undefined;
+  if (sensor.type === SensorType.ELEVATOR) {
+    // Nothing in the model is closer to a car than the switchboard that powers it.
+    start = [...onFloor.map((x) => x.n), ...mine].find((n) => /switchboard|main distribution|switchgear/i.test(n.name));
+    return start ? [start.id] : [];
+  }
+  // The fire pump is only upstream of fire points.
+  const candidates = onFloor.filter((x) => /fire/i.test(sensor.name) || !/fire pump/i.test(x.n.name));
+  if (candidates.length > 0) {
+    const named = candidates.filter((x) => x.common > 0).sort((a, b) => b.common - a.common || distance(a.n) - distance(b.n));
+    if (named.length > 0) {
+      start = named[0].n;
+    } else if (/\bmain\b|service|switchboard/i.test(sensor.name)) {
+      // A main / service point: the node on the floor that everything else hangs off.
+      const onFloorIds = new Set(candidates.map((x) => x.n.id));
+      const roots = candidates.filter((x) => !onFloorIds.has(parentOf(x.n)?.id ?? ''));
+      start = (roots.find((x) => x.n.nodeType === 'panel' || x.n.nodeType === 'equipment') ?? roots[0] ?? candidates[0]).n;
+    } else {
+      // No name to go by: the nearest distribution point on the floor rather than somebody else's end load.
+      const feeders = candidates.filter((x) => x.n.nodeType === 'panel' || x.n.nodeType === 'equipment' || x.n.nodeType === 'junction');
+      start = (feeders.length > 0 ? feeders : candidates).sort((a, b) => distance(a.n) - distance(b.n))[0].n;
+    }
+  } else if (onFloor.length > 0) {
+    return [];
+  } else {
+    start = [...mine].sort((a, b) => Math.abs(a.floor - floor.number) - Math.abs(b.floor - floor.number) || a.floor - b.floor)[0];
+    // A terminal on another floor is somebody else's load, not what feeds this one.
+    if (start.nodeType === 'terminal') start = parentOf(start);
+  }
+  const endUse = sensor.type === SensorType.GAS || sensor.type === SensorType.WATER;
+  for (let hop = 0; start && endUse && start.nodeType === 'terminal' && hop < 4; hop++) start = parentOf(start);
+
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (let node = start; node && ids.length < MAX_UPSTREAM && !seen.has(node.id); node = parentOf(node)) {
+    seen.add(node.id);
+    // Somebody else's end use on the way up (a kitchen tapped off the same line) is passed over.
+    if (!(endUse && node.nodeType === 'terminal')) ids.push(node.id);
+  }
+  return ids;
+}
+
 /** Node types that are a piece of equipment an operator can go to (not a pipe run or an end load elsewhere). */
 const ACTIONABLE = new Set(['source', 'equipment', 'panel', 'valve', 'meter']);
 
 export function relatedNodes(building: BuildingConfig, loc: SensorLocation): string[] {
   const { sensor, floor, structure } = loc;
+  const structureOfFloor = new Map(building.floors.map((f) => [f.number, f.structureId]));
 
   if (sensor.type === SensorType.FIRE) {
-    if (!/sprinkler|standpipe|fire pump/i.test(sensor.name)) return [];
-    const pump = building.systems.flatMap((s) => s.nodes).find((n) => /fire pump/i.test(n.name));
-    return pump ? [pump.id] : [];
+    // Sprinkler / standpipe points hang off the fire pump.
+    if (/sprinkler|standpipe|fire pump/i.test(sensor.name)) {
+      const pump = building.systems.flatMap((s) => s.nodes).find((n) => /fire pump/i.test(n.name));
+      return pump ? [pump.id] : [];
+    }
+    // Gas detection (CO / NO₂) controls the ventilation of its space: the exhaust fans of its own structure.
+    if (/\bCO\b|NO₂|NO2|gas detect/i.test(sensor.name)) {
+      const fans = building.systems
+        .filter((s) => s.type === SensorType.HVAC)
+        .flatMap((s) => s.nodes)
+        .filter((n) => /exhaust/i.test(n.name) && structureOfFloor.get(n.floor) === floor.structureId)
+        .sort((a, b) => Number(ACTIONABLE.has(b.nodeType)) - Number(ACTIONABLE.has(a.nodeType)));
+      return fans.length > 0 ? [fans[0].id] : [];
+    }
+    return [];
   }
 
   const systemType = SYSTEM_FOR[sensor.type];
   const system = systemType && building.systems.find((s) => s.type === systemType);
   if (!system) return [];
 
-  // Only nodes in the sensor's own structure.
-  const structureOfFloor = new Map(building.floors.map((f) => [f.number, f.structureId]));
+  // Start from the sensor's own structure.
   const mine = system.nodes.filter((n) => structureOfFloor.get(n.floor) === floor.structureId);
   if (mine.length === 0) return [];
 
@@ -161,6 +242,11 @@ export function relatedNodes(building: BuildingConfig, loc: SensorLocation): str
   const p = sensor.position;
   const distance = (n: SystemNodeConfig) => (n.position.x - p.x) ** 2 + (n.position.y - p.y) ** 2 + (n.position.z - p.z) ** 2;
 
+  if (sensor.type !== SensorType.HVAC) return upstreamChain(system, mine, loc, own, distance);
+
+  // HVAC: the air-side or plant equipment that serves this kind of point. (The
+  // HVAC graph mixes air and water circuits, so walking it upstream from an air
+  // handler lists plant that has nothing to do with the room.)
   const sameFloor = mine
     .filter((n) => n.floor === floor.number && fits(n))
     .map((n) => ({ n, common: shared(own, words(n.name, structure)) }))

@@ -61,7 +61,9 @@ function useTelemetry(sensorId: string, rangeMs: number): { series: Series | nul
   const key = `${sensorId}|${rangeMs}`;
   useEffect(() => {
     let stale = false;
-    const to = Date.now();
+    // Aligned to the sample grid so points sit on round times.
+    const grid = intervalFor(rangeMs) * 60_000;
+    const to = Math.floor(Date.now() / grid) * grid;
     const from = to - rangeMs;
     fetch(
       `/api/telemetry?sensorId=${encodeURIComponent(sensorId)}&from=${new Date(from).toISOString()}&to=${new Date(to).toISOString()}&interval=${intervalFor(rangeMs)}`,
@@ -206,20 +208,27 @@ function SensorDrillDown({
   const color = SENSOR_COLORS[system];
   const liveStatus = (id: string): LiveStatus | null => (sensorStatus ? sensorStatus[id] ?? 'normal' : null);
 
-  // In alarm first, then warnings, then offline, then whatever is closest to its limit.
+  // Points whose alert has returned to normal but still awaits an operator's resolve.
+  const awaitingIds = useMemo(
+    () => new Set(openAlerts.filter((a) => !isActive(a)).map((a) => a.sensorId)),
+    [openAlerts],
+  );
+
+  // In alarm first, then warnings, then awaiting resolve, then offline, then whatever is closest to its limit.
   const rows = useMemo(() => {
     const rank = (p: Located) => {
       const st = sensorStatus?.[p.sensor.id];
       if (st === 'alert') return 0;
       if (st === 'warning') return 1;
-      if (latestValues && latestValues[p.sensor.id] === null) return 2;
-      return 3;
+      if (awaitingIds.has(p.sensor.id)) return 2;
+      if (latestValues && latestValues[p.sensor.id] === null) return 3;
+      return 4;
     };
     return [...points]
       .map((p, i) => ({ p, i, rank: rank(p), room: headroom(p.sensor, latestValues?.[p.sensor.id]) }))
       .sort((a, b) => a.rank - b.rank || a.room - b.room || a.i - b.i)
       .map((x) => x.p);
-  }, [points, sensorStatus, latestValues]);
+  }, [points, sensorStatus, latestValues, awaitingIds]);
 
   return (
     <div data-testid="sensor-drilldown" className="mb-6 overflow-hidden rounded-lg border border-gray-800 bg-[#111118]">
@@ -227,7 +236,7 @@ function SensorDrillDown({
         <div className="h-4 w-4 rounded-sm" style={{ backgroundColor: color }} />
         <h2 className="text-sm font-semibold text-white">{SENSOR_LABELS[system]} points</h2>
         <span className="text-xs text-gray-500">
-          {points.length} total{!selected ? ' · in alarm first, then closest to limit' : ''}
+          {points.length} total{!selected ? ' · in alarm first, then awaiting resolve, then closest to limit' : ''}
         </span>
         {selected && (
           <button
@@ -257,8 +266,8 @@ function SensorDrillDown({
                 className="flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[#16161f] active:bg-[#1a1a24]"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm text-white">{sensor.name}</div>
-                  <div className="truncate text-[11px] text-gray-500">{place}</div>
+                  <div className="text-sm leading-snug text-white line-clamp-2">{sensor.name}</div>
+                  <div className="text-[11px] leading-snug text-gray-500 line-clamp-2 sm:line-clamp-1">{place}</div>
                 </div>
                 <div className="flex-shrink-0 text-right">
                   <div className={`text-sm font-semibold tabular-nums ${value === null ? 'text-amber-300' : 'text-gray-100'}`}>
@@ -266,9 +275,15 @@ function SensorDrillDown({
                   </div>
                   <div className="text-[11px] text-gray-500">{limitSummary(sensor)}</div>
                 </div>
-                <span className={`w-[4.5rem] flex-shrink-0 rounded px-1.5 py-0.5 text-center text-[10px] font-medium ${status ? statusClasses(status) : 'bg-white/5 text-gray-500'}`}>
-                  {status ? statusLabel(status) : 'Unknown'}
-                </span>
+                {status === 'normal' && awaitingIds.has(sensor.id) ? (
+                  <span data-testid="drilldown-awaiting" className="w-[4.5rem] flex-shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-center text-[10px] font-medium leading-tight text-sky-200">
+                    Awaiting resolve
+                  </span>
+                ) : (
+                  <span className={`w-[4.5rem] flex-shrink-0 rounded px-1.5 py-0.5 text-center text-[10px] font-medium ${status ? statusClasses(status) : 'bg-white/5 text-gray-500'}`}>
+                    {status ? statusLabel(status) : 'Unknown'}
+                  </span>
+                )}
                 <svg className="h-4 w-4 flex-shrink-0 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                 </svg>

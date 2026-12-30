@@ -68,7 +68,8 @@ export default function SensorPanel({
 
   useEffect(() => {
     let stale = false;
-    const to = Date.now();
+    // Aligned to the sample grid so points sit on round times.
+    const to = Math.floor(Date.now() / 900_000) * 900_000;
     const from = to - 24 * 60 * 60 * 1000;
     fetch(
       `/api/telemetry?sensorId=${encodeURIComponent(sensor.id)}&from=${new Date(from).toISOString()}&to=${new Date(to).toISOString()}&interval=15`,
@@ -203,8 +204,11 @@ export default function SensorPanel({
             )}
           </div>
           <div className="mt-1 text-xs text-gray-500">
-            {limits.length > 0
-              ? limits.map((l) => l.label).join(' · ')
+            {shown?.threshold
+              ? // The limit the open alert is judged by comes first.
+                [shown.threshold.label, ...limits.map((l) => l.label).filter((l) => l !== shown.threshold?.label)].join(' · ')
+              : limits.length > 0
+                ? limits.map((l) => l.label).join(' · ')
               : isStatusUnit(sensor.unit)
                 ? 'Alarms on any trip'
                 : `Instrument range ${sensor.min} – ${formatValue(sensor.max, sensor.unit)}`}

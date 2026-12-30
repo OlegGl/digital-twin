@@ -3,7 +3,8 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSelectedBuildingId } from '@/lib/buildingStore';
-import { useAlerts, useBuilding, useNow, useSimulation } from '@/lib/monitoring/client';
+import { useAlerts, useAlertsNow, useBuilding, useNow, useSimulation } from '@/lib/monitoring/client';
+import { SilencedFaultRow, silencedFaults, silencedHeadline } from '@/components/monitoring/Silenced';
 import type { Alert } from '@/lib/monitoring/types';
 import AlertDetail from '@/components/monitoring/AlertDetail';
 import { AlertRow, MonitoringUnavailable, SeverityIcon } from '@/components/monitoring/AlertBits';
@@ -34,7 +35,9 @@ function AlertsPageInner() {
   const building = useBuilding(buildingId);
   const alerts = useAlerts(buildingId);
   const sim = useSimulation();
-  const now = useNow();
+  const clock = useNow();
+  const now = useAlertsNow(alerts);
+  const quietFaults = silencedFaults(alerts.data, alerts.open);
 
   const [filter, setFilter] = useState<Filter>('open');
   const [simOpen, setSimOpen] = useState(false);
@@ -171,7 +174,7 @@ function AlertsPageInner() {
           <SimulatorPanel
             buildingId={buildingId}
             building={building}
-            now={now}
+            now={clock}
             onClose={() => setSimOpen(false)}
             onSwitchBuilding={() => setBuildingId(SIM_BUILDING_ID)}
           />
@@ -229,7 +232,24 @@ function AlertsPageInner() {
                   </div>
                 )
               ) : rows.length === 0 ? (
-                <div data-testid="alerts-empty" className="rounded-lg border border-gray-800 bg-[#111118] px-6 py-10 text-center">
+                (filter === 'open' || filter === 'all') && quietFaults.length > 0 ? (
+                  // Nothing is open, but a fault is live on a resolved alert: never an all-clear.
+                  <div data-testid="alerts-empty" data-state="fault-present" className="rounded-lg border border-dashed border-amber-500/60 bg-amber-500/[0.06] p-4">
+                    <div className="text-base font-semibold text-white">
+                      No open alerts — {quietFaults.length} {quietFaults.length === 1 ? 'fault' : 'faults'} still present on{' '}
+                      {quietFaults.length === 1 ? 'a resolved alert' : 'resolved alerts'}
+                    </div>
+                    <p className="mt-1 text-sm text-amber-100/90">
+                      {silencedHeadline(quietFaults)}. Reopen the alert if the work is not finished.
+                    </p>
+                    <div className="mt-3 space-y-2">
+                      {quietFaults.map((f) => (
+                        <SilencedFaultRow key={f.sensorId} fault={f} onSelect={(x) => x.alert && select(x.alert)} />
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                <div data-testid="alerts-empty" data-state="clear" className="rounded-lg border border-gray-800 bg-[#111118] px-6 py-10 text-center">
                   {(filter === 'open' || filter === 'all') && !alerts.error && (
                     <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-green-500/15 text-green-300">
                       <svg className="h-6 w-6" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
@@ -246,10 +266,17 @@ function AlertsPageInner() {
                     </p>
                   )}
                 </div>
+                )
               ) : (
-                rows.map((a) => (
-                  <AlertRow key={a.id} alert={a} now={now} selected={a.id === selectedAlertId} onSelect={select} />
-                ))
+                <>
+                  {rows.map((a) => (
+                    <AlertRow key={a.id} alert={a} now={now} selected={a.id === selectedAlertId} onSelect={select} />
+                  ))}
+                  {filter === 'open' &&
+                    quietFaults.map((f) => (
+                      <SilencedFaultRow key={f.sensorId} fault={f} onSelect={(x) => x.alert && select(x.alert)} />
+                    ))}
+                </>
               )}
             </div>
           </div>
@@ -294,10 +321,16 @@ function AlertsPageInner() {
               <div className="flex min-h-[320px] items-center justify-center rounded-lg border border-dashed border-gray-800 p-8 text-center">
                 <div>
                   <div className="text-sm font-medium text-gray-300">
-                    {alerts.open.length > 0 ? 'Select an alert' : 'Nothing needs attention'}
+                    {alerts.open.length > 0
+                      ? 'Select an alert'
+                      : quietFaults.length > 0
+                        ? 'A fault is still present on a resolved alert'
+                        : 'Nothing needs attention'}
                   </div>
                   <p className="mt-1 max-w-sm text-sm text-gray-500">
-                    {alerts.open.length > 0
+                    {alerts.open.length === 0 && quietFaults.length > 0
+                      ? 'Open it from the list to reopen it or follow its runbook. It is re-raised automatically if the fault persists.'
+                      : alerts.open.length > 0
                       ? 'The chart, evidence, impact, runbook and timeline for the selected alert appear here.'
                       : 'When a fault is detected it appears in the list with its location, reading and limit.'}
                   </p>

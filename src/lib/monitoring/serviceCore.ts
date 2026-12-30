@@ -51,8 +51,10 @@ interface Evaluation {
   building: BuildingConfig;
   /** Every alert to list: detected now, or open / recently resolved in the registry. */
   response: AlertsResponse;
-  /** Alert id → the scope its record and actions live in (absent: not recordable). */
+  /** Listed alert id → the scope its record and actions live in (absent: not recordable). */
   scopeOf: Map<string, string>;
+  /** Listed alert id → the id it is stored under (they differ for history alerts, see `historyId`). */
+  storedIdOf: Map<string, string>;
   /** Actions per alert id (already restricted to the alert's scope). */
   actionsOf: Map<string, StoredAction[]>;
   /** Scopes of earlier simulation runs (history): only their resolved alerts are listed. */
@@ -68,6 +70,14 @@ export const RERAISE_NOTE = 'Re-raised — fault still present';
 
 const stripped = (alert: Alert): Alert => ({ ...alert, actions: [], workflow: 'new' });
 
+/**
+ * Alert ids are tied to the 5-minute grid, so two runs of the same scenario
+ * started in the same slot share one. The alert of the current run keeps the
+ * plain id; an alert listed from another scope (simulation history) is exposed
+ * as `<id>~<scope>` so both can be in one response and each can be addressed.
+ */
+export const historyId = (id: string, scope: string) => `${id}~${scope || 'shared'}`;
+
 export function createMonitoringService(deps: ServiceDeps) {
   const ttl = deps.cacheTtlMs ?? 15_000;
   const log = deps.log ?? ((message, error) => console.error(message, error));
@@ -75,6 +85,8 @@ export function createMonitoringService(deps: ServiceDeps) {
   let lastPurge = 0;
   /** Re-raises being written right now (so overlapping requests do not write two). */
   const reraising = new Set<string>();
+  /** Extremes of episodes in progress, as last evaluated by this instance (written with the next state change). */
+  const running = new Map<string, { peak: number; trough: number }>();
 
   function seriesFor(buildingId: string, simulation: SimulationState, now: number): SeriesEntry {
     // The key carries the whole simulation state (run ids, start and end times),
@@ -148,6 +160,14 @@ export function createMonitoringService(deps: ServiceDeps) {
     const recordKey = (scope: string, id: string) => `${scope}|${id}`;
     const records = new Map(state.records.map((r) => [recordKey(r.scope, r.id), r]));
 
+    const runKey = (scope: string, id: string) => `${buildingId}|${scope}|${id}`;
+    const extremesOf = (r: AlertRecord): { peak?: number; trough?: number } => {
+      const seen = running.get(runKey(r.scope, r.id));
+      const peak = Math.max(r.peak ?? -Infinity, seen?.peak ?? -Infinity);
+      const trough = Math.min(r.trough ?? Infinity, seen?.trough ?? Infinity);
+      return { ...(Number.isFinite(peak) ? { peak } : {}), ...(Number.isFinite(trough) ? { trough } : {}) };
+    };
+
     // Recorded episodes that still shape detection: open ones and those that cleared in the last three days.
     const known: KnownEpisode[] = [];
     for (const r of state.records) {
@@ -163,6 +183,7 @@ export function createMonitoringService(deps: ServiceDeps) {
         ...(r.condition === 'cleared' ? { clearedAt: clearedAt ?? new Date(r.updatedAt).getTime() } : {}),
         severity: r.severity,
         ...(r.baseline ? { baseline: r.baseline } : {}),
+        ...extremesOf(r),
       });
     }
     const fingerprint = known.map((k) => `${k.id}|${k.severity}|${k.clearedAt ?? ''}`).sort().join('\n');
@@ -180,6 +201,9 @@ export function createMonitoringService(deps: ServiceDeps) {
     const nowIso = new Date(now).toISOString();
     const upserts: AlertRecord[] = [];
     const scopeOf = new Map<string, string>();
+    const storedIdOf = new Map<string, string>();
+    /** scope|stored id → the id the alert is listed under. */
+    const listedAs = new Map<string, string>();
     const detectedKeys = new Set<string>();
     const detected: Alert[] = [];
     for (const found of detection.alerts) {
@@ -191,6 +215,16 @@ export function createMonitoringService(deps: ServiceDeps) {
       const key = recordKey(scope, found.id);
       detectedKeys.add(key);
       scopeOf.set(found.id, scope);
+      storedIdOf.set(found.id, found.id);
+      const extremes = detection.extremes.get(found.id);
+      if (extremes) {
+        if (found.condition === 'active') {
+          if (running.size > 2000) running.clear();
+          running.set(runKey(scope, found.id), extremes);
+        } else {
+          running.delete(runKey(scope, found.id));
+        }
+      }
       const record = records.get(key);
       let alert = found;
       // Once recorded as cleared, the time it cleared does not move.
@@ -210,7 +244,7 @@ export function createMonitoringService(deps: ServiceDeps) {
           severity: found.severity, condition: found.condition, workflow: 'new',
           startedAt: found.startedAt, detectedAt: found.detectedAt,
           ...(found.clearedAt ? { clearedAt: found.clearedAt } : {}),
-          snapshot: stripped(found), ...(baseline ? { baseline } : {}),
+          snapshot: stripped(found), ...(baseline ? { baseline } : {}), ...(extremes ?? {}),
           firstSeen: nowIso, updatedAt: nowIso,
         });
       } else if (record.severity !== alert.severity || record.condition !== alert.condition || (record.clearedAt ?? '') !== (alert.clearedAt ?? '')) {
@@ -219,7 +253,7 @@ export function createMonitoringService(deps: ServiceDeps) {
         upserts.push({
           ...rest, severity: alert.severity, condition: alert.condition,
           ...(alert.clearedAt ? { clearedAt: alert.clearedAt } : {}),
-          snapshot: stripped(alert), updatedAt: nowIso,
+          snapshot: stripped(alert), ...(extremes ?? {}), updatedAt: nowIso,
         });
       }
     }
@@ -229,15 +263,19 @@ export function createMonitoringService(deps: ServiceDeps) {
     const registryOnly: Alert[] = [];
     for (const record of state.records) {
       const key = recordKey(record.scope, record.id);
-      if (detectedKeys.has(key) || scopeOf.has(record.id)) continue;
+      if (detectedKeys.has(key)) continue;
       // An unresolved alert of a removed run is dropped with its run.
       if (historyScopes.has(record.scope) && record.workflow !== 'resolved') continue;
-      scopeOf.set(record.id, record.scope);
-      let snapshot = record.snapshot;
+      // History never collapses into the live run: it is listed beside it under an id of its own.
+      const listedId = historyScopes.has(record.scope) || scopeOf.has(record.id) ? historyId(record.id, record.scope) : record.id;
+      scopeOf.set(listedId, record.scope);
+      storedIdOf.set(listedId, record.id);
+      listedAs.set(key, listedId);
+      let snapshot = listedId === record.id ? record.snapshot : { ...record.snapshot, id: listedId };
       if (record.condition === 'active') {
         snapshot = { ...snapshot, condition: 'cleared', clearedAt: nowIso };
         if (!degraded && scopeFor(record.sensorId) === record.scope) {
-          upserts.push({ ...record, condition: 'cleared', clearedAt: nowIso, snapshot: stripped(snapshot), updatedAt: nowIso });
+          upserts.push({ ...record, condition: 'cleared', clearedAt: nowIso, snapshot: stripped({ ...snapshot, id: record.id }), updatedAt: nowIso });
         }
       }
       registryOnly.push(snapshot);
@@ -256,12 +294,15 @@ export function createMonitoringService(deps: ServiceDeps) {
     // Actions of each listed alert, from its own scope only.
     const actionsOf = new Map<string, StoredAction[]>();
     const visible: StoredAction[] = [];
-    for (const action of state.actions) {
-      if (scopeOf.get(action.alertId) !== action.scope) continue;
+    for (const stored of state.actions) {
+      const key = recordKey(stored.scope, stored.alertId);
+      const listedId = detectedKeys.has(key) ? stored.alertId : listedAs.get(key);
+      if (listedId === undefined) continue;
+      const action = listedId === stored.alertId ? stored : { ...stored, alertId: listedId };
       visible.push(action);
-      const list = actionsOf.get(action.alertId);
+      const list = actionsOf.get(listedId);
       if (list) list.push(action);
-      else actionsOf.set(action.alertId, [action]);
+      else actionsOf.set(listedId, [action]);
     }
 
     // A live fault cannot be silenced for long: resolved while the fault is
@@ -302,7 +343,7 @@ export function createMonitoringService(deps: ServiceDeps) {
     }
     response.latestValues = entry.latest ?? (entry.latest = latestValues(series));
     if (degraded) response.degraded = DEGRADED_MESSAGE;
-    return { building, response, scopeOf, actionsOf, historyScopes, degraded, evaluationMs };
+    return { building, response, scopeOf, storedIdOf, actionsOf, historyScopes, degraded, evaluationMs };
   }
 
   return {
@@ -350,7 +391,7 @@ export function createMonitoringService(deps: ServiceDeps) {
         const stored = await deps.store.addAction({
           buildingId: request.buildingId,
           scope,
-          alertId: alert.id,
+          alertId: result.storedIdOf.get(alert.id) ?? alert.id,
           action: request.action,
           actor: request.actor,
           ...(request.note ? { note: request.note } : {}),
@@ -360,7 +401,7 @@ export function createMonitoringService(deps: ServiceDeps) {
         purgeSometimes(now);
         const { reraiseAt: _previous, ...base } = alert;
         void _previous;
-        const updated = withActions(base, [...past, stored]);
+        const updated = withActions(base, [...past, { ...stored, alertId: alert.id }]);
         if (request.action === 'resolve' && updated.condition === 'active') {
           updated.reraiseAt = new Date(new Date(stored.createdAt).getTime() + RERAISE_AFTER_MS).toISOString();
         }

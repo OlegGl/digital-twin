@@ -25,6 +25,9 @@ export interface AlertRecord {
   snapshot: Alert;
   /** Pre-episode daily baseline pattern (288 five-minute slots), for sensors whose rules use a baseline. */
   baseline?: Array<number | null>;
+  /** Highest / lowest value seen during the episode (kept so a peak never shrinks once the samples are gone). */
+  peak?: number;
+  trough?: number;
   firstSeen: string;
   updatedAt: string;
 }

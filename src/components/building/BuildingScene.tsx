@@ -134,7 +134,7 @@ export default function BuildingScene({
 
   // Where each sensor sits relative to what can be seen from outside (data-driven models only).
   const sensorMeta = useMemo(() => {
-    const meta = new Map<string, { hidden: boolean; leaderTop?: number; reach: number }>();
+    const meta = new Map<string, { hidden: boolean; leaderTop?: number; reach: number; note?: string; structureId?: string }>();
     if (!buildingConfig || buildingConfig.id === LEGACY_MODEL_ID) return meta;
     const placed = placeFloors(buildingConfig);
     const roof = new Map<string, number>();
@@ -153,11 +153,16 @@ export default function BuildingScene({
         const reach = label
           ? Math.hypot(label.x - sn.position.x, label.y - sn.position.y, label.z - sn.position.z)
           : top - sn.position.y;
-        meta.set(sn.id, { hidden, leaderTop: hidden || deep ? top : undefined, reach });
+        const belowGrade = p.base < 0 || sn.position.y < 0;
+        const note = belowGrade ? 'Below grade' : isOpaqueFloor(p.floor) ? `Inside ${p.floor.type} level` : undefined;
+        meta.set(sn.id, { hidden, leaderTop: hidden || deep ? top : undefined, reach, note, structureId: p.floor.structureId });
       }
     }
     return meta;
   }, [buildingConfig]);
+
+  // The breadcrumb chip already names the selected point's structure: its floating label would only overlap.
+  const selectedStructureId = selectedSensorId ? sensorMeta.get(selectedSensorId)?.structureId : undefined;
 
   const cube = (sensor: Sensor) => (
     <SensorCube
@@ -167,6 +172,7 @@ export default function BuildingScene({
       status={sensorStatus[sensor.id] ?? 'normal'}
       selected={sensor.id === selectedSensorId}
       leaderTop={sensorMeta.get(sensor.id)?.leaderTop}
+      hiddenNote={sensorStatus[sensor.id] || sensor.id === selectedSensorId ? sensorMeta.get(sensor.id)?.note : undefined}
       breadcrumb={
         sensor.id === selectedSensorId ? [...sensorPlaceParts(buildingConfig, sensor.floorId), sensor.name] : undefined
       }
@@ -243,7 +249,7 @@ export default function BuildingScene({
 
       {wireframeMode ? (
         <>
-          {dataDriven ? <ConfigBuildingModel config={buildingConfig} wireframe /> : <WireframeBuilding />}
+          {dataDriven ? <ConfigBuildingModel config={buildingConfig} wireframe hideLabelFor={selectedStructureId} /> : <WireframeBuilding />}
           <MEPSystemsLayer
             visibleSystems={visibleSystems}
             onNodeSelect={onNodeSelect}
@@ -260,7 +266,7 @@ export default function BuildingScene({
         </>
       ) : (
         <>
-          {dataDriven ? <ConfigBuildingModel config={buildingConfig} /> : <BuildingModel />}
+          {dataDriven ? <ConfigBuildingModel config={buildingConfig} hideLabelFor={selectedStructureId} /> : <BuildingModel />}
           {allSensors.map(cube)}
         </>
       )}

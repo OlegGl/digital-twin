@@ -60,6 +60,8 @@ export class MemoryStore implements MonitoringStore {
         workflow: existing?.workflow ?? r.workflow,
         firstSeen: existing?.firstSeen ?? r.firstSeen,
         ...(existing?.baseline ? { baseline: existing.baseline } : {}),
+        ...(existing?.peak !== undefined && (r.peak === undefined || existing.peak > r.peak) ? { peak: existing.peak } : {}),
+        ...(existing?.trough !== undefined && (r.trough === undefined || existing.trough < r.trough) ? { trough: existing.trough } : {}),
       }));
     }
   }

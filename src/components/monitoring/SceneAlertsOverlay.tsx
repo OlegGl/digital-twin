@@ -6,6 +6,7 @@ import type { UseAlerts } from '@/lib/monitoring/client';
 import type { Alert } from '@/lib/monitoring/types';
 import { SeverityIcon } from './AlertBits';
 import { SEVERITY_META, SEVERITY_RANK, isActive, placeParts } from './format';
+import { silencedChip, silencedFaults } from './Silenced';
 
 const MAX_ROWS = 5;
 
@@ -22,6 +23,7 @@ export default function SceneAlertsOverlay({
   selectedSensorId: string | null;
   onSelect: (alert: Alert) => void;
 }) {
+  const quiet = silencedFaults(alerts.data, alerts.open);
   // null = follow the screen size (open on desktop, collapsed on a phone).
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const open = [...alerts.open].sort(
@@ -39,6 +41,38 @@ export default function SceneAlertsOverlay({
       <div data-testid="scene-alerts" data-state="unavailable" role="alert" className={`${shell} border-orange-500/50 bg-orange-950/80 px-3 py-2 text-xs text-orange-100`}>
         <div className="font-semibold">Monitoring data unavailable</div>
         <div className="text-orange-200/80">Alarm highlights are not shown.</div>
+      </div>
+    );
+  }
+
+  if (open.length === 0 && quiet.length > 0) {
+    // No open alert, but a fault is live on a resolved one: never "no open alerts".
+    return (
+      <div data-testid="scene-alerts" data-state="fault-present" className={`${shell} border-dashed border-amber-500/70 bg-[#111118]/95 p-2`}>
+        <div className="flex items-center gap-2 px-1 text-xs font-semibold text-amber-100">
+          <span className="text-amber-300"><SeverityIcon severity="warning" /></span>
+          {silencedChip(quiet)}
+        </div>
+        <ul className="mt-1 space-y-1">
+          {quiet.map((f) =>
+            f.alert ? (
+              <li key={f.sensorId}>
+                <button
+                  type="button"
+                  data-testid="scene-alert-item"
+                  data-sensor-id={f.sensorId}
+                  onClick={() => onSelect(f.alert as Alert)}
+                  className="w-full rounded-md px-2 py-1.5 text-left hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                >
+                  <span className="block truncate text-xs font-medium text-white">{f.alert.sensorName}</span>
+                  <span className="block text-[11px] leading-snug text-gray-300 line-clamp-2">
+                    {placeParts(f.alert.structureName, f.alert.floorName).join(' · ')}
+                  </span>
+                </button>
+              </li>
+            ) : null,
+          )}
+        </ul>
       </div>
     );
   }
@@ -116,6 +150,9 @@ export default function SceneAlertsOverlay({
             );
           })}
         </ul>
+        {quiet.length > 0 && (
+          <p className="border-t border-gray-800 px-3 py-1.5 text-[11px] text-amber-200">+ {silencedChip(quiet)}</p>
+        )}
         <Link
           href="/alerts"
           className="block border-t border-gray-800 px-3 py-2 text-[11px] text-blue-400 hover:text-blue-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"

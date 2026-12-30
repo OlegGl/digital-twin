@@ -20,6 +20,8 @@ interface Props {
    * below grade or deep inside a structure, so their position can be read from outside.
    */
   leaderTop?: number;
+  /** Why the point cannot be seen directly, e.g. "Below grade". Shown on the label. */
+  hiddenNote?: string;
 }
 
 const ALARM_COLOR: Record<Exclude<SensorLiveStatus, 'normal'>, string> = {
@@ -32,7 +34,7 @@ const SELECTION_EDGES = new THREE.EdgesGeometry(new THREE.BoxGeometry(5, 5, 5));
 // Never intercept pointer events on decorative meshes.
 const noRaycast = () => null;
 
-export default function SensorCube({ sensor, onClick, status = 'normal', selected = false, breadcrumb, leaderTop }: Props) {
+export default function SensorCube({ sensor, onClick, status = 'normal', selected = false, breadcrumb, leaderTop, hiddenNote }: Props) {
   const [hovered, setHovered] = useState(false);
   const meshRef = useRef<THREE.Mesh>(null);
   const materialRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -153,6 +155,9 @@ export default function SensorCube({ sensor, onClick, status = 'normal', selecte
               <span className="block truncate text-[9px] font-normal opacity-80">
                 {crumbs.slice(0, -1).join(' › ')}
               </span>
+            )}
+            {hiddenNote && (
+              <span className="block text-[9px] font-bold uppercase tracking-wide opacity-90">▼ {hiddenNote}</span>
             )}
             <span className="flex items-center gap-1 whitespace-nowrap">
               {inAlarm && <span aria-hidden="true">{status === 'alert' ? '⬣' : '▲'}</span>}

@@ -37,9 +37,9 @@ interface Props {
   onBack?: () => void;
 }
 
-function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
+function Section({ title, children, aside, id }: { title: string; children: ReactNode; aside?: ReactNode; id?: string }) {
   return (
-    <section className="rounded-lg border border-gray-800 bg-[#111118] p-4">
+    <section id={id} className="scroll-mt-4 rounded-lg border border-gray-800 bg-[#111118] p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400">{title}</h3>
         {aside}
@@ -77,6 +77,7 @@ function Runbook({ alert }: { alert: Alert }) {
 
   return (
     <Section
+      id="alert-runbook-section"
       title="First-response runbook"
       aside={
         <span className="text-xs tabular-nums text-gray-500">
@@ -175,7 +176,15 @@ function buildTimeline(alert: Alert): TimelineItem[] {
     });
   }
   if (alert.clearedAt) {
-    items.push({ key: 'cleared', kind: 'cleared', at: alert.clearedAt, title: 'Returned to normal', note: 'Readings are back inside limits.' });
+    const how =
+      alert.faultType === 'sensor-offline'
+        ? 'Reporting resumed.'
+        : alert.faultType === 'elevator-fault'
+          ? 'The car is moving again.'
+          : alert.faultType === 'fire-alarm'
+            ? 'The point is no longer in alarm.'
+            : 'Readings are back inside limits.';
+    items.push({ key: 'cleared', kind: 'cleared', at: alert.clearedAt, title: 'Returned to normal', note: how });
   }
   // Strictly by time; entries with the same timestamp keep their logical order.
   const time = (iso: string) => {
@@ -244,7 +253,9 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
   const kind = threshold?.kind ?? 'limit';
   // Resolved while the fault is present: it comes back by itself unless the fault goes away.
   const reraiseAt = resolved && active && alert.reraiseAt ? alert.reraiseAt : null;
-  const stuckFor = now ? formatDuration(now - Date.parse(alert.startedAt)) : '';
+  // Durations are whole minutes from startedAt to clearedAt (or now) — the same rule the engine's text uses.
+  const faultEnd = alert.clearedAt ? Date.parse(alert.clearedAt) : now;
+  const stuckFor = faultEnd ? formatDuration(faultEnd - Date.parse(alert.startedAt)) : '';
   const busy = pending !== null;
 
   return (
@@ -365,6 +376,16 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
             </svg>
             View in 3D
           </Link>
+          {alert.runbook.length > 0 && (
+            <button
+              type="button"
+              data-testid="alert-runbook-jump"
+              onClick={() => document.getElementById('alert-runbook-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className={`${btnBase} border border-gray-700 text-gray-200 hover:bg-white/5 lg:hidden`}
+            >
+              Runbook ↓
+            </button>
+          )}
           {alert.workflow === 'new' && (
             <span className="text-xs text-gray-500">Acknowledge to show the team this alert is owned.</span>
           )}
@@ -406,11 +427,14 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
               </>
             ) : kind === 'stuck' ? (
               <>
-                <div className="text-xs text-gray-500">Stuck reading</div>
-                <div className="mt-1 text-3xl font-bold tabular-nums text-white">
-                  No change{stuckFor ? ` for ${stuckFor}` : ''}
+                <div className="text-xs text-gray-500">{active ? 'Stuck reading' : 'Stuck reading (historical)'}</div>
+                <div className={`mt-1 text-3xl font-bold tabular-nums ${active ? 'text-white' : 'text-gray-300'}`}>
+                  {active ? 'No change' : 'Was stuck'}
+                  {stuckFor ? ` for ${stuckFor}` : ''}
                 </div>
-                <div className="mt-1 text-xs text-gray-400">{alert.threshold.label}</div>
+                <div className="mt-1 text-xs text-gray-400">
+                  {active ? alert.threshold.label : 'The reading is changing again.'}
+                </div>
               </>
             ) : alert.unit === 'status' ? (
               <>

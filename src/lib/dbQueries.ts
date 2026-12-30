@@ -205,6 +205,7 @@ export async function findSensorTypeById(sensorId: string): Promise<string | nul
 // ─── Find a sensor's telemetry-relevant configuration by ID ──────────────────
 export interface SensorTelemetryMeta {
   type: string;
+  name?: string;
   min?: number;
   max?: number;
   role?: 'zone-temp' | 'cold-storage' | 'chilled-water' | 'process-temp';
@@ -218,6 +219,7 @@ export async function findSensorMetaById(sensorId: string): Promise<SensorTeleme
     const r = rows[0];
     return {
       type: r.type as string,
+      ...(typeof r.name === 'string' ? { name: r.name } : {}),
       ...(typeof r.min_val === 'number' ? { min: r.min_val } : {}),
       ...(typeof r.max_val === 'number' ? { max: r.max_val } : {}),
       ...(r.role ? { role: r.role as SensorTelemetryMeta['role'] } : {}),
@@ -228,6 +230,7 @@ export async function findSensorMetaById(sensorId: string): Promise<SensorTeleme
   if (!bundled) return null;
   return {
     type: bundled.type,
+    name: bundled.name,
     min: bundled.min,
     max: bundled.max,
     ...(bundled.role ? { role: bundled.role } : {}),

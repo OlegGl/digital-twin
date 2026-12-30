@@ -71,6 +71,8 @@ export const ensureMonitoringTables = once(async () => {
     )
   `;
   await sql`ALTER TABLE alert_actions ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE alerts ADD COLUMN IF NOT EXISTS peak DOUBLE PRECISION`;
+  await sql`ALTER TABLE alerts ADD COLUMN IF NOT EXISTS trough DOUBLE PRECISION`;
   await sql`CREATE INDEX IF NOT EXISTS idx_alert_actions_scope ON alert_actions (building_id, scope, created_at)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_alert_actions_alert ON alert_actions (alert_id, created_at)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_alerts_listing ON alerts (building_id, scope, updated_at)`;
@@ -107,6 +109,8 @@ function toRecord(r: Record<string, unknown>): AlertRecord {
     ...(r.cleared_at ? { clearedAt: iso(r.cleared_at) } : {}),
     snapshot: r.snapshot as Alert,
     ...(Array.isArray(r.baseline) ? { baseline: r.baseline as Array<number | null> } : {}),
+    ...(typeof r.peak === 'number' ? { peak: r.peak } : {}),
+    ...(typeof r.trough === 'number' ? { trough: r.trough } : {}),
     firstSeen: iso(r.first_seen),
     updatedAt: iso(r.updated_at),
   };
@@ -150,24 +154,27 @@ export const pgStore: MonitoringStore = {
       severity: r.severity, condition: r.condition, workflow: r.workflow,
       started_at: r.startedAt, detected_at: r.detectedAt, cleared_at: r.clearedAt ?? null,
       snapshot: { ...r.snapshot, actions: [], workflow: 'new' }, baseline: r.baseline ?? null,
+      peak: r.peak ?? null, trough: r.trough ?? null,
     }));
     // Workflow is owned by the action path and the baseline by the first
     // detection: an update never overwrites either.
     await sql`
       INSERT INTO alerts (building_id, scope, id, sensor_id, fault_type, severity, condition, workflow,
-                          started_at, detected_at, cleared_at, snapshot, baseline)
+                          started_at, detected_at, cleared_at, snapshot, baseline, peak, trough)
       SELECT x.building_id, x.scope, x.id, x.sensor_id, x.fault_type, x.severity, x.condition, x.workflow,
-             x.started_at, x.detected_at, x.cleared_at, x.snapshot, x.baseline
+             x.started_at, x.detected_at, x.cleared_at, x.snapshot, x.baseline, x.peak, x.trough
       FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
         AS x(building_id text, scope text, id text, sensor_id text, fault_type text, severity text, condition text,
              workflow text, started_at timestamptz, detected_at timestamptz, cleared_at timestamptz,
-             snapshot jsonb, baseline jsonb)
+             snapshot jsonb, baseline jsonb, peak float8, trough float8)
       ON CONFLICT (building_id, scope, id) DO UPDATE
         SET severity = EXCLUDED.severity,
             condition = EXCLUDED.condition,
             cleared_at = EXCLUDED.cleared_at,
             snapshot = EXCLUDED.snapshot,
             baseline = COALESCE(alerts.baseline, EXCLUDED.baseline),
+            peak = GREATEST(alerts.peak, EXCLUDED.peak),
+            trough = LEAST(alerts.trough, EXCLUDED.trough),
             updated_at = now()
     `;
   },

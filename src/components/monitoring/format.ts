@@ -57,7 +57,7 @@ export function formatAxisTime(t: string | number, spanMs: number): string {
   if (Number.isNaN(d.getTime())) return '';
   if (spanMs > 3 * 86_400_000) return d.toLocaleDateString('en-US', DAY_OPTS);
   if (spanMs > 86_400_000 + 60_000) {
-    return `${d.toLocaleDateString('en-US', DAY_OPTS)} ${d.toLocaleTimeString('en-US', { hour: 'numeric', hour12: true })}`;
+    return `${d.toLocaleDateString('en-US', DAY_OPTS)}, ${d.toLocaleTimeString('en-US', TIME_OPTS)}`;
   }
   return d.toLocaleTimeString('en-US', TIME_OPTS);
 }

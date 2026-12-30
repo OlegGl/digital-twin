@@ -94,7 +94,10 @@ export default function AlertChart({ alert, refreshKey }: Props) {
 
   useEffect(() => {
     let stale = false;
-    const to = Date.now();
+    // Aligned to the 5-minute sample grid: samples (and the tooltip) sit on the
+    // times the engine evaluated, and a step rises exactly at the fault-start line.
+    const grid = STEP_MIN * 60_000;
+    const to = Math.floor(Date.now() / grid) * grid;
     const from = to - hours * 3_600_000;
     Promise.all([
       fetchSeries(alert.sensorId, from, to),
@@ -369,7 +372,9 @@ export default function AlertChart({ alert, refreshKey }: Props) {
                   : kind === 'baseline'
                     ? 'The reading is judged against the same time yesterday (dashed). 5-minute samples.'
                     : kind === 'stuck'
-                      ? 'The reading has stopped changing — there is no limit to cross. 5-minute samples.'
+                      ? clearedAt !== null
+                        ? 'The reading was stuck during the shaded period and is changing again. 5-minute samples.'
+                        : 'The reading has stopped changing — there is no limit to cross. 5-minute samples.'
                       : status
                         ? 'Binary point: Normal or Alarm. 5-minute samples.'
                         : '5-minute samples. The axis is scaled to show both the readings and the limit.'}
