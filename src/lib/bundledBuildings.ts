@@ -50,3 +50,13 @@ export function findBundledSensor(sensorId: string): BuildingConfig['floors'][nu
   }
   return null;
 }
+
+/**
+ * Demo buildings that no longer ship with the app. A database seeded by an
+ * earlier version may still hold them; they are never listed or served.
+ */
+const RETIRED_BUILDING_IDS = new Set(['cascade-commons']);
+
+export function isRetiredBuilding(id: string): boolean {
+  return RETIRED_BUILDING_IDS.has(id);
+}

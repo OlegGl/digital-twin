@@ -313,16 +313,21 @@ export function fetchEnergy(site: RealWorldSite): Promise<SourceResult<EnergyDat
 export function fetchPermits(site: RealWorldSite): Promise<SourceResult<PermitData>> {
   return cached(`permits|${site.buildingId}`, 6 * 3_600_000, SOURCES.permits, async () => {
     const addresses = quoted(site.addresses.map((a) => a.street.toUpperCase()));
-    const query = (dataset: string) => getJson(soda(dataset, {
-      select: 'permitnum,permittype,permittypemapped,description,issueddate,applieddate,statuscurrent,originaladdress1,contractorcompanyname,link',
-      where: `originaladdress1 in (${addresses})`,
-      order: 'applieddate DESC',
+    const common = 'permitnum,permittypemapped,description,issueddate,statuscurrent,originaladdress1,contractorcompanyname,link';
+    // Issued permits only, newest first: rows without a date would otherwise crowd out recent work.
+    const query = (dataset: string, select: string) => getJson(soda(dataset, {
+      select,
+      where: `originaladdress1 in (${addresses}) AND issueddate IS NOT NULL`,
+      order: 'issueddate DESC',
       limit: '25',
     })).then(rows);
-    // Trade permits cover elevators, boilers, refrigeration, mechanical and sprinklers; electrical is its own set.
-    const [trade, electrical] = await Promise.all([query('c87v-5hwh'), query('c4tj-daue').catch(() => [] as Row[])]);
-    const items: Permit[] = [...trade, ...electrical].flatMap((r) => {
-      const date = str(r.issueddate) || str(r.applieddate);
+    // Trade permits cover elevators, boilers, refrigeration, mechanical and sprinklers; electrical is
+    // its own set without a permit-type column. Either may fail without hiding the other.
+    const [trade, electrical] = await Promise.allSettled([query('c87v-5hwh', `${common},permittype`), query('c4tj-daue', common)]);
+    if (trade.status === 'rejected' && electrical.status === 'rejected') throw trade.reason;
+    const found = [trade, electrical].flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+    const items: Permit[] = found.flatMap((r) => {
+      const date = str(r.issueddate);
       if (!date) return [];
       const link = r.link as Row | string | undefined;
       const url = typeof link === 'string' ? link : str(link?.url);

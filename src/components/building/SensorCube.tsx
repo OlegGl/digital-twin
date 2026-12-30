@@ -37,6 +37,9 @@ const SELECTION_EDGES = new THREE.EdgesGeometry(new THREE.BoxGeometry(5, 5, 5));
 // Never intercept pointer events on decorative meshes.
 const noRaycast = () => null;
 
+/** Lets a structure volume tell that a click is aimed at a point, not at the building. */
+const SENSOR_POINT = { sensorPoint: true };
+
 export default function SensorCube({ sensor, onClick, status = 'normal', selected = false, breadcrumb, leaderTop, hiddenNote, liveValue }: Props) {
   const [hovered, setHovered] = useState(false);
   const meshRef = useRef<THREE.Mesh>(null);
@@ -78,6 +81,7 @@ export default function SensorCube({ sensor, onClick, status = 'normal', selecte
     <group position={[sensor.position.x, sensor.position.y, sensor.position.z]}>
       <mesh
         ref={meshRef}
+        userData={SENSOR_POINT}
         renderOrder={prominent ? 20 : 0}
         onPointerOver={(e) => {
           e.stopPropagation();

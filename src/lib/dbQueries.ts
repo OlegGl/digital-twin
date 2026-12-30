@@ -3,7 +3,7 @@
  */
 import { sql } from './db';
 import type { BuildingConfig, BuildingIndexEntry } from './buildingSchema';
-import { findBundledSensor, findBundledSensorType, getBundledBuilding, listBundledBuildings } from './bundledBuildings';
+import { findBundledSensor, findBundledSensorType, getBundledBuilding, isRetiredBuilding, listBundledBuildings } from './bundledBuildings';
 
 // ─── Additive schema upgrades (idempotent, run once per server instance) ─────
 // Multi-structure sites add optional columns; older databases get them on the
@@ -38,6 +38,7 @@ export async function listBuildings(): Promise<BuildingIndexEntry[]> {
     console.error('listBuildings: database unavailable, serving bundled buildings only:', err);
     rows = [];
   }
+  rows = rows.filter((r) => !isRetiredBuilding(r.id));
   const inDb = new Set(rows.map((r) => r.id));
   const bundled = listBundledBuildings().filter((b) => !inDb.has(b.id));
   return [...rows, ...bundled].sort((a, b) => a.name.localeCompare(b.name));
@@ -45,6 +46,7 @@ export async function listBuildings(): Promise<BuildingIndexEntry[]> {
 
 // ─── Get full building config by ID ──────────────────────────────────────────
 export async function getBuildingById(id: string): Promise<BuildingConfig | null> {
+  if (isRetiredBuilding(id)) return null;
   let buildings, floors, sensors, nodes, pipes;
   try {
     buildings = await sql`SELECT * FROM buildings WHERE id = ${id}`;

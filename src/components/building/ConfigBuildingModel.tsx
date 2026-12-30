@@ -74,6 +74,7 @@ export type FloorMode = 'normal' | 'open' | 'cut' | 'ghost' | 'hidden';
 
 /** A click that was not the end of a camera drag. */
 const isTap = (e: { delta: number }) => e.delta <= 4;
+const PICK_VOLUME = { pickVolume: true };
 
 function FloorVolume({ placed, structure, wireframe, mode = 'normal', onPick }: {
   placed: PlacedFloor;
@@ -89,9 +90,15 @@ function FloorVolume({ placed, structure, wireframe, mode = 'normal', onPick }: 
   const plate = usePrism(floor.outline, slab);
   const full = usePrism(floor.outline, floor.height);
 
+  // Glass does not block the ray, so every volume behind the pointer hears the
+  // click: only the nearest one picks, and never when a point is under the pointer.
   const pick = onPick
-    ? (e: { delta: number; stopPropagation: () => void }) => {
-        if (isTap(e)) onPick();
+    ? (e: { delta: number; object: THREE.Object3D; intersections: Array<{ object: THREE.Object3D }> }) => {
+        if (!isTap(e)) return;
+        if (e.intersections.some((i) => i.object.userData.sensorPoint)) return;
+        const nearest = e.intersections.find((i) => i.object.userData.pickVolume);
+        if (nearest && nearest.object !== e.object) return;
+        onPick();
       }
     : undefined;
 
@@ -102,7 +109,7 @@ function FloorVolume({ placed, structure, wireframe, mode = 'normal', onPick }: 
     const focused = wireframe && (mode === 'open' || mode === 'cut');
     return (
       <group position={[0, base, 0]} rotation={ROT}>
-        <mesh geometry={full.geometry} onClick={pick}>
+        <mesh geometry={full.geometry} onClick={pick} userData={PICK_VOLUME}>
           <meshBasicMaterial color="#6688aa" transparent opacity={focused ? 0.06 : 0.025} side={THREE.DoubleSide} depthWrite={false} />
         </mesh>
         <lineSegments geometry={full.edges}>
@@ -132,6 +139,7 @@ function FloorVolume({ placed, structure, wireframe, mode = 'normal', onPick }: 
           castShadow={solid}
           receiveShadow={solid}
           {...(solid ? OCCLUDE : {})}
+          userData={PICK_VOLUME}
           onClick={solid ? (e) => { e.stopPropagation(); pick?.(e); } : pick}
         >
           {solid ? (

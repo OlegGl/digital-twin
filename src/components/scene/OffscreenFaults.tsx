@@ -34,7 +34,8 @@ export const HUD_ATTR = 'data-hud';
  * is outside the visible part of the view, and hides it when the fault is in view.
  */
 export function FaultTracker({ points, refs, inset }: { points: FaultPoint[]; refs: IndicatorRefs; inset: HudInset }) {
-  const last = useRef(new Map<string, string>());
+  // Keyed by the button itself: a remounted indicator starts hidden and must be placed again.
+  const last = useRef(new WeakMap<HTMLElement, string>());
   const obstacles = useRef<{ at: number; rects: Array<{ l: number; r: number; t: number; b: number }> }>({ at: -1, rects: [] });
   useFrame(({ camera, size, gl, clock }) => {
     // Where the HUD panels are right now (re-read a few times a second; they move and fold).
@@ -91,8 +92,8 @@ export function FaultTracker({ points, refs, inset }: { points: FaultPoint[]; re
         const angle = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
         next = `${ex}|${ey}|${angle}`;
       }
-      if (last.current.get(p.id) === next) continue;
-      last.current.set(p.id, next);
+      if (last.current.get(el) === next) continue;
+      last.current.set(el, next);
       if (next === 'none') {
         el.style.display = 'none';
       } else {

@@ -13,7 +13,8 @@ export default function BuildingSelector() {
 
   // Auto-select first building if none selected
   useEffect(() => {
-    if (!selectedId && index.length > 0) {
+    // Nothing chosen yet, or the stored choice no longer exists (a removed building).
+    if (index.length > 0 && (!selectedId || !index.some((b) => b.id === selectedId))) {
       setSelectedId(index[0].id);
     }
   }, [selectedId, index, setSelectedId]);
