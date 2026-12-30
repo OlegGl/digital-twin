@@ -36,6 +36,31 @@ The shared types live in `src/lib/monitoring/types.ts`.
 - Detection is evaluated on a **5-minute grid** over a **48-hour window** ending now: the last 24 h are scanned for faults, the 24 h before that provide the baseline.
 - Real readings from `sensor_readings` are used when a sensor has any in the window; otherwise synthetic telemetry is used. Faults in real data are detected by the same rules.
 
+### Alert registry (durability)
+
+Detection alone only sees the last 48 hours, so every alert is **recorded when it is first detected**
+(table `alerts`: id, building, scope, sensor, fault type, snapshot, first/last seen, condition) and the
+record — not the sliding window — is the source of truth for identity and retention:
+
+- **Identity is continuous.** While a fault stays present, later evaluations attach to the recorded alert
+  for that sensor and fault type; its `id`, `startedAt` and `detectedAt` never change, however long it lasts
+  (a week-long outage is one alert, acknowledged once).
+- **Faults do not become their own baseline.** Samples that belong to a recorded episode are never used as
+  baseline. While an episode is open, and for the 24 h after it, the baseline is the value recorded just
+  before the episode started. A leak that runs for three days is still a leak; the day after an outage
+  is not compared against the outage.
+- **Open alerts never expire.** An alert stays listed until an operator resolves it, even when the fault
+  cleared days ago and its samples have left the window.
+- **Offline is sticky.** A sensor with no samples anywhere in the window is offline; a sensor that has ever
+  delivered real readings stays offline (it does not fall back to synthetic data) until readings resume.
+- **Real readings at any cadence.** A reading is carried forward for up to 10 minutes, so sensors that
+  report every 10 minutes are evaluated normally; the offline gap is measured from the timestamp of the
+  last reading. Within a 5-minute bucket FIRE points use the maximum reading (a 30-second alarm is an alarm).
+- **Simulated faults stay private.** An alert on a sensor targeted by a scenario run in the requester's
+  simulation is always scoped to that run; operator actions on simulated alerts can never reach the shared scope.
+- Storage is bounded: one snapshot per alert, at most 200 actions per alert, simulated records are deleted
+  after 7 days. If the registry is unavailable the API still returns live detection (without history).
+
 ## 3. The ten faults
 
 - "Sustained N min" means N / 5 consecutive 5-minute samples meet the condition (30 min = 6 samples).
