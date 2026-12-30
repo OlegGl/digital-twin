@@ -58,7 +58,9 @@ export default function Nav() {
         aria-label={
           unknown
             ? 'Alerts — monitoring data unavailable'
-            : openCount > 0
+            : !alerts.data
+              ? 'Alerts — loading'
+              : openCount > 0
               ? `Alerts — ${openCount} open${hasCritical ? ', critical' : ''}`
               : 'Alerts — none open'
         }

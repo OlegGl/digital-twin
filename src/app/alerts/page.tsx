@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSelectedBuildingId } from '@/lib/buildingStore';
 import { useAlerts, useBuilding, useNow, useSimulation } from '@/lib/monitoring/client';
@@ -8,7 +8,8 @@ import type { Alert } from '@/lib/monitoring/types';
 import AlertDetail from '@/components/monitoring/AlertDetail';
 import { AlertRow, MonitoringUnavailable, SeverityIcon } from '@/components/monitoring/AlertBits';
 import SimulatorPanel, { SIM_BUILDING_ID } from '@/components/monitoring/SimulatorPanel';
-import { SEVERITY_RANK, alertHref, formatClock } from '@/components/monitoring/format';
+import { DegradedBanner } from '@/components/monitoring/HealthOverview';
+import { SEVERITY_RANK, alertHref, formatClock, isActive } from '@/components/monitoring/format';
 
 type Filter = 'open' | 'acknowledged' | 'resolved' | 'all';
 
@@ -70,15 +71,39 @@ function AlertsPageInner() {
   const rows = useMemo(() => all.filter(FILTERS.find((f) => f.id === filter)!.match), [all, filter]);
   const selected = selectedAlertId ? all.find((a) => a.id === selectedAlertId) ?? null : null;
 
+  // Opening a detail from the list adds one history entry; closing it goes back
+  // to that list entry, so browser Back never lands on a duplicate of the list.
+  const pushedDetail = useRef(false);
+  useEffect(() => {
+    const onPop = () => {
+      pushedDetail.current = false;
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   const select = (a: Alert) => {
     // Native history keeps selection instant; Next syncs useSearchParams with it.
     if (selectedAlertId) window.history.replaceState(null, '', alertHref(a.id));
-    else window.history.pushState(null, '', alertHref(a.id));
+    else {
+      window.history.pushState(null, '', alertHref(a.id));
+      pushedDetail.current = true;
+    }
   };
-  const clearSelection = () => window.history.replaceState(null, '', '/alerts');
+  const clearSelection = () => {
+    if (pushedDetail.current) {
+      pushedDetail.current = false;
+      window.history.back();
+    } else {
+      // Arrived by deep link: there is no list entry to go back to.
+      window.history.replaceState(null, '', '/alerts');
+    }
+  };
 
   const critical = alerts.open.filter((a) => a.severity === 'critical').length;
   const warning = alerts.open.filter((a) => a.severity === 'warning').length;
+  const present = alerts.open.filter(isActive).length;
+  const awaiting = alerts.open.length - present;
   const unack = alerts.open.filter((a) => a.workflow === 'new').length;
   const noData = !alerts.data;
   const simActive = buildingId === SIM_BUILDING_ID && Object.keys(sim.state).length > 0;
@@ -87,15 +112,15 @@ function AlertsPageInner() {
     <div data-testid="alerts-page" className="h-full overflow-y-auto">
       <div className="mx-auto max-w-[1500px] space-y-4 p-4 md:p-6">
         {/* Header */}
-        <div className={`flex flex-wrap items-center gap-x-6 gap-y-3 ${selectedAlertId ? 'max-lg:hidden' : ''}`}>
-          <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className={`min-w-0 ${selectedAlertId ? 'max-lg:hidden' : ''}`}>
             <h1 className="text-xl font-bold text-white">Alerts</h1>
             <p className="truncate text-sm text-gray-500">
               {building?.name ?? (buildingId || 'Loading building…')}
               {alerts.updatedAt ? ` · updated ${formatClock(alerts.updatedAt)}` : ''}
             </p>
           </div>
-          <dl className="flex items-center gap-4 text-sm" aria-label="Open alert summary">
+          <dl className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-sm ${selectedAlertId ? 'max-lg:hidden' : ''}`} aria-label="Open alert summary">
             <div className={`flex items-center gap-1.5 ${critical ? 'text-red-300' : 'text-gray-500'}`}>
               <SeverityIcon severity="critical" />
               <dd className="font-semibold tabular-nums">{noData ? '–' : critical}</dd>
@@ -110,6 +135,14 @@ function AlertsPageInner() {
               <dd className="font-semibold tabular-nums">{noData ? '–' : unack}</dd>
               <dt className="text-xs">unacknowledged</dt>
             </div>
+            {!noData && alerts.open.length > 0 && (
+              <div data-testid="alerts-condition-summary" className="basis-full text-xs text-gray-400 sm:basis-auto">
+                <span className={present ? 'font-medium text-gray-100' : ''}>
+                  {present} fault{present === 1 ? '' : 's'} present
+                </span>
+                {awaiting > 0 && <span className="text-sky-300"> · {awaiting} returned to normal, awaiting sign-off</span>}
+              </div>
+            )}
           </dl>
           <button
             type="button"
@@ -152,6 +185,8 @@ function AlertsPageInner() {
           </p>
         )}
 
+        {alerts.data?.degraded && <DegradedBanner reason={alerts.data.degraded} />}
+
         {alerts.error && (
           <MonitoringUnavailable error={alerts.error} onRetry={() => void alerts.refresh()} stale={alerts.stale} updatedAt={alerts.updatedAt} />
         )}
@@ -168,7 +203,7 @@ function AlertsPageInner() {
                   aria-selected={filter === f.id}
                   data-testid={`alerts-filter-${f.id}`}
                   onClick={() => setFilter(f.id)}
-                  className={`flex min-h-[40px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 sm:px-3 ${
+                  className={`flex min-h-[40px] flex-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm sm:flex-1 font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
                     filter === f.id ? 'bg-blue-600/25 text-blue-200' : 'text-gray-400 hover:bg-white/5 hover:text-gray-200'
                   }`}
                 >

@@ -7,11 +7,14 @@
  * merged in by `assemble.ts`.
  */
 import { SensorType } from '@/types';
-import type { BuildingConfig, FloorConfig, SensorConfig, StructureConfig } from '@/lib/buildingSchema';
+import type { BuildingConfig, SensorConfig } from '@/lib/buildingSchema';
 import { DAY_STEPS, type BuildingSeries, type RealReporting } from './series';
 import { EPS, RULES, SEVERITY_RANK, baselineAt, memoBaseline, memoize, trendPerHour } from './rules';
 import type { Alert, FaultType, Severity } from './types';
 import { describeAlert } from './content';
+import { relatedNodes, relatedSensors, type SensorLocation } from './related';
+
+export type { SensorLocation } from './related';
 
 // ─── Episodes ────────────────────────────────────────────────────────────────
 
@@ -379,12 +382,6 @@ function realOfflineEpisodes(sensor: SensorConfig, reporting: RealReporting, cou
 
 // ─── Building index ──────────────────────────────────────────────────────────
 
-export interface SensorLocation {
-  sensor: SensorConfig;
-  floor: FloorConfig;
-  structure?: StructureConfig;
-}
-
 interface BuildingIndex {
   sensors: Map<string, SensorLocation>;
 }
@@ -404,61 +401,6 @@ export function indexBuilding(building: BuildingConfig): BuildingIndex {
     indexCache.set(building, index);
   }
   return index;
-}
-
-/** A handful of other points worth checking: same floor first, then the same system on neighbouring floors. */
-function relatedSensors(building: BuildingConfig, loc: SensorLocation): string[] {
-  const { sensor, floor } = loc;
-  const ids: string[] = [];
-  const add = (id: string) => {
-    if (id !== sensor.id && !ids.includes(id)) ids.push(id);
-  };
-  floor.sensors.filter((s) => s.type === sensor.type).slice(0, 4).forEach((s) => add(s.id));
-  const neighbours = building.floors
-    .filter((f) => f.id !== floor.id && f.structureId === floor.structureId)
-    .sort((a, b) => Math.abs(a.number - floor.number) - Math.abs(b.number - floor.number))
-    .slice(0, 2);
-  for (const f of neighbours) {
-    const match = f.sensors.find((s) => s.type === sensor.type && s.role === sensor.role) ?? f.sensors.find((s) => s.type === sensor.type);
-    if (match && ids.length < 5) add(match.id);
-  }
-  for (const s of floor.sensors) {
-    if (ids.length >= 6) break;
-    if (s.type !== sensor.type && (s.type === SensorType.ELECTRICAL || s.type === SensorType.HVAC || s.type === SensorType.WATER)) add(s.id);
-  }
-  return ids.slice(0, 6);
-}
-
-/** Which MEP system feeds a sensor of a given type. */
-const SYSTEM_FOR: Record<SensorType, SensorType> = {
-  [SensorType.HVAC]: SensorType.HVAC,
-  [SensorType.ELECTRICAL]: SensorType.ELECTRICAL,
-  [SensorType.WATER]: SensorType.WATER,
-  [SensorType.GAS]: SensorType.GAS,
-  [SensorType.FIRE]: SensorType.WATER, // sprinkler / standpipe water supply
-  [SensorType.ELEVATOR]: SensorType.ELECTRICAL,
-  [SensorType.SECURITY]: SensorType.ELECTRICAL,
-  [SensorType.LIGHTING]: SensorType.ELECTRICAL,
-};
-
-/** MEP nodes of the sensor's system on the same floor (else the nearest one), followed upstream to the source. */
-function relatedNodes(building: BuildingConfig, loc: SensorLocation): string[] {
-  const system = building.systems.find((s) => s.type === SYSTEM_FOR[loc.sensor.type]);
-  if (!system || system.nodes.length === 0) return [];
-  const p = loc.sensor.position;
-  const distance = (n: (typeof system.nodes)[number]) =>
-    (n.position.x - p.x) ** 2 + (n.position.y - p.y) ** 2 + (n.position.z - p.z) ** 2;
-  const sameFloor = system.nodes.filter((n) => n.floor === loc.floor.number).sort((a, b) => distance(a) - distance(b));
-  const seeds = sameFloor.length > 0 ? sameFloor.slice(0, 2) : [...system.nodes].sort((a, b) => distance(a) - distance(b)).slice(0, 1);
-  const ids = seeds.map((n) => n.id);
-  let cursor = ids[0];
-  for (let hop = 0; hop < 3 && ids.length < 5; hop++) {
-    const pipe = system.pipes.find((x) => x.toNode === cursor);
-    if (!pipe) break;
-    cursor = pipe.fromNode;
-    if (!ids.includes(cursor)) ids.push(cursor);
-  }
-  return ids;
 }
 
 // ─── Detection ───────────────────────────────────────────────────────────────
@@ -514,6 +456,9 @@ export interface DetectionContext {
   /** When the episode started / was first detected (epoch ms) — may be before the window for a recorded episode. */
   startedAt: number;
   detectedAt: number;
+  /** Evaluation time (the live reading's time, else the last grid sample) and the index of that sample. */
+  now: number;
+  nowIdx: number;
 }
 
 export interface DetectionResult {
@@ -707,6 +652,7 @@ export function detect(
       const text = describeAlert({
         building, series, location, values, episode: graded, faultType, timeOf, baseline: normal, currentValue,
         startedAt: startMs, detectedAt: detectMs,
+        now: live ? live.time : series.end, nowIdx: liveValue !== undefined ? count : count - 1,
       });
 
       if (!record && USES_BASELINE(sensor)) {
@@ -742,8 +688,9 @@ export function detect(
         detectedAt: new Date(detectMs).toISOString(),
         ...(episode.clearIdx !== null ? { clearedAt: new Date(timeOf(episode.clearIdx)).toISOString() } : {}),
         currentValue,
-        ...(text.threshold ? { threshold: text.threshold } : {}),
+        ...(text.threshold ? { threshold: { kind: 'limit' as const, ...text.threshold } } : {}),
         ...(text.prediction ? { prediction: text.prediction } : {}),
+        ...(text.onsetAt ? { onsetAt: text.onsetAt } : {}),
         evidence: text.evidence,
         impact: text.impact,
         runbook: text.runbook,

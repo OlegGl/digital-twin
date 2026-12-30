@@ -9,6 +9,7 @@ import {
   alertLocation,
   formatAgo,
   formatClock,
+  formatUntil,
   formatValue,
 } from './format';
 
@@ -96,11 +97,21 @@ export function WorkflowChip({ workflow }: { workflow: AlertWorkflow }) {
 }
 
 /** "86.2 °F · High limit 80 °F" — the reading against what it is judged by. */
-export function valueVsLimit(alert: Alert): string {
-  const value =
-    alert.currentValue === null ? 'No data' : formatValue(alert.currentValue, alert.unit);
-  const limit = alert.threshold?.label ?? alert.prediction?.label;
-  return limit ? `${value} · ${limit}` : value;
+export function valueVsLimit(alert: Alert, now = 0): string {
+  const parts = [alert.currentValue === null ? 'No data' : formatValue(alert.currentValue, alert.unit)];
+  const t = alert.threshold;
+  if (t) {
+    parts.push(
+      t.kind === 'baseline' && typeof t.expected === 'number'
+        ? `expected ${formatValue(t.expected, alert.unit)}`
+        : t.label,
+    );
+  }
+  // The countdown always comes from the breach time — never from pre-formatted text.
+  if (alert.prediction && alert.condition === 'active') {
+    parts.push(`${formatValue(alert.prediction.threshold, alert.unit)} ${formatUntil(alert.prediction.breachAt, now)}`);
+  }
+  return parts.join(' · ');
 }
 
 interface RowProps {
@@ -137,11 +148,12 @@ export function AlertRow({ alert, now, selected = false, onSelect, compact = fal
       data-condition={alert.condition}
       data-sensor-id={alert.sensorId}
       aria-current={selected ? 'true' : undefined}
-      className={`group relative flex gap-3 rounded-lg border py-3 pl-4 pr-3 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+      className={`group relative flex gap-3 rounded-lg border py-2.5 pl-4 pr-3 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
         selected
           ? 'border-blue-500/70 bg-blue-500/10'
           : 'border-gray-800 bg-[#111118] hover:border-gray-600 hover:bg-[#16161f]'
       } ${resolved ? 'opacity-75' : ''}`}
+      data-reraise-at={alert.reraiseAt ?? undefined}
     >
       <span className={`absolute inset-y-0 left-0 w-1 rounded-l-lg ${m.bar}`} aria-hidden="true" />
       <span className={`mt-0.5 flex-shrink-0 ${m.text}`}>
@@ -152,12 +164,17 @@ export function AlertRow({ alert, now, selected = false, onSelect, compact = fal
           <span className={`text-[10px] font-semibold uppercase tracking-wide ${m.text}`}>{m.label}</span>
           <ConditionChip condition={alert.condition} />
           <WorkflowChip workflow={alert.workflow} />
+          {resolved && alert.reraiseAt && alert.condition === 'active' && (
+            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+              Re-raises {formatClock(alert.reraiseAt)}
+            </span>
+          )}
         </span>
         <span className="mt-1 block text-sm font-medium leading-snug text-white">{alert.title}</span>
-        <span className="mt-0.5 block text-xs text-gray-400">{alertLocation(alert)}</span>
-        {!compact && <span className="mt-1 block text-xs leading-snug text-gray-500 line-clamp-2">{alert.summary}</span>}
-        <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
-          <span className="font-medium tabular-nums text-gray-200">{valueVsLimit(alert)}</span>
+        <span className="mt-0.5 block truncate text-xs text-gray-400" title={alertLocation(alert)}>{alertLocation(alert)}</span>
+        <span className="mt-0.5 block truncate text-xs text-gray-500" title={alert.summary}>{alert.summary}</span>
+        <span className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs ${compact ? 'mt-1' : 'mt-1'}`}>
+          <span className="font-medium tabular-nums text-gray-200">{valueVsLimit(alert, now)}</span>
           <span className="text-gray-500" title={new Date(alert.startedAt).toLocaleString()}>
             Started {formatAgo(alert.startedAt, now) || formatClock(alert.startedAt)}
           </span>

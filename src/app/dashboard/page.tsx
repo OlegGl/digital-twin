@@ -1,254 +1,319 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSelectedBuildingId } from '@/lib/buildingStore';
-import { useAlerts } from '@/lib/monitoring/client';
-import type { Alert } from '@/lib/monitoring/types';
-import HealthOverview from '@/components/monitoring/HealthOverview';
-import { alertHref, sensorHref, statusClasses, statusLabel, type LiveStatus } from '@/components/monitoring/format';
 import type { BuildingConfig, SensorConfig } from '@/lib/buildingSchema';
-import { SensorType, SENSOR_COLORS, SENSOR_LABELS, SENSOR_UNITS, TelemetryPoint } from '@/types';
+import { useAlerts, useBuilding } from '@/lib/monitoring/client';
+import type { Alert } from '@/lib/monitoring/types';
+import { SensorType, SENSOR_COLORS, SENSOR_LABELS, TelemetryPoint } from '@/types';
+import HealthOverview, { GroupGlyph, groupState, groupTileClass, silencedSensorIds } from '@/components/monitoring/HealthOverview';
+import SensorTrendChart from '@/components/monitoring/SensorTrendChart';
+import { headroom, limitSummary, sensorLimits } from '@/components/monitoring/sensorLimits';
 import {
-  LineChart, Line, AreaChart, Area, BarChart, Bar,
-  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-} from 'recharts';
+  alertHref,
+  formatValue,
+  isActive,
+  placeParts,
+  sensorHref,
+  statusClasses,
+  statusLabel,
+  type LiveStatus,
+} from '@/components/monitoring/format';
 
-function useMounted() {
-  const [m, setM] = useState(false);
-  useEffect(() => setM(true), []);
-  return m;
+const RANGES = [
+  { label: '1h', long: 'last hour', ms: 3_600_000 },
+  { label: '6h', long: 'last 6 hours', ms: 21_600_000 },
+  { label: '24h', long: 'last 24 hours', ms: 86_400_000 },
+  { label: '7d', long: 'last 7 days', ms: 604_800_000 },
+  { label: '30d', long: 'last 30 days', ms: 2_592_000_000 },
+];
+
+const intervalFor = (rangeMs: number) => (rangeMs > 7 * 86_400_000 ? 120 : rangeMs > 86_400_000 ? 60 : rangeMs > 3_600_000 ? 15 : 5);
+
+interface Located {
+  sensor: SensorConfig;
+  place: string;
 }
 
-function ChartGrid({ hvacData, elecData, waterData, secData }: {
-  hvacData: TelemetryPoint[];
-  elecData: TelemetryPoint[];
-  waterData: TelemetryPoint[];
-  secData: TelemetryPoint[];
-}) {
-  const mounted = useMounted();
-
-  const chartCard = (title: string, chart: React.ReactNode) => (
-    <div className="bg-[#111118] rounded-lg border border-gray-800 p-3 sm:p-4">
-      <h3 className="text-sm font-medium text-gray-300 mb-3">{title}</h3>
-      <div className="w-full h-48 sm:h-48">
-        {mounted && (
-          <ResponsiveContainer width="100%" height="100%">
-            {chart as React.ReactElement}
-          </ResponsiveContainer>
-        )}
-      </div>
-    </div>
+function locate(building: BuildingConfig): Located[] {
+  const structures = new Map((building.structures ?? []).map((s) => [s.id, s.name]));
+  return building.floors.flatMap((f) =>
+    f.sensors.map((sensor) => ({
+      sensor,
+      place: placeParts(f.structureId ? structures.get(f.structureId) : undefined, f.name).join(' · '),
+    })),
   );
+}
 
+// ── Telemetry for one sensor over a range ────────────────────────────────────
+
+interface Series {
+  key: string;
+  from: number;
+  to: number;
+  data: TelemetryPoint[];
+  failed: boolean;
+}
+
+function useTelemetry(sensorId: string, rangeMs: number): { series: Series | null } {
+  const [series, setSeries] = useState<Series | null>(null);
+  const key = `${sensorId}|${rangeMs}`;
+  useEffect(() => {
+    let stale = false;
+    const to = Date.now();
+    const from = to - rangeMs;
+    fetch(
+      `/api/telemetry?sensorId=${encodeURIComponent(sensorId)}&from=${new Date(from).toISOString()}&to=${new Date(to).toISOString()}&interval=${intervalFor(rangeMs)}`,
+    )
+      .then((r) => (r.ok ? (r.json() as Promise<TelemetryPoint[]>) : Promise.reject(new Error(String(r.status)))))
+      .then((data) => {
+        if (!stale) setSeries({ key, from, to, data: Array.isArray(data) ? data : [], failed: false });
+      })
+      .catch(() => {
+        if (!stale) setSeries({ key, from, to, data: [], failed: true });
+      });
+    return () => {
+      stale = true;
+    };
+  }, [sensorId, rangeMs, key]);
+  return { series: series && series.key === key ? series : null };
+}
+
+function ChartBody({ located, rangeMs, compact }: { located: Located; rangeMs: number; compact?: boolean }) {
+  const { series } = useTelemetry(located.sensor.id, rangeMs);
+  const limits = useMemo(() => sensorLimits(located.sensor), [located.sensor]);
+  if (!series) {
+    return <div className="flex h-full items-center justify-center text-sm text-gray-500 animate-pulse">Loading telemetry…</div>;
+  }
+  if (series.failed) {
+    return <div className="flex h-full items-center justify-center text-sm text-orange-300">Telemetry unavailable</div>;
+  }
+  if (series.data.length === 0) {
+    return <div className="flex h-full items-center justify-center text-sm text-gray-500">No samples in this period</div>;
+  }
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {chartCard('Temperature (HVAC)',
-        <LineChart data={hvacData}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#1a1a2e" />
-          <XAxis dataKey="timestamp" tickFormatter={formatTime} stroke="#333" tick={{ fontSize: 10, fill: '#555' }} interval="preserveStartEnd" />
-          <YAxis stroke="#333" tick={{ fontSize: 10, fill: '#555' }} domain={['auto', 'auto']} />
-          <Tooltip contentStyle={chartStyle} labelFormatter={(v) => new Date(v as string).toLocaleString()} />
-          <Line type="monotone" dataKey="value" stroke={SENSOR_COLORS[SensorType.HVAC]} strokeWidth={2} dot={false} name="Temp °F" />
-        </LineChart>
-      )}
-      {chartCard('Energy Consumption',
-        <AreaChart data={elecData}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#1a1a2e" />
-          <XAxis dataKey="timestamp" tickFormatter={formatTime} stroke="#333" tick={{ fontSize: 10, fill: '#555' }} interval="preserveStartEnd" />
-          <YAxis stroke="#333" tick={{ fontSize: 10, fill: '#555' }} />
-          <Tooltip contentStyle={chartStyle} labelFormatter={(v) => new Date(v as string).toLocaleString()} />
-          <Area type="monotone" dataKey="value" stroke={SENSOR_COLORS[SensorType.ELECTRICAL]} fill={SENSOR_COLORS[SensorType.ELECTRICAL]} fillOpacity={0.15} strokeWidth={2} name="kW" />
-        </AreaChart>
-      )}
-      {chartCard('Water Usage',
-        <BarChart data={waterData}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#1a1a2e" />
-          <XAxis dataKey="timestamp" tickFormatter={formatTime} stroke="#333" tick={{ fontSize: 10, fill: '#555' }} interval="preserveStartEnd" />
-          <YAxis stroke="#333" tick={{ fontSize: 10, fill: '#555' }} />
-          <Tooltip contentStyle={chartStyle} labelFormatter={(v) => new Date(v as string).toLocaleString()} />
-          <Bar dataKey="value" fill={SENSOR_COLORS[SensorType.WATER]} fillOpacity={0.7} name="GPM" />
-        </BarChart>
-      )}
-      {chartCard('Access Events (Security)',
-        <LineChart data={secData}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#1a1a2e" />
-          <XAxis dataKey="timestamp" tickFormatter={formatTime} stroke="#333" tick={{ fontSize: 10, fill: '#555' }} interval="preserveStartEnd" />
-          <YAxis stroke="#333" tick={{ fontSize: 10, fill: '#555' }} />
-          <Tooltip contentStyle={chartStyle} labelFormatter={(v) => new Date(v as string).toLocaleString()} />
-          <Line type="monotone" dataKey="value" stroke={SENSOR_COLORS[SensorType.SECURITY]} strokeWidth={2} dot={false} name="Events" />
-        </LineChart>
-      )}
-    </div>
+    <SensorTrendChart
+      data={series.data}
+      unit={located.sensor.unit}
+      name={located.sensor.name}
+      // Status colours are reserved for status: a trend line is always the neutral series colour.
+      color="#38bdf8"
+      limits={limits}
+      from={series.from}
+      to={series.to}
+      compact={compact}
+    />
   );
 }
 
-// ── Sensor Drill-Down Panel ──────────────────────────────────────────────────
+// ── Overview: one clearly named point per system ─────────────────────────────
+
+const TREND_SYSTEMS: { type: SensorType; quantity: string }[] = [
+  { type: SensorType.HVAC, quantity: 'Temperature' },
+  { type: SensorType.ELECTRICAL, quantity: 'Electrical load' },
+  { type: SensorType.WATER, quantity: 'Water flow' },
+  { type: SensorType.GAS, quantity: 'Gas flow' },
+];
+
+/**
+ * The point that represents a system on the overview: a point with an open
+ * alert if there is one (fault present first), otherwise the largest service
+ * (highest rating) for metered systems, otherwise the first zone.
+ */
+function representative(points: Located[], type: SensorType, open: Alert[]): { located: Located; why: string } | null {
+  const mine = points.filter((p) => p.sensor.type === type);
+  if (mine.length === 0) return null;
+  const alert = [...open].sort((a, b) => Number(!isActive(a)) - Number(!isActive(b))).find((a) => a.sensorType === type);
+  const alerted = alert && mine.find((p) => p.sensor.id === alert.sensorId);
+  if (alerted) return { located: alerted, why: 'shown because it has an open alert' };
+  if (type === SensorType.HVAC) {
+    return { located: mine.find((p) => !p.sensor.role || p.sensor.role === 'zone-temp') ?? mine[0], why: 'one zone of ' + mine.length };
+  }
+  const largest = [...mine].sort((a, b) => b.sensor.max - a.sensor.max)[0];
+  return { located: largest, why: `largest of ${mine.length} metered points` };
+}
+
+function TrendCard({
+  quantity,
+  pick,
+  rangeMs,
+  rangeLabel,
+  alert,
+  onOpenSystem,
+}: {
+  quantity: string;
+  pick: { located: Located; why: string };
+  rangeMs: number;
+  rangeLabel: string;
+  alert?: Alert;
+  onOpenSystem: () => void;
+}) {
+  const { sensor, place } = pick.located;
+  return (
+    <section className="rounded-lg border border-gray-800 bg-[#111118] p-3 sm:p-4" data-testid="trend-card" data-sensor-id={sensor.id}>
+      <div className="mb-2 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-sm font-medium text-gray-100">
+            {quantity} — {sensor.name} <span className="font-normal text-gray-400">({sensor.unit})</span>
+          </h3>
+          <p className="mt-0.5 text-[11px] leading-snug text-gray-500">
+            {place} · single point, {pick.why} · {rangeLabel}
+          </p>
+        </div>
+        <div className="flex flex-shrink-0 flex-col items-end gap-1 text-[11px]">
+          {alert && (
+            <Link href={alertHref(alert.id)} className={`rounded px-1.5 py-0.5 font-medium ${isActive(alert) ? statusClasses(alert.severity === 'critical' ? 'alert' : 'warning') : 'bg-sky-500/15 text-sky-200'}`}>
+              {isActive(alert) ? 'Open alert →' : 'Awaiting resolve →'}
+            </Link>
+          )}
+          <button type="button" onClick={onOpenSystem} className="rounded text-blue-400 hover:text-blue-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+            All {SENSOR_LABELS[sensor.type]} points
+          </button>
+        </div>
+      </div>
+      <div className="h-48 w-full">
+        <ChartBody located={pick.located} rangeMs={rangeMs} compact />
+      </div>
+    </section>
+  );
+}
+
+// ── Sensor drill-down ────────────────────────────────────────────────────────
 
 function SensorDrillDown({
   system,
-  sensors,
-  floors,
-  selectedSensor,
-  onSelectSensor,
+  points,
+  selected,
+  onSelect,
   rangeMs,
+  rangeLabel,
   sensorStatus,
+  latestValues,
   openAlerts,
 }: {
   system: SensorType;
-  sensors: SensorConfig[];
-  floors: BuildingConfig['floors'];
-  selectedSensor: SensorConfig | null;
-  onSelectSensor: (s: SensorConfig | null) => void;
+  points: Located[];
+  selected: Located | null;
+  onSelect: (id: string | null) => void;
   rangeMs: number;
+  rangeLabel: string;
   /** Computed live status from /api/alerts; null while it is unknown. */
   sensorStatus: Record<string, 'warning' | 'alert'> | null;
+  latestValues: Record<string, number | null> | null;
   openAlerts: Alert[];
 }) {
   const color = SENSOR_COLORS[system];
   const liveStatus = (id: string): LiveStatus | null => (sensorStatus ? sensorStatus[id] ?? 'normal' : null);
 
-  // Group sensors by floor
-  const sensorsByFloor = useMemo(() => {
-    const map = new Map<string, { floorName: string; floorNum: number; sensors: SensorConfig[] }>();
-    for (const floor of floors) {
-      const floorSensors = sensors.filter((s) => {
-        // Match by sensor id prefix or by position (floor Y range)
-        return floor.sensors.some((fs) => fs.id === s.id);
-      });
-      if (floorSensors.length > 0) {
-        map.set(floor.id, {
-          floorName: floor.name,
-          floorNum: floor.number,
-          sensors: floorSensors,
-        });
-      }
-    }
-    return map;
-  }, [sensors, floors]);
+  // In alarm first, then warnings, then offline, then whatever is closest to its limit.
+  const rows = useMemo(() => {
+    const rank = (p: Located) => {
+      const st = sensorStatus?.[p.sensor.id];
+      if (st === 'alert') return 0;
+      if (st === 'warning') return 1;
+      if (latestValues && latestValues[p.sensor.id] === null) return 2;
+      return 3;
+    };
+    return [...points]
+      .map((p, i) => ({ p, i, rank: rank(p), room: headroom(p.sensor, latestValues?.[p.sensor.id]) }))
+      .sort((a, b) => a.rank - b.rank || a.room - b.room || a.i - b.i)
+      .map((x) => x.p);
+  }, [points, sensorStatus, latestValues]);
 
   return (
-    <div className="mb-6 bg-[#111118] rounded-lg border border-gray-800 overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center gap-3 p-4 border-b border-gray-800">
-        <div className="w-4 h-4 rounded-sm" style={{ backgroundColor: color }} />
-        <h2 className="text-sm font-semibold text-white">{SENSOR_LABELS[system]} Sensors</h2>
-        <span className="text-xs text-gray-500">{sensors.length} total</span>
-        {selectedSensor && (
+    <div data-testid="sensor-drilldown" className="mb-6 overflow-hidden rounded-lg border border-gray-800 bg-[#111118]">
+      <div className="flex items-center gap-3 border-b border-gray-800 p-4">
+        <div className="h-4 w-4 rounded-sm" style={{ backgroundColor: color }} />
+        <h2 className="text-sm font-semibold text-white">{SENSOR_LABELS[system]} points</h2>
+        <span className="text-xs text-gray-500">
+          {points.length} total{!selected ? ' · in alarm first, then closest to limit' : ''}
+        </span>
+        {selected && (
           <button
-            onClick={() => onSelectSensor(null)}
-            className="ml-auto text-xs text-blue-400 hover:text-blue-300 min-h-[44px] px-3 flex items-center"
+            type="button"
+            onClick={() => onSelect(null)}
+            className="ml-auto flex min-h-[44px] items-center px-3 text-xs text-blue-400 hover:text-blue-300"
           >
             ← Back to list
           </button>
         )}
       </div>
 
-      {/* Sensor list or detail view */}
-      {!selectedSensor ? (
-        <div className="divide-y divide-gray-800/50">
-          {Array.from(sensorsByFloor.entries()).map(([floorId, { floorName, sensors: floorSensors }]) => (
-            <div key={floorId}>
-              <div className="px-4 py-2 bg-[#0d0d14]">
-                <span className="text-[10px] font-medium text-gray-500 uppercase tracking-wider">{floorName}</span>
-              </div>
-              {floorSensors.map((sensor) => {
-                const status = liveStatus(sensor.id);
-                return (
-                <button
-                  key={sensor.id}
-                  data-sensor-id={sensor.id}
-                  data-status={status ?? 'unknown'}
-                  onClick={() => onSelectSensor(sensor)}
-                  className="w-full flex items-center gap-3 px-4 py-3 min-h-[52px] hover:bg-[#16161f] active:bg-[#1a1a24] transition-colors text-left"
-                >
-                  <div
-                    className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: color }}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm text-white truncate">{sensor.name}</div>
-                    <div className="text-[10px] text-gray-500">{sensor.unit} · Range: {sensor.min}–{sensor.max}</div>
+      {!selected ? (
+        <div className="max-h-[32rem] divide-y divide-gray-800/50 overflow-y-auto">
+          {rows.map(({ sensor, place }) => {
+            const status = liveStatus(sensor.id);
+            const known = !!latestValues && sensor.id in latestValues;
+            const value = known ? latestValues![sensor.id] : undefined;
+            return (
+              <button
+                key={sensor.id}
+                type="button"
+                data-testid="drilldown-sensor"
+                data-sensor-id={sensor.id}
+                data-status={status ?? 'unknown'}
+                onClick={() => onSelect(sensor.id)}
+                className="flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[#16161f] active:bg-[#1a1a24]"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm text-white">{sensor.name}</div>
+                  <div className="truncate text-[11px] text-gray-500">{place}</div>
+                </div>
+                <div className="flex-shrink-0 text-right">
+                  <div className={`text-sm font-semibold tabular-nums ${value === null ? 'text-amber-300' : 'text-gray-100'}`}>
+                    {value === undefined ? '—' : formatValue(value, sensor.unit)}
                   </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${status ? statusClasses(status) : 'text-gray-500 bg-white/5'}`}>
-                      {status ? statusLabel(status) : 'Unknown'}
-                    </span>
-                    <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                    </svg>
-                  </div>
-                </button>
-                );
-              })}
-            </div>
-          ))}
+                  <div className="text-[11px] text-gray-500">{limitSummary(sensor)}</div>
+                </div>
+                <span className={`w-[4.5rem] flex-shrink-0 rounded px-1.5 py-0.5 text-center text-[10px] font-medium ${status ? statusClasses(status) : 'bg-white/5 text-gray-500'}`}>
+                  {status ? statusLabel(status) : 'Unknown'}
+                </span>
+                <svg className="h-4 w-4 flex-shrink-0 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
+            );
+          })}
         </div>
       ) : (
         <SensorDetail
-          sensor={selectedSensor}
+          located={selected}
           rangeMs={rangeMs}
-          color={color}
-          status={liveStatus(selectedSensor.id)}
-          alert={openAlerts.find((a) => a.sensorId === selectedSensor.id)}
+          rangeLabel={rangeLabel}
+          status={liveStatus(selected.sensor.id)}
+          value={latestValues ? latestValues[selected.sensor.id] : undefined}
+          alert={openAlerts.find((a) => a.sensorId === selected.sensor.id)}
         />
       )}
     </div>
   );
 }
 
-// ── Individual Sensor Detail View ────────────────────────────────────────────
-
 function SensorDetail({
-  sensor,
+  located,
   rangeMs,
-  color,
+  rangeLabel,
   status,
+  value,
   alert,
 }: {
-  sensor: SensorConfig;
+  located: Located;
   rangeMs: number;
-  color: string;
+  rangeLabel: string;
   status: LiveStatus | null;
+  value: number | null | undefined;
   alert?: Alert;
 }) {
-  const mounted = useMounted();
-  const [telemetry, setTelemetry] = useState<TelemetryPoint[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    setLoading(true);
-    const to = new Date().toISOString();
-    const from = new Date(Date.now() - rangeMs).toISOString();
-    const interval = rangeMs > 86400000 ? 60 : rangeMs > 3600000 ? 30 : 5;
-
-    fetch(`/api/telemetry?sensorId=${sensor.id}&from=${from}&to=${to}&interval=${interval}`)
-      .then((r) => r.ok ? r.json() : [])
-      .then((data) => { setTelemetry(data); setLoading(false); })
-      .catch(() => setLoading(false));
-  }, [sensor.id, rangeMs]);
-
-  // Compute current value (latest point) and stats
-  const stats = useMemo(() => {
-    if (telemetry.length === 0) return null;
-    const values = telemetry.map((p) => p.value);
-    return {
-      current: values[values.length - 1],
-      min: Math.min(...values),
-      max: Math.max(...values),
-      avg: values.reduce((a, b) => a + b, 0) / values.length,
-    };
-  }, [telemetry]);
-
+  const { sensor, place } = located;
   return (
     <div className="p-4">
-      {/* Sensor info header */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
-        <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: color }} />
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <div className="min-w-0">
           <h3 className="text-base font-semibold text-white">{sensor.name}</h3>
+          <p className="text-xs text-gray-500">{place}</p>
         </div>
-        <span className={`text-xs px-2 py-1 rounded self-start ${status ? statusClasses(status) : 'text-gray-500 bg-white/5'}`}>
+        <span className={`self-start rounded px-2 py-1 text-xs sm:self-auto ${status ? statusClasses(status) : 'bg-white/5 text-gray-500'}`}>
           {status ? statusLabel(status) : 'Unknown'}
         </span>
         <Link href={sensorHref(sensor.id)} className="text-xs text-blue-400 hover:text-blue-300 sm:ml-auto">
@@ -260,244 +325,144 @@ function SensorDetail({
         <Link
           href={alertHref(alert.id)}
           className={`mb-4 block rounded-lg border px-3 py-2 text-sm ${
-            alert.severity === 'critical'
-              ? 'border-red-500/50 bg-red-500/10 text-red-100'
-              : 'border-amber-500/50 bg-amber-500/10 text-amber-100'
+            !isActive(alert)
+              ? 'border-sky-500/40 bg-sky-500/10 text-sky-100'
+              : alert.severity === 'critical'
+                ? 'border-red-500/50 bg-red-500/10 text-red-100'
+                : 'border-amber-500/50 bg-amber-500/10 text-amber-100'
           }`}
         >
-          <span className="font-semibold uppercase text-[10px] tracking-wide">{alert.severity} alert</span>
+          <span className="text-[10px] font-semibold uppercase tracking-wide">
+            {alert.severity} alert · {isActive(alert) ? 'fault present' : 'returned to normal, awaiting resolve'}
+          </span>
           <span className="block">{alert.title}</span>
           <span className="block text-xs opacity-80">Open the alert for the runbook →</span>
         </Link>
       )}
 
-      {/* Stats row */}
-      {stats && (
-        <div className="grid grid-cols-4 gap-3 mb-4">
-          {[
-            { label: 'Current', value: stats.current.toFixed(1) },
-            { label: 'Min', value: stats.min.toFixed(1) },
-            { label: 'Max', value: stats.max.toFixed(1) },
-            { label: 'Avg', value: stats.avg.toFixed(1) },
-          ].map((s) => (
-            <div key={s.label} className="bg-[#0d0d14] rounded-lg p-2 sm:p-3 text-center">
-              <div className="text-[10px] text-gray-500">{s.label}</div>
-              <div className="text-sm sm:text-base font-bold text-white">{s.value}</div>
-              <div className="text-[9px] text-gray-600">{sensor.unit}</div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Telemetry chart */}
-      <div className="w-full h-56 sm:h-64">
-        {loading ? (
-          <div className="flex items-center justify-center h-full text-gray-500 text-sm animate-pulse">
-            Loading telemetry...
+      <div className="mb-4 grid grid-cols-3 gap-3">
+        {[
+          { label: 'Current', value: value === undefined ? '—' : formatValue(value, sensor.unit) },
+          { label: 'Alarm limit', value: limitSummary(sensor).replace(/^Limits? /, '') },
+          { label: 'Instrument range', value: `${sensor.min} – ${formatValue(sensor.max, sensor.unit)}` },
+        ].map((s) => (
+          <div key={s.label} className="rounded-lg bg-[#0d0d14] p-2 text-center sm:p-3">
+            <div className="text-[10px] text-gray-500">{s.label}</div>
+            <div className="text-sm font-bold text-white sm:text-base">{s.value}</div>
           </div>
-        ) : mounted && telemetry.length > 0 ? (
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={telemetry}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#1a1a2e" />
-              <XAxis
-                dataKey="timestamp"
-                tickFormatter={formatTime}
-                stroke="#333"
-                tick={{ fontSize: 10, fill: '#555' }}
-                interval="preserveStartEnd"
-              />
-              <YAxis
-                stroke="#333"
-                tick={{ fontSize: 10, fill: '#555' }}
-                domain={[
-                  (dataMin: number) => Math.floor(Math.min(dataMin, sensor.min)),
-                  (dataMax: number) => Math.ceil(Math.max(dataMax, sensor.max)),
-                ]}
-              />
-              <Tooltip
-                contentStyle={chartTooltipStyle}
-                labelFormatter={(v) => new Date(v as string).toLocaleString()}
-                formatter={(value) => [`${Number(value ?? 0).toFixed(1)} ${sensor.unit}`, sensor.name]}
-              />
-              <Area
-                type="monotone"
-                dataKey="value"
-                stroke={color}
-                fill={color}
-                fillOpacity={0.15}
-                strokeWidth={2}
-                name={sensor.unit}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        ) : (
-          <div className="flex items-center justify-center h-full text-gray-600 text-sm">
-            No telemetry data available
-          </div>
-        )}
+        ))}
       </div>
 
-      {/* Sensor metadata */}
-      <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-        <div className="bg-[#0d0d14] rounded p-2">
-          <span className="text-gray-500">ID</span>
-          <div className="text-gray-300 font-mono truncate">{sensor.id}</div>
-        </div>
-        <div className="bg-[#0d0d14] rounded p-2">
-          <span className="text-gray-500">Unit</span>
-          <div className="text-gray-300">{sensor.unit}</div>
-        </div>
-        <div className="bg-[#0d0d14] rounded p-2">
-          <span className="text-gray-500">Range</span>
-          <div className="text-gray-300">{sensor.min} – {sensor.max} {sensor.unit}</div>
-        </div>
+      <div className="mb-1 text-xs text-gray-500">
+        {sensor.name} ({sensor.unit}) — {rangeLabel}
       </div>
+      <div className="h-56 w-full sm:h-64">
+        <ChartBody located={located} rangeMs={rangeMs} />
+      </div>
+      <p className="mt-2 truncate font-mono text-[11px] text-gray-600">{sensor.id}</p>
     </div>
   );
 }
 
-const chartTooltipStyle = {
-  backgroundColor: '#111118',
-  border: '1px solid #333',
-  borderRadius: 8,
-  fontSize: 12,
-};
-
-const RANGES = [
-  { label: '1h', ms: 3600000 },
-  { label: '6h', ms: 21600000 },
-  { label: '24h', ms: 86400000 },
-  { label: '7d', ms: 604800000 },
-  { label: '30d', ms: 2592000000 },
-];
-
-const chartStyle = {
-  backgroundColor: '#111118',
-  border: '1px solid #333',
-  borderRadius: 8,
-  fontSize: 12,
-};
-
-function formatTime(v: string) {
-  const d = new Date(v);
-  return `${d.getHours()}:${d.getMinutes().toString().padStart(2, '0')}`;
-}
+// ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function Dashboard() {
   const [selectedId] = useSelectedBuildingId();
-  const [building, setBuilding] = useState<BuildingConfig | null>(null);
+  const building = useBuilding(selectedId);
   const alerts = useAlerts(selectedId);
   const sensorStatus = alerts.data ? alerts.data.sensorStatus : null;
+  const latestValues = alerts.data?.latestValues ?? null;
 
-  const [selectedSystem, setSelectedSystem] = useState<SensorType | null>(null);
-  const [selectedSensor, setSelectedSensor] = useState<SensorConfig | null>(null);
-
+  // The drill-down selection belongs to one building; switching building drops it.
+  const [selection, setSelection] = useState<{ buildingId: string; system: SensorType; sensorId: string | null } | null>(null);
   const [rangeIdx, setRangeIdx] = useState(2);
   const range = RANGES[rangeIdx];
-  const [hvacData, setHvacData] = useState<TelemetryPoint[]>([]);
-  const [elecData, setElecData] = useState<TelemetryPoint[]>([]);
-  const [waterData, setWaterData] = useState<TelemetryPoint[]>([]);
-  const [secData, setSecData] = useState<TelemetryPoint[]>([]);
 
-  // Load building
-  useEffect(() => {
-    const id = selectedId || 'cascade-commons';
-    // Ignore a response that arrives after the selection has changed again.
-    let stale = false;
-    fetch(`/api/buildings/${id}`)
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => { if (!stale) setBuilding(data); })
-      .catch(() => { if (!stale) setBuilding(null); });
-    return () => { stale = true; };
-  }, [selectedId]);
-
-  const allSensors = useMemo(() =>
-    building?.floors.flatMap((f) => f.sensors) || [], [building]);
-
-  const totalSqft = useMemo(() =>
-    building?.floors.reduce((s, f) => s + f.sqft, 0) || 0, [building]);
-
-  const sensorsByType = useCallback((type: SensorType) =>
-    allSensors.filter((s) => s.type === type), [allSensors]);
-
-  const fetchData = useCallback(async () => {
-    const to = new Date().toISOString();
-    const from = new Date(Date.now() - range.ms).toISOString();
-    const interval = range.ms > 86400000 ? 60 : range.ms > 3600000 ? 30 : 5;
-
-    const hvacSensors = sensorsByType(SensorType.HVAC);
-    const elecSensors = sensorsByType(SensorType.ELECTRICAL);
-    const waterSensors = sensorsByType(SensorType.WATER);
-    const secSensors = sensorsByType(SensorType.SECURITY);
-
-    const [h, e, w, s] = await Promise.all([
-      hvacSensors[0] ? fetch(`/api/telemetry?sensorId=${hvacSensors[0].id}&from=${from}&to=${to}&interval=${interval}`).then(r => r.json()) : [],
-      elecSensors[0] ? fetch(`/api/telemetry?sensorId=${elecSensors[0].id}&from=${from}&to=${to}&interval=${interval}`).then(r => r.json()) : [],
-      waterSensors[0] ? fetch(`/api/telemetry?sensorId=${waterSensors[0].id}&from=${from}&to=${to}&interval=${interval}`).then(r => r.json()) : [],
-      secSensors[0] ? fetch(`/api/telemetry?sensorId=${secSensors[0].id}&from=${from}&to=${to}&interval=${interval}`).then(r => r.json()) : [],
-    ]);
-    setHvacData(h);
-    setElecData(e);
-    setWaterData(w);
-    setSecData(s);
-  }, [range.ms, sensorsByType]);
-
-  useEffect(() => { fetchData(); }, [fetchData]);
-
-  const systemTypes = Object.values(SensorType);
+  const points = useMemo(() => (building ? locate(building) : []), [building]);
+  const totalSqft = useMemo(() => building?.floors.reduce((s, f) => s + f.sqft, 0) ?? 0, [building]);
 
   if (!building) {
     return (
-      <div className="flex items-center justify-center h-full">
+      <div className="flex h-full items-center justify-center">
         <div className="text-gray-500 animate-pulse">Loading dashboard...</div>
       </div>
     );
   }
 
+  const current = selection && selection.buildingId === building.id ? selection : null;
+  const selectedSystem = current?.system ?? null;
+  const systemPoints = selectedSystem ? points.filter((p) => p.sensor.type === selectedSystem) : [];
+  const selectedSensor = current?.sensorId ? systemPoints.find((p) => p.sensor.id === current.sensorId) ?? null : null;
+  const openSystem = (t: SensorType | null) => setSelection(t ? { buildingId: building.id, system: t, sensorId: null } : null);
+  const systemTypes = Object.values(SensorType);
+  const silenced = silencedSensorIds(alerts.data?.sensorStatus, alerts.open);
+  const typeOfSensor = new Map(points.map((p) => [p.sensor.id, p.sensor.type]));
+
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto overflow-y-auto h-full" style={{ minHeight: 0 }}>
-      {/* Building summary */}
-      <div className="bg-[#111118] rounded-lg border border-gray-800 p-4 md:p-6 mb-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold text-white">{building.name}</h1>
-            <p className="text-sm text-gray-500">{building.address}</p>
-          </div>
-          <div className="flex gap-6 text-sm">
-            <div>
-              <div className="text-gray-500 text-xs">Floors</div>
-              <div className="text-white font-semibold">{building.floors.length}</div>
-            </div>
-            <div>
-              <div className="text-gray-500 text-xs">Total Sqft</div>
-              <div className="text-white font-semibold">{totalSqft.toLocaleString()}</div>
-            </div>
-            <div>
-              <div className="text-gray-500 text-xs">Sensors</div>
-              <div className="text-white font-semibold">{allSensors.length}</div>
-            </div>
-            <div>
-              <div className="text-gray-500 text-xs">Systems</div>
-              <div className="text-white font-semibold">{systemTypes.length}</div>
-            </div>
-          </div>
-        </div>
+    <div className="mx-auto h-full max-w-7xl overflow-y-auto p-4 md:p-6" style={{ minHeight: 0 }}>
+      {/* Building identity, kept small: health and alerts come first */}
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+        <h1 className="text-lg font-bold text-white">{building.name}</h1>
+        <p className="text-xs text-gray-500">
+          {building.address} · {building.floors.length} floors · {totalSqft.toLocaleString()} sq ft · {points.length} sensors
+        </p>
       </div>
 
       {/* Monitoring first: is anything wrong, where, how bad */}
       <HealthOverview building={building} alerts={alerts} />
 
-      {/* Time range selector */}
-      <div className="flex items-center gap-2 mb-6 overflow-x-auto scrollbar-none">
-        <span className="text-xs text-gray-500 mr-2 flex-shrink-0">Time Range</span>
+      {/* System cards — same convention as the structure tiles above */}
+      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500">Systems</h2>
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {systemTypes.map((t) => {
+          const count = points.filter((p) => p.sensor.type === t).length;
+          const isSelected = selectedSystem === t;
+          const g = groupState(
+            alerts.open.filter((a) => a.sensorType === t),
+            !!alerts.data,
+            undefined,
+            silenced.filter((id) => typeOfSensor.get(id) === t).length,
+          );
+          return (
+            <button
+              key={t}
+              type="button"
+              data-testid={`system-card-${t}`}
+              data-status={g.status}
+              data-condition={g.status === 'unknown' ? 'unknown' : g.open === 0 ? 'normal' : g.calm ? 'cleared' : 'active'}
+              aria-pressed={isSelected}
+              onClick={() => openSystem(isSelected ? null : t)}
+              className={`min-h-[44px] rounded-lg border p-3 text-left transition-all ${groupTileClass(g)} ${
+                isSelected ? 'ring-2 ring-blue-500' : 'hover:brightness-125'
+              }`}
+            >
+              <div className="mb-1.5 flex items-center gap-2">
+                <div className="h-3 w-3 flex-shrink-0 rounded-sm" style={{ backgroundColor: SENSOR_COLORS[t] }} />
+                <span className="text-xs font-medium text-gray-200">{SENSOR_LABELS[t]}</span>
+                <span className="ml-auto text-xs tabular-nums text-gray-500">{count}</span>
+              </div>
+              <div className="flex items-start gap-1.5 text-[11px] leading-snug">
+                <span className="mt-px flex-shrink-0">
+                  <GroupGlyph state={g} className="h-3.5 w-3.5" />
+                </span>
+                <span>{g.label}</span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Time range for the charts below */}
+      <div className="mb-4 flex items-center gap-2 overflow-x-auto scrollbar-none">
+        <span className="mr-2 flex-shrink-0 text-xs text-gray-500">Chart period</span>
         {RANGES.map((r, i) => (
           <button
             key={r.label}
+            type="button"
+            aria-pressed={i === rangeIdx}
             onClick={() => setRangeIdx(i)}
-            className={`px-3 py-2.5 min-h-[44px] rounded text-xs font-medium transition-colors flex-shrink-0 ${
-              i === rangeIdx
-                ? 'bg-blue-600 text-white'
-                : 'bg-[#111118] text-gray-400 hover:text-white border border-gray-800'
+            className={`min-h-[44px] flex-shrink-0 rounded px-3 py-2.5 text-xs font-medium transition-colors ${
+              i === rangeIdx ? 'bg-blue-600 text-white' : 'border border-gray-800 bg-[#111118] text-gray-400 hover:text-white'
             }`}
           >
             {r.label}
@@ -505,74 +470,36 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {/* System cards — tap to drill down */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        {systemTypes.map((t) => {
-          const sensors = sensorsByType(t);
-          const isSelected = selectedSystem === t;
-          const inAlert = sensorStatus ? sensors.filter((s) => sensorStatus[s.id] === 'alert').length : 0;
-          const inWarning = sensorStatus ? sensors.filter((s) => sensorStatus[s.id] === 'warning').length : 0;
-          const systemStatus = !sensorStatus ? 'unknown' : inAlert ? 'alert' : inWarning ? 'warning' : 'normal';
-          return (
-            <button
-              key={t}
-              data-testid={`system-card-${t}`}
-              data-status={systemStatus}
-              onClick={() => {
-                setSelectedSystem(isSelected ? null : t);
-                setSelectedSensor(null);
-              }}
-              className={`bg-[#111118] rounded-lg border p-3 text-left transition-all min-h-[44px] ${
-                isSelected
-                  ? 'border-blue-500 ring-1 ring-blue-500/30'
-                  : systemStatus === 'alert'
-                    ? 'border-red-500/60 hover:border-red-400'
-                    : systemStatus === 'warning'
-                      ? 'border-amber-500/60 hover:border-amber-400'
-                      : 'border-gray-800 hover:border-gray-600 active:border-gray-500'
-              }`}
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <div className="w-3 h-3 rounded-sm" style={{ backgroundColor: SENSOR_COLORS[t] }} />
-                <span className="text-xs font-medium text-gray-300">{SENSOR_LABELS[t]}</span>
-                {isSelected && (
-                  <svg className="w-3 h-3 text-blue-400 ml-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
-                )}
-              </div>
-              <div className="text-lg font-bold text-white">{sensors.length}</div>
-              {systemStatus === 'unknown' ? (
-                <div className="text-[10px] text-gray-500">– Status unknown</div>
-              ) : systemStatus === 'normal' ? (
-                <div className="text-[10px] text-green-400">● All normal</div>
-              ) : (
-                <div className={`text-[10px] font-medium ${systemStatus === 'alert' ? 'text-red-300' : 'text-amber-300'}`}>
-                  ▲ {[inAlert ? `${inAlert} in alarm` : '', inWarning ? `${inWarning} warning` : ''].filter(Boolean).join(' · ')}
-                </div>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Sensor drill-down panel */}
-      {selectedSystem && (
+      {selectedSystem ? (
         <SensorDrillDown
           system={selectedSystem}
-          sensors={sensorsByType(selectedSystem)}
-          floors={building.floors}
-          selectedSensor={selectedSensor}
-          onSelectSensor={setSelectedSensor}
+          points={systemPoints}
+          selected={selectedSensor}
+          onSelect={(id) => setSelection({ buildingId: building.id, system: selectedSystem, sensorId: id })}
           rangeMs={range.ms}
+          rangeLabel={range.long}
           sensorStatus={sensorStatus}
+          latestValues={latestValues}
           openAlerts={alerts.open}
         />
-      )}
-
-      {/* Only show overview charts when no system is selected */}
-      {!selectedSystem && (
-        <ChartGrid hvacData={hvacData} elecData={elecData} waterData={waterData} secData={secData} />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {TREND_SYSTEMS.map(({ type, quantity }) => {
+            const pick = representative(points, type, alerts.open);
+            if (!pick) return null;
+            return (
+              <TrendCard
+                key={type}
+                quantity={quantity}
+                pick={pick}
+                rangeMs={range.ms}
+                rangeLabel={range.long}
+                alert={alerts.open.find((a) => a.sensorId === pick.located.sensor.id)}
+                onOpenSystem={() => openSystem(type)}
+              />
+            );
+          })}
+        </div>
       )}
     </div>
   );

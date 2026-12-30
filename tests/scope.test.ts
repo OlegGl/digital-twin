@@ -4,7 +4,7 @@
  * slot get the same id and must not share acknowledgements or history.
  */
 import { describe, expect, it } from 'vitest';
-import { assembleAlerts, historicalAlertIds, type StoredAction } from '@/lib/monitoring/assemble';
+import { assembleAlerts, type StoredAction } from '@/lib/monitoring/assemble';
 import { parseSimulation, serializeSimulation, startScenario, stopScenario } from '@/lib/monitoring/scenarios';
 import { SHARED_SCOPE, alertScope, readableScopes, runScope, sensorScope, simulationFor } from '@/lib/monitoring/scope';
 import type { SimulationState } from '@/lib/monitoring/types';
@@ -120,7 +120,6 @@ describe('after sim-reset', () => {
     // After reset the store returns nothing for scope '' — nothing detected, nothing listed.
     const visible = mine.filter((a) => readableScopes('2200-westlake', {}).includes(a.scope));
     expect(visible).toEqual([]);
-    expect(historicalAlertIds([], visible)).toEqual([]);
     expect(assembleAlerts(westlake, evaluate(westlake, NOW + 3 * MIN), visible, [], NOW + 3 * MIN).alerts).toEqual([]);
   });
 });

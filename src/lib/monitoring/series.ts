@@ -185,3 +185,29 @@ export function buildSeries(
     ...(reporting.size > 0 ? { reporting } : {}),
   };
 }
+
+/**
+ * Latest reading of every sensor: the live reading, else the newest of the
+ * last three grid samples; `null` when the sensor is offline (the same value an
+ * alert on that sensor carries as `currentValue`).
+ */
+export function latestValues(series: BuildingSeries): Record<string, number | null> {
+  const out: Record<string, number | null> = {};
+  for (const [id, grid] of series.values) {
+    const live = series.live?.values.get(id);
+    const reporting = series.reporting?.get(id);
+    let value: number | null = null;
+    if (live !== undefined && !Number.isNaN(live)) {
+      value = live;
+    } else if (!reporting || reporting.gapMs[series.count - 1] < reporting.offlineAfterMs) {
+      for (let i = series.count - 1; i >= series.count - 3 && i >= 0; i--) {
+        if (!Number.isNaN(grid[i])) {
+          value = grid[i];
+          break;
+        }
+      }
+    }
+    out[id] = value;
+  }
+  return out;
+}

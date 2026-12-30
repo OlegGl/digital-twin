@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AlertActionSchema } from '@/lib/monitoring/actionSchema';
-import { parseSimulation } from '@/lib/monitoring/scenarios';
+import { parseSimulation, parseSimulationHistory } from '@/lib/monitoring/scenarios';
 import { monitoring } from '@/lib/monitoring/service';
-import { SIM_COOKIE } from '@/lib/monitoring/types';
+import { SIM_COOKIE, SIM_HISTORY_COOKIE } from '@/lib/monitoring/types';
 
 // POST /api/alerts/actions  (AlertActionRequest) → { alert }
 export async function POST(request: NextRequest) {
@@ -20,9 +20,10 @@ export async function POST(request: NextRequest) {
     );
   }
   const simulation = parseSimulation(request.cookies.get(SIM_COOKIE)?.value);
+  const history = parseSimulationHistory(request.cookies.get(SIM_HISTORY_COOKIE)?.value);
   try {
     const { note, ...rest } = parsed.data;
-    const result = await monitoring.applyAction({ ...rest, ...(note ? { note } : {}) }, simulation, Date.now());
+    const result = await monitoring.applyAction({ ...rest, ...(note ? { note } : {}) }, simulation, Date.now(), history);
     if (result.status === 'building-not-found') return NextResponse.json({ error: 'Building not found' }, { status: 404 });
     if (result.status === 'alert-not-found') return NextResponse.json({ error: 'Alert not found' }, { status: 404 });
     if (result.status === 'not-recordable') {

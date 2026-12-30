@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, useCallback, useEffect, useMemo } from 'react';
+import { Suspense, useState, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { Sensor, SensorType, SystemNode } from '@/types';
@@ -9,6 +9,7 @@ import { useAlerts } from '@/lib/monitoring/client';
 import type { Alert } from '@/lib/monitoring/types';
 import SceneAlertsOverlay from '@/components/monitoring/SceneAlertsOverlay';
 import { sensorPlace, sensorsFromConfig } from '@/components/building/sceneData';
+import { sensorLimits } from '@/components/monitoring/sensorLimits';
 import type { BuildingConfig } from '@/lib/buildingSchema';
 import Legend from '@/components/building/Legend';
 import SensorPanel from '@/components/building/SensorPanel';
@@ -34,6 +35,20 @@ function setSensorParam(sensorId: string | null) {
   window.history.replaceState(null, '', `${url.pathname}${url.search}`);
 }
 
+const PHONE_QUERY = '(max-width: 639px)';
+function subscribePhone(listener: () => void) {
+  const mq = window.matchMedia(PHONE_QUERY);
+  mq.addEventListener('change', listener);
+  return () => mq.removeEventListener('change', listener);
+}
+const useIsPhone = () =>
+  useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false);
+
+interface LoadedBuilding {
+  id: string;
+  config: BuildingConfig | null;
+}
+
 function HomeInner() {
   const searchParams = useSearchParams();
   const sensorParam = searchParams.get('sensor');
@@ -47,12 +62,20 @@ function HomeInner() {
   const [wireframeMode, setWireframeMode] = useState(false);
   const [visibleSystems, setVisibleSystems] = useState<Set<SensorType>>(new Set(MEP_TYPES));
   const [selectedId] = useSelectedBuildingId();
-  const [buildingConfig, setBuildingConfig] = useState<BuildingConfig | null>(null);
+  const [loadedBuilding, setLoadedBuilding] = useState<LoadedBuilding | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const isPhone = useIsPhone();
   const alerts = useAlerts(selectedId);
   const sensorStatus = alerts.data?.sensorStatus;
   const alertSensorCount = sensorStatus ? Object.keys(sensorStatus).length : 0;
 
-  const sensors = useMemo(() => sensorsFromConfig(buildingConfig), [buildingConfig]);
+  // Only ever the selected building's own configuration: while it loads (or if it
+  // fails) nothing else is drawn in its place.
+  const buildingState = loadedBuilding && loadedBuilding.id === selectedId ? loadedBuilding : null;
+  const buildingConfig = buildingState?.config ?? null;
+  const buildingFailed = !!buildingState && !buildingState.config;
+
+  const sensors = useMemo(() => (buildingConfig ? sensorsFromConfig(buildingConfig) : []), [buildingConfig]);
   const selectedSensor = useMemo(
     () => (selectedSensorId ? sensors.find((s) => s.id === selectedSensorId) ?? null : null),
     [sensors, selectedSensorId],
@@ -74,15 +97,32 @@ function HomeInner() {
 
   // Load building config when selection changes
   useEffect(() => {
-    const id = selectedId || 'cascade-commons';
+    if (!selectedId) return;
     // Ignore a response that arrives after the selection has changed again.
     let stale = false;
-    fetch(`/api/buildings/${id}`)
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => { if (!stale) setBuildingConfig(data); })
-      .catch(() => { if (!stale) setBuildingConfig(null); });
+    fetch(`/api/buildings/${selectedId}`)
+      .then((r) => (r.ok ? (r.json() as Promise<BuildingConfig>) : null))
+      .then((data) => { if (!stale) setLoadedBuilding({ id: selectedId, config: data }); })
+      .catch(() => { if (!stale) setLoadedBuilding({ id: selectedId, config: null }); });
     return () => { stale = true; };
-  }, [selectedId]);
+  }, [selectedId, reloadNonce]);
+
+  const selectedConfig = useMemo(() => {
+    if (!buildingConfig || !selectedSensor) return null;
+    for (const f of buildingConfig.floors) {
+      const found = f.sensors.find((x) => x.id === selectedSensor.id);
+      if (found) return found;
+    }
+    return null;
+  }, [buildingConfig, selectedSensor]);
+  const selectedLimits = useMemo(() => (selectedConfig ? sensorLimits(selectedConfig) : []), [selectedConfig]);
+  // Still in alarm but its alert was resolved: keep the link to that alert.
+  const resolvedActiveAlert =
+    selectedSensor && !selectedAlert && sensorStatus?.[selectedSensor.id]
+      ? alerts.data?.alerts.find(
+          (a) => a.sensorId === selectedSensor.id && a.workflow === 'resolved' && a.condition === 'active',
+        ) ?? null
+      : null;
 
   const toggleWireframe = useCallback(() => {
     setWireframeMode((prev) => !prev);
@@ -112,7 +152,27 @@ function HomeInner() {
       data-monitoring={alerts.data ? 'ok' : alerts.error ? 'unavailable' : 'loading'}
       className="relative w-full h-full overflow-hidden"
     >
+      {!buildingConfig ? (
+        <div className="flex h-full w-full items-center justify-center bg-[#0a0a0f] p-6 text-center">
+          {buildingFailed ? (
+            <div data-testid="scene-building-error" role="alert">
+              <div className="text-sm font-semibold text-white">This building could not be loaded</div>
+              <p className="mt-1 text-sm text-gray-400">The 3D view is not shown rather than showing a different building.</p>
+              <button
+                type="button"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                className="mt-3 inline-flex min-h-[40px] items-center rounded-md border border-gray-600 px-4 text-sm text-gray-100 hover:bg-white/5"
+              >
+                Try again
+              </button>
+            </div>
+          ) : (
+            <div className="text-sm text-gray-500 animate-pulse">Loading building…</div>
+          )}
+        </div>
+      ) : (
       <BuildingScene
+        panel={selectedSensor ? (isPhone ? 'bottom' : 'right') : null}
         onSensorSelect={selectSensor}
         wireframeMode={wireframeMode}
         visibleSystems={visibleSystems}
@@ -122,6 +182,7 @@ function HomeInner() {
         selectedSensorId={selectedSensor?.id ?? null}
         focus={focus}
       />
+      )}
 
       <SceneAlertsOverlay alerts={alerts} selectedSensorId={selectedSensor?.id ?? null} onSelect={focusAlert} />
 
@@ -137,6 +198,9 @@ function HomeInner() {
           onClose={() => selectSensor(null)}
           status={alerts.data ? alerts.data.sensorStatus[selectedSensor.id] ?? 'normal' : null}
           alert={selectedAlert}
+          resolvedActiveAlert={resolvedActiveAlert}
+          limits={selectedLimits}
+          latestValue={alerts.data?.latestValues ? alerts.data.latestValues[selectedSensor.id] : undefined}
           place={sensorPlace(buildingConfig, selectedSensor.floorId)}
           refreshKey={alerts.data?.generatedAt ?? ''}
         />

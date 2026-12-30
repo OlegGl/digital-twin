@@ -13,13 +13,16 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { BuildingConfig } from '@/lib/buildingSchema';
 import {
+  addToSimulationHistory,
   parseSimulation,
+  parseSimulationHistory,
   serializeSimulation,
   startScenario,
   stopScenario,
 } from './scenarios';
 import {
   SIM_COOKIE,
+  SIM_HISTORY_COOKIE,
   type Alert,
   type AlertActionRequest,
   type AlertsResponse,
@@ -28,6 +31,8 @@ import {
 } from './types';
 
 export const ALERTS_POLL_MS = 10_000;
+/** A request that has not answered by then is abandoned and reported as an error. */
+export const ALERTS_TIMEOUT_MS = 20_000;
 
 // ─── Alerts store ────────────────────────────────────────────────────────────
 
@@ -49,7 +54,14 @@ interface Entry {
   state: AlertsState;
   listeners: Set<() => void>;
   timer: ReturnType<typeof setInterval> | null;
+  /** Sequence number of the last request started. */
   seq: number;
+  /** Sequence number of the newest response already shown. */
+  applied: number;
+  /** Responses of requests numbered at or below this are out of date (an action or simulator change came later). */
+  obsolete: number;
+  /** The request currently in flight, if any. */
+  inflight: Promise<void> | null;
 }
 
 const entries = new Map<string, Entry>();
@@ -57,7 +69,7 @@ const entries = new Map<string, Entry>();
 function entryFor(buildingId: string): Entry {
   let e = entries.get(buildingId);
   if (!e) {
-    e = { state: EMPTY, listeners: new Set(), timer: null, seq: 0 };
+    e = { state: EMPTY, listeners: new Set(), timer: null, seq: 0, applied: 0, obsolete: 0, inflight: null };
     entries.set(buildingId, e);
   }
   return e;
@@ -74,40 +86,69 @@ function isAlertsResponse(v: unknown): v is AlertsResponse {
   return Array.isArray(r.alerts) && !!r.summary && typeof r.summary === 'object';
 }
 
-async function load(buildingId: string): Promise<void> {
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  return typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(ms) : undefined;
+}
+
+/**
+ * Fetch alerts once. A routine poll (`force` false) never stacks on a request
+ * that is still in flight — a slow server is polled at its own pace instead of
+ * every answer being thrown away. A forced load (after an operator action or a
+ * simulator change) always starts a fresh request; of overlapping requests the
+ * newest completed one is shown and nothing older can overwrite it.
+ */
+function load(buildingId: string, force = false): Promise<void> {
   const e = entryFor(buildingId);
+  if (e.inflight && !force) return e.inflight;
   const seq = ++e.seq;
-  try {
-    const res = await fetch(`/api/alerts?buildingId=${encodeURIComponent(buildingId)}`, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`Alerts service answered ${res.status}`);
-    const body: unknown = await res.json();
-    if (!isAlertsResponse(body)) throw new Error('Alerts service sent an unexpected response');
-    if (seq !== e.seq) return; // a newer request is in flight — its answer wins
-    setState(e, {
-      data: {
-        ...body,
-        sensorStatus: body.sensorStatus ?? {},
-        structureStatus: body.structureStatus ?? {},
-      },
-      error: null,
-      loading: false,
-      updatedAt: Date.now(),
-    });
-  } catch (err) {
-    if (seq !== e.seq) return;
-    setState(e, {
-      ...e.state,
-      error: err instanceof Error ? err.message : 'Request failed',
-      loading: false,
-    });
-  }
+  const run = (async () => {
+    try {
+      const res = await fetch(`/api/alerts?buildingId=${encodeURIComponent(buildingId)}`, {
+        cache: 'no-store',
+        signal: timeoutSignal(ALERTS_TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`Alerts service answered ${res.status}`);
+      const body: unknown = await res.json();
+      if (!isAlertsResponse(body)) throw new Error('Alerts service sent an unexpected response');
+      if (seq <= e.applied || seq <= e.obsolete) return;
+      e.applied = seq;
+      setState(e, {
+        data: {
+          ...body,
+          sensorStatus: body.sensorStatus ?? {},
+          structureStatus: body.structureStatus ?? {},
+        },
+        error: null,
+        loading: false,
+        updatedAt: Date.now(),
+      });
+    } catch (err) {
+      // Only the latest request may report a failure; an older one failing is irrelevant.
+      if (seq !== e.seq) return;
+      const timedOut = err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError');
+      setState(e, {
+        ...e.state,
+        error: timedOut
+          ? `No answer from the alerts service within ${ALERTS_TIMEOUT_MS / 1000} s`
+          : err instanceof Error
+            ? err.message
+            : 'Request failed',
+        loading: false,
+      });
+    }
+  })();
+  const tracked = run.finally(() => {
+    if (e.inflight === tracked) e.inflight = null;
+  });
+  e.inflight = tracked;
+  return tracked;
 }
 
 /** Re-fetch alerts now — for one building, or for every building being watched. */
 export function refreshAlerts(buildingId?: string): Promise<void> {
-  if (buildingId) return load(buildingId);
+  if (buildingId) return load(buildingId, true);
   const active = [...entries.entries()].filter(([, e]) => e.listeners.size > 0).map(([id]) => id);
-  return Promise.all(active.map(load)).then(() => undefined);
+  return Promise.all(active.map((id) => load(id, true))).then(() => undefined);
 }
 
 function subscribeAlerts(buildingId: string, listener: () => void) {
@@ -181,18 +222,25 @@ export async function postAlertAction(req: AlertActionRequest): Promise<Alert> {
     // handled below
   }
   if (!res.ok) {
-    const message =
-      body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string'
-        ? (body as { error: string }).error
-        : `Action failed (${res.status})`;
-    throw new Error(message);
+    const detail = body && typeof body === 'object' ? (body as { error?: unknown; message?: unknown }) : null;
+    const text =
+      typeof detail?.error === 'string' ? detail.error : typeof detail?.message === 'string' ? detail.message : '';
+    const fallback =
+      res.status === 409
+        ? 'This action is not possible for the alert in its current state'
+        : res.status === 503
+          ? 'The alert store is unavailable — the action was not saved'
+          : `Action failed (${res.status})`;
+    // The alert may have changed under us (resolved elsewhere, re-raised): show the truth.
+    void refreshAlerts(req.buildingId);
+    throw new Error(text || fallback);
   }
   const alert = (body as { alert?: Alert } | null)?.alert;
   if (!alert) throw new Error('Action was accepted but no alert came back');
 
   const e = entries.get(req.buildingId);
   if (e?.state.data) {
-    e.seq++; // discard any poll that started before the action
+    e.obsolete = e.seq; // anything requested before the action is out of date
     setState(e, {
       ...e.state,
       data: { ...e.state.data, alerts: e.state.data.alerts.map((a) => (a.id === alert.id ? alert : a)) },
@@ -206,14 +254,29 @@ export async function postAlertAction(req: AlertActionRequest): Promise<Alert> {
 
 const simListeners = new Set<() => void>();
 
-function readSimCookieRaw(): string {
+function readCookieRaw(name: string): string {
   if (typeof document === 'undefined') return '';
-  const prefix = `${SIM_COOKIE}=`;
+  const prefix = `${name}=`;
   for (const part of document.cookie.split(';')) {
     const c = part.trim();
     if (c.startsWith(prefix)) return c.slice(prefix.length);
   }
   return '';
+}
+
+const readSimCookieRaw = () => readCookieRaw(SIM_COOKIE);
+const SIM_COOKIE_ATTRS = `path=/; max-age=${7 * 86400}; samesite=lax`;
+
+/**
+ * Remember the run ids of runs that are being replaced or removed, so the
+ * resolved alerts of those runs stay under *Resolved* (`dt_sim_hist`).
+ */
+function rememberRuns(runIds: (string | undefined)[]): void {
+  if (typeof document === 'undefined') return;
+  const ids = runIds.filter((id): id is string => !!id);
+  if (ids.length === 0) return;
+  const history = addToSimulationHistory(parseSimulationHistory(readCookieRaw(SIM_HISTORY_COOKIE)), ids);
+  document.cookie = `${SIM_HISTORY_COOKIE}=${encodeURIComponent(history.join(','))}; ${SIM_COOKIE_ATTRS}`;
 }
 
 export function readSimulation(): SimulationState {
@@ -225,9 +288,11 @@ export function writeSimulation(state: SimulationState): void {
   const empty = Object.keys(state).length === 0;
   document.cookie = empty
     ? `${SIM_COOKIE}=; path=/; max-age=0; samesite=lax`
-    : `${SIM_COOKIE}=${serializeSimulation(state)}; path=/; max-age=${7 * 86400}; samesite=lax`;
+    : `${SIM_COOKIE}=${serializeSimulation(state)}; ${SIM_COOKIE_ATTRS}`;
   simListeners.forEach((l) => l());
-  // Every API sees the new simulated world from the next request on.
+  // Every API sees the new simulated world from the next request on; answers
+  // to requests made in the old world must not be shown.
+  for (const e of entries.values()) e.obsolete = e.seq;
   void refreshAlerts();
 }
 
@@ -258,9 +323,16 @@ export function useSimulation(): UseSimulation {
     () => Object.values(state).filter((r) => r && r.endedAt === undefined).length,
     [state],
   );
-  const start = useCallback((id: ScenarioId) => writeSimulation(startScenario(readSimulation(), id, Date.now())), []);
+  const start = useCallback((id: ScenarioId) => {
+    const current = readSimulation();
+    rememberRuns([current[id]?.runId]); // starting over an earlier run of the same scenario
+    writeSimulation(startScenario(current, id, Date.now()));
+  }, []);
   const stop = useCallback((id: ScenarioId) => writeSimulation(stopScenario(readSimulation(), id, Date.now())), []);
-  const reset = useCallback(() => writeSimulation({}), []);
+  const reset = useCallback(() => {
+    rememberRuns(Object.values(readSimulation()).map((run) => run?.runId));
+    writeSimulation({});
+  }, []);
   return { state, runningCount, start, stop, reset };
 }
 

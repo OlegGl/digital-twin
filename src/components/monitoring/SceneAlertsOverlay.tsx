@@ -5,7 +5,7 @@ import Link from 'next/link';
 import type { UseAlerts } from '@/lib/monitoring/client';
 import type { Alert } from '@/lib/monitoring/types';
 import { SeverityIcon } from './AlertBits';
-import { SEVERITY_META, SEVERITY_RANK } from './format';
+import { SEVERITY_META, SEVERITY_RANK, isActive, placeParts } from './format';
 
 const MAX_ROWS = 5;
 
@@ -24,8 +24,12 @@ export default function SceneAlertsOverlay({
 }) {
   // null = follow the screen size (open on desktop, collapsed on a phone).
   const [expanded, setExpanded] = useState<boolean | null>(null);
-  const open = [...alerts.open].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
-  const critical = open.some((a) => a.severity === 'critical');
+  const open = [...alerts.open].sort(
+    (a, b) => Number(!isActive(a)) - Number(!isActive(b)) || SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity],
+  );
+  const present = open.filter(isActive);
+  const critical = present.some((a) => a.severity === 'critical');
+  const calm = present.length === 0;
 
   const shell = 'absolute left-4 top-4 z-20 max-w-[calc(100vw-9.5rem)] rounded-lg border backdrop-blur-sm sm:w-72 sm:max-w-none';
 
@@ -56,7 +60,7 @@ export default function SceneAlertsOverlay({
     <div
       data-testid="scene-alerts"
       data-state="alerts"
-      className={`${shell} ${critical ? 'border-red-500/60' : 'border-amber-500/60'} bg-[#111118]/92`}
+      className={`${shell} ${calm ? 'border-sky-500/50' : critical ? 'border-red-500/60' : 'border-amber-500/60'} bg-[#111118]/95`}
     >
       <button
         type="button"
@@ -64,11 +68,13 @@ export default function SceneAlertsOverlay({
         aria-expanded={expanded ?? undefined}
         className="flex min-h-[40px] w-full items-center gap-2 px-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
       >
-        <span className={critical ? 'text-red-300' : 'text-amber-300'}>
-          <SeverityIcon severity={critical ? 'critical' : 'warning'} />
+        <span className={calm ? 'text-sky-300' : critical ? 'text-red-300' : 'text-amber-300'}>
+          <SeverityIcon severity={calm ? 'info' : critical ? 'critical' : 'warning'} />
         </span>
         <span className="flex-1 text-xs font-semibold text-white">
-          {open.length} open {open.length === 1 ? 'alert' : 'alerts'}
+          {calm
+            ? `${open.length} awaiting sign-off`
+            : `${present.length} fault${present.length === 1 ? '' : 's'} present${open.length > present.length ? ` · ${open.length - present.length} awaiting sign-off` : ''}`}
         </span>
         <svg className="h-3 w-3 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -98,8 +104,11 @@ export default function SceneAlertsOverlay({
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate text-xs font-medium text-white">{a.sensorName}</span>
-                    <span className="block truncate text-[10px] text-gray-400">
-                      {m.label} · {[a.structureName, a.floorName].filter(Boolean).join(' · ')}
+                    <span className="block text-[11px] leading-snug text-gray-300 line-clamp-2">
+                      <span className={isActive(a) ? m.text : 'text-sky-300'}>
+                        {isActive(a) ? m.label : 'Returned to normal'}
+                      </span>{' '}
+                      · {placeParts(a.structureName, a.floorName).join(' · ')}
                     </span>
                   </span>
                 </button>

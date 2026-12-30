@@ -19,6 +19,8 @@ export interface AlertText {
   runbook: RunbookStep[];
   threshold?: AlertThreshold;
   prediction?: AlertPrediction;
+  /** Predictive faults: when the drift visibly began (ISO). */
+  onsetAt?: string;
 }
 
 // ─── Formatting ──────────────────────────────────────────────────────────────
@@ -56,10 +58,13 @@ export function describeAlert(ctx: DetectionContext): AlertText {
   const name = sensor.name;
   const where = structure ? `${structure.name}, ${floor.name}` : floor.name;
   const active = episode.clearIdx === null;
-  const lastIdx = series.count - 1;
-  const endIdx = episode.clearIdx ?? lastIdx;
+  // One "now" and one latest sample for every number in this alert: the
+  // evaluation time and the live reading (or the last grid sample).
+  const endMs = episode.clearIdx === null ? ctx.now : timeOf(episode.clearIdx);
+  /** The sample that represents "now" for an active alert, else the last sample of the episode. */
+  const refIdx = active ? ctx.nowIdx : episode.lastIdx;
   // Texts carry durations only — never clock times: the UI renders timestamps in the reader's own time zone.
-  const duration = formatDuration(timeOf(endIdx) - ctx.startedAt);
+  const duration = formatDuration(endMs - ctx.startedAt);
   /** "25 min" — how long after the episode began sample i was. */
   const after = (i: number) => formatDuration(Math.max(0, timeOf(i) - ctx.startedAt));
   const u = (v: number) => withUnit(v, unit);
@@ -76,7 +81,30 @@ export function describeAlert(ctx: DetectionContext): AlertText {
     if (v > peak) peak = v;
     if (v < trough) trough = v;
   }
-  const lastValue = Number.isNaN(values[episode.lastIdx]) ? peak : values[episode.lastIdx];
+  // The latest reading is part of an active episode: a rising value's peak is never below it.
+  if (active && currentValue !== null) {
+    if (currentValue > peak) peak = currentValue;
+    if (currentValue < trough) trough = currentValue;
+  }
+  const lastValue = active && currentValue !== null ? currentValue : Number.isNaN(values[episode.lastIdx]) ? peak : values[episode.lastIdx];
+
+  /** A prediction whose label is derived from its breach time and the evaluation time only. */
+  const predict = (breachMs: number, limit: number): AlertPrediction => ({
+    breachAt: new Date(breachMs).toISOString(),
+    threshold: limit,
+    label: `Projected to exceed ${u(limit)} in ${formatDuration(Math.max(0, breachMs - ctx.now))}`,
+  });
+  /** When the value first left its normal pattern, scanning back from the start of the episode. */
+  const onsetBefore = (tolerance: number): string | undefined => {
+    if (ctx.startedAt < timeOf(episode.startIdx)) return undefined; // began before what the window shows
+    let i = episode.startIdx;
+    while (i > 0) {
+      const b = baseline(i - 1);
+      if (Number.isNaN(b) || Number.isNaN(values[i - 1]) || values[i - 1] - b <= tolerance) break;
+      i--;
+    }
+    return i === 0 ? undefined : new Date(timeOf(i)).toISOString();
+  };
   const critical = episode.severity === 'critical';
   const max = sensor.max;
 
@@ -149,15 +177,13 @@ export function describeAlert(ctx: DetectionContext): AlertText {
         const projection = projectBreach(values, episode.lastIdx, RULES.refrigeration.trendSamples, series.step, 3, high, baseline);
         const slope = projection?.slopePerHour ?? rate;
         if (slope > 0) {
-          const aheadMs = projection?.aheadMs ?? Math.max(0, ((high - lastValue) / slope) * 3_600_000);
-          prediction = {
-            breachAt: new Date(timeOf(episode.lastIdx) + aheadMs).toISOString(),
-            threshold: high,
-            label: `Projected to exceed ${u(high)} in ${formatDuration(aheadMs)}`,
-          };
+          const aheadMs = projection?.aheadMs ?? Math.max(0, ((high - values[episode.lastIdx]) / slope) * 3_600_000);
+          prediction = predict(timeOf(episode.lastIdx) + aheadMs, high);
         }
       }
+      const onsetAt = onsetBefore(0.4);
       return {
+        ...(onsetAt ? { onsetAt } : {}),
         title: `${name} warming — refrigeration loss`,
         summary: !active
           ? `${name} warmed to ${u(peak)} over ${duration} and is back to normal at ${now}; check product temperatures before releasing stock.`
@@ -174,8 +200,13 @@ export function describeAlert(ctx: DetectionContext): AlertText {
           `Keep the door of ${name} shut and post "do not open". Call the store / kitchen manager on duty for ${floor.name} so nobody loads or picks from it.`,
           'At the compressor rack or condensing unit: look for a tripped breaker, a high-pressure / oil-failure / phase-loss safety, or a controller alarm. Reset once only — a second trip means a real fault.',
           'At the evaporator: fans running, coil not iced over, defrost not stuck on (check the defrost clock and termination), door heater and gasket intact.',
-          'Call the refrigeration contractor\'s 24-hour line. Give them the box temperature, the rate of rise and the time left to the limit shown on this alert.',
-          `If the limit will be reached before the repair: move product to backup cold storage or a refrigerated trailer, coldest-critical first, and log product core temperatures. Product held above its limit (41 °F chilled, or thawed frozen goods) goes on hold for the food-safety lead to assess.`,
+          breached
+            ? 'Call the refrigeration contractor\'s 24-hour line as an emergency. Give them the box temperature and how long it has been above the limit (both shown on this alert).'
+            : 'Call the refrigeration contractor\'s 24-hour line. Give them the box temperature, the rate of rise and the time left to the limit shown on this alert.',
+          breached
+            ? 'The limit has been passed: move product to backup cold storage or a refrigerated trailer now, coldest-critical first, and log product core temperatures as you go. Anything that has been above its limit (41 °F chilled, or thawed frozen goods) goes on hold — not on sale — until the food-safety lead has assessed it.'
+            : 'If the limit will be reached before the repair: get backup cold storage or a refrigerated trailer ready and start moving product, coldest-critical first, logging product core temperatures. Nothing has to be discarded while the box stays under its limit.',
+          ...(active ? [] : ['The box is back in range: before releasing stock, check product core temperatures against the log and confirm with the food-safety lead what can be sold.']),
         ]),
       };
     }
@@ -186,7 +217,7 @@ export function describeAlert(ctx: DetectionContext): AlertText {
       const breached = episode.fired.critical !== undefined;
       const window = RULES.chiller.trendSamples;
       const trend = trendPerHour(values, episode.lastIdx, window, series.step);
-      const base = baseline(episode.lastIdx);
+      const base = baseline(refIdx);
       const evidence: string[] = [];
       if (Number.isFinite(base)) {
         evidence.push(`Supply temperature ${u(lastValue)} against ${u(base)} at this time yesterday — ${u(lastValue - base)} higher (rule: ≥ 1 ${unit} above baseline).`);
@@ -194,7 +225,7 @@ export function describeAlert(ctx: DetectionContext): AlertText {
       if (Number.isFinite(trend)) {
         evidence.push(`Least-squares trend over the last 6 h: ${trend >= 0 ? '+' : '−'}${Math.abs(trend).toFixed(2)} ${unit}/h (rule: ≥ ${RULES.chiller.minSlopePerHour} ${unit}/h and reaching the limit within 24 h).`);
       }
-      evidence.push(`The temperature has risen ${u(Math.max(0, peak - trough))} since the drift was first flagged ${formatDuration(Math.max(0, timeOf(endIdx) - ctx.detectedAt))} ago.`);
+      evidence.push(`The temperature has risen ${u(Math.max(0, peak - trough))} since the drift was first flagged ${formatDuration(Math.max(0, endMs - ctx.detectedAt))} ago.`);
       if (breached) evidence.push(`Above the ${u(high)} high limit for 30 min — critical ${after(episode.fired.critical)} after the drift began.`);
 
       let prediction: AlertPrediction | undefined;
@@ -202,16 +233,14 @@ export function describeAlert(ctx: DetectionContext): AlertText {
         const projection = projectBreach(values, episode.lastIdx, window, series.step, 12, high, baseline);
         const slope = projection?.slopePerHour ?? trend;
         if (slope > 0) {
-          const aheadMs = projection?.aheadMs ?? Math.max(0, ((high - lastValue) / slope) * 3_600_000);
-          prediction = {
-            breachAt: new Date(timeOf(episode.lastIdx) + aheadMs).toISOString(),
-            threshold: high,
-            label: `Projected to exceed ${u(high)} in ${formatDuration(aheadMs)}`,
-          };
-          evidence.push(`Rate since the drift began, daily pattern removed: +${slope.toFixed(2)} ${unit}/h, which reaches ${u(high)} in about ${formatDuration(aheadMs)}.`);
+          const aheadMs = projection?.aheadMs ?? Math.max(0, ((high - values[episode.lastIdx]) / slope) * 3_600_000);
+          prediction = predict(timeOf(episode.lastIdx) + aheadMs, high);
+          evidence.push(`Rate since the drift began, daily pattern removed: +${slope.toFixed(2)} ${unit}/h, which reaches ${u(high)} in about ${formatDuration(Math.max(0, timeOf(episode.lastIdx) + aheadMs - ctx.now))}.`);
         }
       }
+      const onsetAt = onsetBefore(0.1);
       return {
+        ...(onsetAt ? { onsetAt } : {}),
         title: `${name} drifting up — chiller degradation`,
         summary: !active
           ? `${name} drifted up to ${u(peak)} over ${duration} and is back to normal at ${now}.`
@@ -228,8 +257,12 @@ export function describeAlert(ctx: DetectionContext): AlertText {
           'At the chiller panel compare leaving-chilled-water set-point with actual, and record condenser approach temperature, head pressure and % load. A rising approach at the same load points to fouled condenser tubes.',
           'Check the condenser-water side: cooling-tower fans and VFDs, basin level and make-up, condenser-water supply temperature, strainer differential pressure.',
           'Check the chilled-water side: pumps running and flow normal, no isolation valve part-closed, and nobody has changed the set-point or reset schedule.',
-          'If a second chiller is available, stage it on or rotate the lead machine to hold supply temperature while the degraded one is investigated.',
-          'Open a work order with the chiller service contractor (tube brushing / water-treatment check) to be done before the projected breach time, and tell building engineering that cooling capacity is reduced.',
+          breached
+            ? 'Supply is above its limit: stage on the second chiller now if there is one, and shed cooling load — raise set-points in non-critical spaces, close outside-air dampers to minimum — to protect guest rooms and the kitchens.'
+            : 'If a second chiller is available, stage it on or rotate the lead machine to hold supply temperature while the degraded one is investigated.',
+          breached
+            ? 'Call the chiller service contractor\'s emergency line, and tell the hotel duty manager and affected tenants that cooling is reduced and when to expect an update.'
+            : 'Open a work order with the chiller service contractor (tube brushing / water-treatment check) to be done before the projected breach time, and tell building engineering that cooling capacity is reduced.',
         ]),
       };
     }
@@ -238,9 +271,9 @@ export function describeAlert(ctx: DetectionContext): AlertText {
     case 'water-leak': {
       const burst = episode.fired.critical !== undefined;
       const burstLimit = RULES.waterLeak.burstFraction * max;
-      const refIdx = episode.fired.warning ?? episode.detectIdx;
-      const base = baseline(active ? episode.lastIdx : refIdx);
-      const baseAtDetect = baseline(refIdx);
+      const firedIdx = episode.fired.warning ?? episode.detectIdx;
+      const base = baseline(active ? refIdx : firedIdx);
+      const baseAtDetect = baseline(firedIdx);
       const evidence: string[] = [];
       if (episode.fired.warning !== undefined && Number.isFinite(baseAtDetect)) {
         evidence.push(`Flow has been at least ${RULES.waterLeak.aboveBaseline} ${unit} above normal for this time of day for ${duration} (rule: sustained 60 min).`);
@@ -252,7 +285,10 @@ export function describeAlert(ctx: DetectionContext): AlertText {
       evidence.push(`Peak ${u(peak)} during the episode.`);
       const threshold: AlertThreshold = burst || !Number.isFinite(base)
         ? { value: burstLimit, direction: 'above', label: `Burst limit ${u(burstLimit)} (90 % of rating)` }
-        : { value: Math.round((base + RULES.waterLeak.aboveBaseline) * 10) / 10, direction: 'above', label: `Baseline + ${RULES.waterLeak.aboveBaseline} ${unit} (${u(base + RULES.waterLeak.aboveBaseline)})` };
+        : {
+          value: Math.round((base + RULES.waterLeak.aboveBaseline) * 10) / 10, direction: 'above', kind: 'baseline', expected: Math.round(base * 10) / 10,
+          label: `Normal for this time of day ${u(base)} — leak alarm at ${u(base + RULES.waterLeak.aboveBaseline)} (+ ${RULES.waterLeak.aboveBaseline} ${unit})`,
+        };
       return {
         title: burst ? `${name} — pipe burst suspected` : `${name} — continuous extra flow, leak suspected`,
         summary: !active
@@ -288,7 +324,7 @@ export function describeAlert(ctx: DetectionContext): AlertText {
         `Load at or above ${u(warnLimit)} (80 % of the ${u(max)} rating) for ${duration} (rule: sustained 30 min).`,
         `Latest ${u(lastValue)} = ${pct(lastValue)} of rating; peak ${u(peak)} (${pct(peak)}).`,
       ];
-      const base = baseline(episode.lastIdx);
+      const base = baseline(refIdx);
       if (Number.isFinite(base)) evidence.push(`Same time yesterday the panel carried ${u(base)} (${pct(base)}).`);
       if (critical) evidence.push(`At or above ${u(critLimit)} (95 % of rating) for 10 min — critical ${after(episode.fired.critical)} after the overload began; a trip is imminent.`);
       return {
@@ -306,8 +342,12 @@ export function describeAlert(ctx: DetectionContext): AlertText {
           ? { value: critLimit, direction: 'above', label: `Trip risk ${u(critLimit)} (95 % of rating)` }
           : { value: warnLimit, direction: 'above', label: `Overload limit ${u(warnLimit)} (80 % of rating)` },
         runbook: steps('electrical-overload', [
-          `Do not reset anything and do not add load. Read amps per phase at the meter on ${name} and compare with this alert — a single high phase means imbalance, all three mean too much connected load.`,
-          'Shed discretionary load on the panel: stagger HVAC units and EV chargers, switch off signage, display lighting and non-essential kitchen or process equipment; ask the tenants it feeds to do the same.',
+          critical
+            ? `A trip is minutes away: shed load on ${name} now — switch off EV chargers, signage, display lighting and non-essential kitchen or process equipment, and hold HVAC units off — before doing anything else. Do not reset anything.`
+            : `Do not reset anything and do not add load. Read amps per phase at the meter on ${name} and compare with this alert — a single high phase means imbalance, all three mean too much connected load.`,
+          critical
+            ? 'Warn the tenants fed from the panel that power may drop, and read amps per phase at the panel meter: a single high phase means imbalance, all three mean too much connected load.'
+            : 'Shed discretionary load on the panel: stagger HVAC units and EV chargers, switch off signage, display lighting and non-essential kitchen or process equipment; ask the tenants it feeds to do the same.',
           'Have a qualified electrician scan the main breaker, lugs and bus with an infrared camera (PPE per the arc-flash label). Discolouration, a hot connection or a burning smell: de-energise the downstream load and call the electrical contractor\'s emergency line.',
           'Find what changed: new tenant equipment, a temporary event feed, a motor drawing high current before it fails, or a load moved from another panel.',
           'If the higher load is permanent, raise it for a load study — rebalance circuits or upsize the feeder — and resolve the alert once the panel is back under 80 %.',
@@ -332,7 +372,11 @@ export function describeAlert(ctx: DetectionContext): AlertText {
           `Latest reading ${now}.`,
         ],
         impact: `Every circuit fed from ${name} (${where}) is off: lighting, door access, pumps and any tenant equipment on it. Life-safety loads on the panel are running on battery or generator, if at all.`,
-        threshold: { value: Math.round(dead * 10) / 10, direction: 'below', label: `Dead-panel limit ${u(dead)} (2 % of rating)` },
+        threshold: {
+          value: Math.round(dead * 10) / 10, direction: 'below', kind: 'limit',
+          ...(Number.isFinite(base) ? { expected: Math.round(base * 10) / 10 } : {}),
+          label: `Dead-panel limit ${u(dead)} (2 % of rating)`,
+        },
         runbook: steps('power-loss', [
           `Confirm on site that ${name} is really dead (panel meter dark, lights on its circuits out) and not just a failed meter or CT. Check the upstream and neighbouring panels (see related points) to see how far the outage reaches.`,
           'Check life safety first: emergency and stair lighting on battery, fire-alarm panel on standby power, door access failed safe, and — if elevators are fed from here — that no car is stopped with passengers.',
@@ -346,15 +390,15 @@ export function describeAlert(ctx: DetectionContext): AlertText {
     // ── 7. Sensor offline ──────────────────────────────────────────────────
     case 'sensor-offline': {
       const lifeSafety = sensor.type === SensorType.FIRE;
-      // Silence is counted from the last good sample, one step before the first missing one.
-      const gap = formatDuration(timeOf(endIdx) - (ctx.startedAt - series.step));
+      // One duration everywhere: counted from the first missed sample, as the alert's start is.
+      const gap = duration;
       return {
         title: `${name} offline — no data`,
         summary: active
           ? `${name} has not reported for ${gap}${lifeSafety ? ' — this is a life-safety point, so the area it covers is unmonitored' : ''}.`
           : `${name} stopped reporting for ${gap} and is back online (${now}).`,
         evidence: [
-          `No sample for ${gap} (rule: no data for 15 min).`,
+          `Every sample missed for ${gap} (rule: no data for 15 min).`,
           ...(episode.fired.critical !== undefined
             ? [`Fire / life-safety point silent for 60 min — escalated to critical.`]
             : []),
@@ -367,7 +411,9 @@ export function describeAlert(ctx: DetectionContext): AlertText {
           ? [
             `Go to the fire alarm control panel and check for a trouble or supervisory signal on the loop / zone for ${name}. If the panel shows the device in alarm rather than in trouble, follow the fire procedure instead.`,
             'Check whether other points on the same floor or controller are silent too (see related points): several at once means a network, gateway or power problem rather than one device.',
-            `If the device or loop really is out of service, treat it as an impairment: start a fire watch for ${floor.name}, notify the alarm-monitoring company, and follow the building's impairment procedure for notifying the fire department and insurer.`,
+            critical
+              ? `The point has been silent for over an hour: this is an impairment now. Start a fire watch for ${floor.name}, notify the alarm-monitoring company, and follow the building's impairment procedure for notifying the fire department and insurer.`
+              : `If the device or loop really is out of service, treat it as an impairment: start a fire watch for ${floor.name}, notify the alarm-monitoring company, and follow the building's impairment procedure for notifying the fire department and insurer.`,
             'If this point controls ventilation (CO / NO₂ or gas detection), run the fans it controls in manual until detection is restored.',
             'Call the fire-alarm service contractor for same-day repair. Keep the fire watch until the point is reporting and has been tested, then resolve the alert.',
           ]
@@ -425,7 +471,7 @@ export function describeAlert(ctx: DetectionContext): AlertText {
             `Latest reading ${now}.`,
           ],
           impact: `People may be trapped in the car (${where}). Entrapment is a life-safety event: risk of panic and medical emergencies rises with time, and the car is out of service for everyone else.`,
-          threshold: { value: load, direction: 'above', label: `Stuck at ${u(load)} — no change for ≥ 30 min` },
+          threshold: { value: load, direction: 'above', kind: 'stuck', label: `No load change for ${duration} — stuck at ${u(load)}` },
           runbook: steps('elevator-fault', [
             'Life safety first. Call the car on its emergency phone / intercom now. Ask how many people are inside and whether anyone needs medical help; tell them help is coming and stay in contact every few minutes.',
             'Call the elevator contractor\'s emergency line and report an entrapment — give the car ID and where it is stopped. Call 911 at once if anyone is in medical distress, there is smoke, or the mechanic cannot be on site within 30 minutes.',
@@ -459,7 +505,7 @@ export function describeAlert(ctx: DetectionContext): AlertText {
     // ── 10. Gas leak ───────────────────────────────────────────────────────
     case 'gas-leak': {
       const limit = RULES.gas.criticalFraction * max;
-      const base = baseline(active ? episode.lastIdx : episode.detectIdx);
+      const base = baseline(active ? refIdx : episode.detectIdx);
       const evidence: string[] = [];
       if (critical) evidence.push(`Flow at or above ${u(limit)} (95 % of the ${u(max)} rating) for ${duration} (rule: sustained 10 min) — more than the connected appliances can burn.`);
       if (Number.isFinite(base)) evidence.push(`Latest ${u(lastValue)} against ${u(base)} at this time yesterday — ${u(Math.max(0, lastValue - base))} of unexplained flow.`);
@@ -478,7 +524,10 @@ export function describeAlert(ctx: DetectionContext): AlertText {
           : `Unburned or wasted gas on ${where}. A small leak can become a large one; until it is explained treat the area with care.`,
         threshold: critical || !Number.isFinite(base)
           ? { value: Math.round(limit * 100) / 100, direction: 'above', label: `Leak limit ${u(limit)} (95 % of rating)` }
-          : { value: Math.round((base + RULES.gas.aboveBaseline) * 100) / 100, direction: 'above', label: `Baseline + ${RULES.gas.aboveBaseline} ${unit} (${u(base + RULES.gas.aboveBaseline)})` },
+          : {
+            value: Math.round((base + RULES.gas.aboveBaseline) * 100) / 100, direction: 'above', kind: 'baseline', expected: Math.round(base * 100) / 100,
+            label: `Normal for this time of day ${u(base)} — alarm at ${u(base + RULES.gas.aboveBaseline)} (+ ${RULES.gas.aboveBaseline} ${unit})`,
+          },
         runbook: steps('gas-leak', critical
           ? [
             `Life safety first. Get everyone out of the area served by ${name} and keep them out. No flames, no smoking, and do not operate switches, phones or elevators in the area.`,

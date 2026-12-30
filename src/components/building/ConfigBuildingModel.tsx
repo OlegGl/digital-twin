@@ -47,6 +47,18 @@ function usePrism(outline: [number, number][], height: number) {
 
 const ROT: [number, number, number] = [-Math.PI / 2, 0, 0];
 
+/**
+ * Opaque geometry swallows pointer events, so a sensor that cannot be seen
+ * behind it cannot be hovered or clicked through it either.
+ */
+const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+export const OCCLUDE = { onPointerOver: stop, onPointerMove: stop, onClick: stop } as const;
+
+/** Floors drawn as opaque volumes: sensors inside them are not visible in the normal view. */
+export function isOpaqueFloor(floor: FloorConfig): boolean {
+  return floor.type === 'parking' || floor.type === 'mechanical';
+}
+
 const DEFAULT_BODY = '#a09888';
 const DEFAULT_GLASS = '#7aa7b5';
 
@@ -76,13 +88,13 @@ function FloorVolume({ placed, structure, wireframe }: {
 
   const cladding = structure?.color ?? DEFAULT_BODY;
   const glass = structure?.glassColor ?? DEFAULT_GLASS;
-  const solid = floor.type === 'parking' || floor.type === 'mechanical';
+  const solid = isOpaqueFloor(floor);
   const storefront = floor.type === 'retail' || floor.type === 'lobby';
 
   return (
     <group position={[0, base, 0]}>
       <group rotation={ROT}>
-        <mesh geometry={body.geometry} castShadow={solid} receiveShadow={solid}>
+        <mesh geometry={body.geometry} castShadow={solid} receiveShadow={solid} {...(solid ? OCCLUDE : {})}>
           {solid ? (
             <meshStandardMaterial color={floor.type === 'parking' ? '#3d3d44' : '#77736c'} metalness={0.15} roughness={0.85} />
           ) : (
@@ -104,7 +116,7 @@ function FloorVolume({ placed, structure, wireframe }: {
         </lineSegments>
       </group>
       <group position={[0, floor.height - slab, 0]} rotation={ROT}>
-        <mesh geometry={plate.geometry} castShadow receiveShadow>
+        <mesh geometry={plate.geometry} castShadow receiveShadow {...(solid ? OCCLUDE : {})}>
           <meshStandardMaterial
             color={solid ? '#5a5a60' : cladding}
             metalness={0.05}
@@ -140,7 +152,7 @@ function SiteFeature({ feature, wireframe }: { feature: SiteFeatureConfig; wiref
   const canopy = feature.kind === 'canopy';
   return (
     <group position={[0, feature.elevation, 0]} rotation={ROT}>
-      <mesh geometry={prism.geometry} receiveShadow castShadow={feature.kind !== 'road'}>
+      <mesh geometry={prism.geometry} receiveShadow castShadow={feature.kind !== 'road'} {...(canopy ? {} : OCCLUDE)}>
         <meshStandardMaterial
           color={FEATURE_COLORS[feature.kind]}
           metalness={canopy ? 0.5 : 0.05}

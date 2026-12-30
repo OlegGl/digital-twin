@@ -3,7 +3,7 @@
  * ordering, summary counts, live status, and history that outlives the window.
  */
 import { describe, expect, it } from 'vitest';
-import { assembleAlerts, deriveWorkflow, historicalAlertIds, withActions, type StoredAction } from '@/lib/monitoring/assemble';
+import { assembleAlerts, deriveWorkflow, withActions, type StoredAction } from '@/lib/monitoring/assemble';
 import { SCENARIOS, startScenario, stopScenario } from '@/lib/monitoring/scenarios';
 import type { Alert, AlertActionType, SimulationState } from '@/lib/monitoring/types';
 import { DAY0, evaluate, HOUR, MIN, westlake } from './helpers';
@@ -56,7 +56,10 @@ describe('assembleAlerts', () => {
     expect(r.buildingId).toBe('2200-westlake');
     expect(r.generatedAt).toBe(new Date(NOW).toISOString());
     expect(r.alerts).toEqual([]);
-    expect(r.summary).toEqual({ critical: 0, warning: 0, info: 0, open: 0, unacknowledged: 0, sensorsTotal: 510, sensorsOffline: 0 });
+    expect(r.summary).toEqual({
+      critical: 0, warning: 0, info: 0, open: 0, unacknowledged: 0, sensorsTotal: 510, sensorsOffline: 0,
+      activeCritical: 0, activeWarning: 0, awaitingResolve: 0,
+    });
     expect(r.sensorStatus).toEqual({});
     expect(r.structureStatus).toEqual({});
   });
@@ -68,6 +71,7 @@ describe('assembleAlerts', () => {
     expect(r.summary).toEqual({
       critical: expectedCritical, warning: 10 - expectedCritical, info: 0, open: 10, unacknowledged: 10,
       sensorsTotal: 510, sensorsOffline: 1,
+      activeCritical: expectedCritical, activeWarning: 10 - expectedCritical, awaitingResolve: 0,
     });
     const severities = r.alerts.map((a) => a.severity);
     expect(severities).toEqual([...severities].sort((a, b) => (a === b ? 0 : a === 'critical' ? -1 : 1)));
@@ -152,7 +156,6 @@ describe('history after the alert has left the telemetry', () => {
 
   it('a resolved alert remains listable from its stored snapshot', () => {
     const actions = [action(fire.id, 'acknowledge', 1), action(fire.id, 'resolve', 5, { note: 'False alarm — drain valve' })];
-    expect(historicalAlertIds([], actions)).toEqual([fire.id]);
     const r = assembleAlerts(westlake, [], actions, [fire], NOW + DAY0);
     expect(r.alerts).toHaveLength(1);
     expect(r.alerts[0].workflow).toBe('resolved');
@@ -163,14 +166,8 @@ describe('history after the alert has left the telemetry', () => {
     expect(r.sensorStatus).toEqual({});
   });
 
-  it('a simulated alert that was never resolved disappears with its simulation', () => {
-    expect(historicalAlertIds([], [action(fire.id, 'acknowledge', 1)])).toEqual([]);
-    expect(historicalAlertIds([], [action(fire.id, 'resolve', 1, { note: 'x' }), action(fire.id, 'reopen', 2)])).toEqual([]);
-  });
-
   it('an alert from real telemetry stays open until an operator resolves it', () => {
     const actions = [action(fire.id, 'acknowledge', 1, { scope: '', simulated: false })];
-    expect(historicalAlertIds([], actions)).toEqual([fire.id]);
     const r = assembleAlerts(westlake, [], actions, [fire], NOW + DAY0);
     expect(r.alerts[0].workflow).toBe('acknowledged');
     expect(r.summary.open).toBe(1);
@@ -178,7 +175,6 @@ describe('history after the alert has left the telemetry', () => {
 
   it('alerts that are still detected are not duplicated from history', () => {
     const actions = [action(fire.id, 'acknowledge', 1)];
-    expect(historicalAlertIds([fire], actions)).toEqual([]);
     const r = assembleAlerts(westlake, [fire], actions, [fire as Alert], NOW);
     expect(r.alerts).toHaveLength(1);
   });

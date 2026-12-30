@@ -18,7 +18,9 @@ import {
   alertLocation,
   formatAgo,
   formatDateTime,
+  formatClock,
   formatDuration,
+  formatUntil,
   formatValue,
   sensorHref,
   statusLabel,
@@ -123,6 +125,7 @@ interface TimelineItem {
   title: string;
   actor?: string;
   note?: string;
+  system?: boolean;
 }
 
 const ACTION_TITLE: Record<AlertActionType, string> = {
@@ -157,14 +160,31 @@ function buildTimeline(alert: Alert): TimelineItem[] {
     },
   ];
   for (const a of alert.actions) {
-    items.push({ key: a.id, kind: a.action, at: a.createdAt, title: ACTION_TITLE[a.action] ?? a.action, actor: a.actor, note: a.note });
+    // The system re-raises an alert that was resolved while its fault was still present.
+    const bySystem = a.actor.trim().toLowerCase() === 'system';
+    const title =
+      bySystem && a.action === 'reopen' ? 'Re-raised automatically' : ACTION_TITLE[a.action] ?? a.action;
+    items.push({
+      key: a.id,
+      kind: a.action,
+      at: a.createdAt,
+      title,
+      actor: bySystem ? undefined : a.actor,
+      note: a.note ?? (bySystem && a.action === 'reopen' ? 'The fault was still present 15 minutes after the alert was resolved.' : undefined),
+      system: bySystem,
+    });
   }
   if (alert.clearedAt) {
     items.push({ key: 'cleared', kind: 'cleared', at: alert.clearedAt, title: 'Returned to normal', note: 'Readings are back inside limits.' });
   }
+  // Strictly by time; entries with the same timestamp keep their logical order.
+  const time = (iso: string) => {
+    const t = Date.parse(iso);
+    return Number.isNaN(t) ? 0 : t;
+  };
   return items
     .map((it, i) => ({ it, i }))
-    .sort((a, b) => Date.parse(a.it.at) - Date.parse(b.it.at) || a.i - b.i)
+    .sort((a, b) => time(a.it.at) - time(b.it.at) || a.i - b.i)
     .map(({ it }) => it);
 }
 
@@ -220,7 +240,11 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
   const timeline = useMemo(() => buildTimeline(alert), [alert]);
   const resolved = alert.workflow === 'resolved';
   const active = alert.condition === 'active';
-  const breachIn = alert.prediction && now ? Date.parse(alert.prediction.breachAt) - now : null;
+  const threshold = alert.threshold;
+  const kind = threshold?.kind ?? 'limit';
+  // Resolved while the fault is present: it comes back by itself unless the fault goes away.
+  const reraiseAt = resolved && active && alert.reraiseAt ? alert.reraiseAt : null;
+  const stuckFor = now ? formatDuration(now - Date.parse(alert.startedAt)) : '';
   const busy = pending !== null;
 
   return (
@@ -298,6 +322,16 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
           )}
         </div>
 
+        {reraiseAt && (
+          <p
+            data-testid="alert-reraise"
+            className="mt-2 rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm text-amber-100"
+          >
+            <strong className="font-semibold">Resolved while the fault is still present.</strong> It will be re-raised
+            automatically at {formatClock(reraiseAt)} ({formatUntil(reraiseAt, now)}) if the fault persists.
+          </p>
+        )}
+
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {!resolved && (
             <button
@@ -355,14 +389,46 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
         </div>
 
         {alert.threshold && (
-          <div data-testid="alert-threshold" className="rounded-lg border border-gray-800 bg-[#111118] p-4">
-            <div className="text-xs text-gray-500">Alarm limit</div>
-            <div className="mt-1 text-3xl font-bold tabular-nums text-white">
-              {formatValue(alert.threshold.value, alert.unit)}
-            </div>
-            <div className="mt-1 text-xs text-gray-400">
-              {alert.threshold.label} · alarms when {alert.threshold.direction}
-            </div>
+          <div data-testid="alert-threshold" data-kind={kind} className="rounded-lg border border-gray-800 bg-[#111118] p-4">
+            {kind === 'baseline' ? (
+              <>
+                <div className="text-xs text-gray-500">Expected now</div>
+                <div className="mt-1 text-3xl font-bold tabular-nums text-white">
+                  {typeof alert.threshold.expected === 'number' ? formatValue(alert.threshold.expected, alert.unit) : '—'}
+                </div>
+                <div className="mt-1 text-xs text-gray-300">
+                  Alarm at {formatValue(alert.threshold.value, alert.unit)}
+                  {typeof alert.threshold.expected === 'number'
+                    ? ` (${alert.threshold.value >= alert.threshold.expected ? '+' : '−'}${formatValue(Math.abs(alert.threshold.value - alert.threshold.expected), alert.unit)})`
+                    : ''}
+                </div>
+                <div className="mt-0.5 text-xs text-gray-500">Compared with the same time yesterday</div>
+              </>
+            ) : kind === 'stuck' ? (
+              <>
+                <div className="text-xs text-gray-500">Stuck reading</div>
+                <div className="mt-1 text-3xl font-bold tabular-nums text-white">
+                  No change{stuckFor ? ` for ${stuckFor}` : ''}
+                </div>
+                <div className="mt-1 text-xs text-gray-400">{alert.threshold.label}</div>
+              </>
+            ) : alert.unit === 'status' ? (
+              <>
+                <div className="text-xs text-gray-500">Alarm condition</div>
+                <div className="mt-1 text-3xl font-bold text-white">Any trip</div>
+                <div className="mt-1 text-xs text-gray-400">A binary point: it alarms the moment it reads Alarm — no delay.</div>
+              </>
+            ) : (
+              <>
+                <div className="text-xs text-gray-500">Alarm limit</div>
+                <div className="mt-1 text-3xl font-bold tabular-nums text-white">
+                  {formatValue(alert.threshold.value, alert.unit)}
+                </div>
+                <div className="mt-1 text-xs text-gray-400">
+                  {alert.threshold.label} · alarms when {alert.threshold.direction}
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -373,15 +439,16 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
           >
             <div className="text-xs text-amber-200/80">Prediction</div>
             <div className="mt-1 text-2xl font-bold tabular-nums text-amber-200">
-              {breachIn === null
-                ? formatDateTime(alert.prediction.breachAt)
-                : breachIn > 0
-                  ? `Limit in ${formatDuration(breachIn)}`
-                  : 'Limit reached'}
+              {!active
+                ? 'No longer projected'
+                : formatUntil(alert.prediction.breachAt, now) === 'now'
+                  ? 'Limit reached'
+                  : `Limit ${formatUntil(alert.prediction.breachAt, now)}`}
             </div>
-            <div className="mt-1 text-xs text-gray-300">{alert.prediction.label}</div>
-            <div className="mt-0.5 text-xs text-gray-500">
-              Projected to cross {formatValue(alert.prediction.threshold, alert.unit)} at {formatDateTime(alert.prediction.breachAt)}
+            <div className="mt-1 text-xs text-gray-300">
+              {active ? 'Projected' : 'Was projected'} to cross {formatValue(alert.prediction.threshold, alert.unit)} at{' '}
+              {formatDateTime(alert.prediction.breachAt)}
+              {alert.onsetAt ? ` · drift began ≈ ${formatDateTime(alert.onsetAt)}` : ''}
             </div>
           </div>
         )}
@@ -542,6 +609,21 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
                 });
               }}
             >
+              {active && (
+                <div
+                  data-testid="alert-resolve-warning"
+                  role="note"
+                  className="mb-3 flex gap-2 rounded-md border border-amber-500/60 bg-amber-500/15 px-3 py-2.5 text-sm text-amber-100"
+                >
+                  <svg className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-300" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path d="M10 1.8 19 17.5H1L10 1.8zM9 7.5v5h2v-5H9zm0 6.3v2h2v-2H9z" />
+                  </svg>
+                  <span>
+                    <strong className="font-semibold">The fault is still present.</strong> If you resolve now, the alert
+                    will be re-raised automatically in 15 min if the fault persists.
+                  </span>
+                </div>
+              )}
               <label htmlFor="alert-resolve" className="mb-1 block text-xs text-gray-400">
                 Resolution note <span className="text-gray-500">(required — what was found and what fixed it)</span>
               </label>
@@ -561,13 +643,8 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
                   disabled={busy || !resolution.trim()}
                   className={`${btnBase} bg-green-600 text-white hover:bg-green-500`}
                 >
-                  {pending === 'resolve' ? 'Resolving…' : 'Resolve alert'}
+                  {pending === 'resolve' ? 'Resolving…' : active ? 'Resolve anyway' : 'Resolve alert'}
                 </button>
-                {active && (
-                  <span className="text-xs text-amber-300">
-                    The fault is still present — resolving now moves it to history anyway.
-                  </span>
-                )}
               </div>
             </form>
           ) : (
@@ -594,6 +671,7 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <span className="text-sm font-medium text-gray-100">{it.title}</span>
                 {it.actor && <span className="text-sm text-gray-300">by {it.actor}</span>}
+                {it.system && <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-gray-400">system</span>}
                 <time dateTime={it.at} className="text-xs text-gray-500" title={new Date(it.at).toLocaleString()}>
                   {formatDateTime(it.at)}
                   {formatAgo(it.at, now) ? ` · ${formatAgo(it.at, now)}` : ''}

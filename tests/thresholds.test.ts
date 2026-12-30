@@ -39,7 +39,9 @@ describe('thresholds and predictions', () => {
 
   it('elevator stuck with load: the frozen load is the limit', () => {
     const alert = at('elevator-entrapment', 40);
-    expect(alert.threshold).toEqual({ value: 42, direction: 'above', label: 'Stuck at 42 % — no change for ≥ 30 min' });
+    // Presented as "stuck" (there is no level to cross); the label says for how long, from the alert's own start.
+    expect(alert.threshold).toEqual({ value: 42, direction: 'above', kind: 'stuck', label: 'No load change for 40 min — stuck at 42 %' });
+    expect(alert.threshold!.label).not.toMatch(/above|below|limit/i);
   });
 
   it('fire, power loss, gas, water, overload and zone temperature carry their rule limit', () => {

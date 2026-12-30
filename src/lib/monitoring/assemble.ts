@@ -52,27 +52,6 @@ export function groupActions(actions: StoredAction[]): Map<string, StoredAction[
   return byAlert;
 }
 
-/**
- * Alerts that have operator history but are no longer detected (their episode
- * left the evaluation window, or the simulation that produced them was reset).
- *  - resolved → always kept, as history;
- *  - still open and from real telemetry → kept (an alarm stays open until an
- *    operator resolves it);
- *  - still open and simulated → dropped: the simulated world it belonged to is gone.
- */
-export function historicalAlertIds(detected: Alert[], actions: StoredAction[], limit = 50): string[] {
-  const live = new Set(detected.map((a) => a.id));
-  const candidates: Array<{ id: string; last: string }> = [];
-  for (const [alertId, list] of groupActions(actions)) {
-    if (live.has(alertId)) continue;
-    const resolved = deriveWorkflow(list) === 'resolved';
-    const simulated = list.some((a) => a.simulated);
-    if (!resolved && simulated) continue;
-    candidates.push({ id: alertId, last: list.reduce((m, a) => (a.createdAt > m ? a.createdAt : m), '') });
-  }
-  return candidates.sort((a, b) => b.last.localeCompare(a.last)).slice(0, limit).map((c) => c.id);
-}
-
 function lastResolveTime(alert: Alert): string {
   for (let i = alert.actions.length - 1; i >= 0; i--) {
     if (alert.actions[i].action === 'resolve') return alert.actions[i].createdAt;
@@ -94,7 +73,7 @@ export function sortAlerts(alerts: Alert[]): Alert[] {
 /**
  * @param detected   alerts from the engine for the current window
  * @param actions    every stored action of the building
- * @param snapshots  stored copies of alerts that are no longer detected (see `historicalAlertIds`)
+ * @param snapshots  stored copies of alerts that are no longer detected (listed from the registry)
  */
 export function assembleAlerts(
   building: BuildingConfig,
@@ -134,6 +113,10 @@ export function assembleAlerts(
     unacknowledged: open.filter((a) => a.workflow === 'new').length,
     sensorsTotal,
     sensorsOffline: offline.size,
+    // "Act now" versus "sign off": is the fault still present, or has it returned to normal?
+    activeCritical: open.filter((a) => a.condition === 'active' && a.severity === 'critical').length,
+    activeWarning: open.filter((a) => a.condition === 'active' && a.severity === 'warning').length,
+    awaitingResolve: open.filter((a) => a.condition === 'cleared').length,
   };
 
   // Live status: sensors whose fault is present in the telemetry right now.
