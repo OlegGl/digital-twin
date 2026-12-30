@@ -3,17 +3,39 @@
  */
 import { sql } from './db';
 import type { BuildingConfig, BuildingIndexEntry } from './buildingSchema';
+import { findBundledSensorType, getBundledBuilding, listBundledBuildings } from './bundledBuildings';
+
+// ─── Additive schema upgrades (idempotent, run once per server instance) ─────
+// Multi-structure sites add optional columns; older databases get them on the
+// first write so no manual migration step is needed.
+let schemaReady: Promise<void> | null = null;
+export function ensureSchema(): Promise<void> {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      await sql`ALTER TABLE buildings ADD COLUMN IF NOT EXISTS structures JSONB`;
+      await sql`ALTER TABLE buildings ADD COLUMN IF NOT EXISTS site JSONB`;
+      await sql`ALTER TABLE floors ADD COLUMN IF NOT EXISTS structure_id TEXT`;
+      await sql`ALTER TABLE floors ADD COLUMN IF NOT EXISTS elevation REAL`;
+    })().catch((err) => {
+      schemaReady = null;
+      throw err;
+    });
+  }
+  return schemaReady;
+}
 
 // ─── List all buildings (index) ──────────────────────────────────────────────
 export async function listBuildings(): Promise<BuildingIndexEntry[]> {
-  const rows = await sql`SELECT id, name, address, type FROM buildings ORDER BY name`;
-  return rows as BuildingIndexEntry[];
+  const rows = (await sql`SELECT id, name, address, type FROM buildings ORDER BY name`) as BuildingIndexEntry[];
+  const inDb = new Set(rows.map((r) => r.id));
+  const bundled = listBundledBuildings().filter((b) => !inDb.has(b.id));
+  return [...rows, ...bundled].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // ─── Get full building config by ID ──────────────────────────────────────────
 export async function getBuildingById(id: string): Promise<BuildingConfig | null> {
   const buildings = await sql`SELECT * FROM buildings WHERE id = ${id}`;
-  if (buildings.length === 0) return null;
+  if (buildings.length === 0) return getBundledBuilding(id);
   const b = buildings[0];
 
   const floors = await sql`SELECT * FROM floors WHERE building_id = ${id} ORDER BY sort_order`;
@@ -77,6 +99,8 @@ export async function getBuildingById(id: string): Promise<BuildingConfig | null
       height: f.height,
       outline: f.outline,
       sqft: f.sqft,
+      ...(f.structure_id ? { structureId: f.structure_id } : {}),
+      ...(f.elevation !== null && f.elevation !== undefined ? { elevation: f.elevation } : {}),
       sensors: (sensorsByFloor.get(f.id as string) || []).map((s: Record<string, unknown>) => ({
         id: s.id,
         name: s.name,
@@ -89,53 +113,77 @@ export async function getBuildingById(id: string): Promise<BuildingConfig | null
       })),
     })),
     systems,
+    ...(b.structures ? { structures: b.structures } : {}),
+    ...(b.site ? { site: b.site } : {}),
   } as BuildingConfig;
 }
 
-// ─── Save full building config (upsert — delete children, re-insert) ─────────
+// ─── Save full building config (replace building and all children atomically) ─
 export async function saveBuildingConfig(config: BuildingConfig): Promise<void> {
-  // Use the sql tagged template for each query in sequence
-  // Neon HTTP driver doesn't support traditional transactions, so we delete+insert
-  await sql`DELETE FROM buildings WHERE id = ${config.id}`;
+  await ensureSchema();
 
-  await sql`
-    INSERT INTO buildings (id, name, address, type, default_view, created_at, updated_at)
-    VALUES (${config.id}, ${config.name}, ${config.address}, ${config.type},
-            ${JSON.stringify(config.defaultView)}, ${config.createdAt}, ${config.updatedAt})
-  `;
+  const floorRows = config.floors.map((f, i) => ({
+    id: f.id, number: f.number, name: f.name, type: f.type, height: f.height,
+    outline: f.outline, sqft: f.sqft, sort_order: i,
+    structure_id: f.structureId ?? null, elevation: f.elevation ?? null,
+  }));
+  const sensorRows = config.floors.flatMap((f) =>
+    f.sensors.map((s) => ({
+      id: s.id, floor_id: f.id, name: s.name, type: s.type, position: s.position,
+      unit: s.unit, min_val: s.min, max_val: s.max, status: s.status,
+    })),
+  );
+  const systems = config.systems || [];
+  const nodeRows = systems.flatMap((sys) =>
+    sys.nodes.map((n) => ({
+      id: n.id, system_type: n.systemType, node_type: n.nodeType, name: n.name, position: n.position,
+      floor: n.floor, description: n.description, specs: n.specs, status: n.status,
+    })),
+  );
+  const pipeRows = systems.flatMap((sys) =>
+    sys.pipes.map((p) => ({
+      id: p.id, system_type: p.systemType, from_node: p.fromNode, to_node: p.toNode,
+      waypoints: p.waypoints, diameter: p.diameter, label: p.label ?? null,
+    })),
+  );
 
-  for (let i = 0; i < config.floors.length; i++) {
-    const f = config.floors[i];
-    await sql`
-      INSERT INTO floors (id, building_id, number, name, type, height, outline, sqft, sort_order)
-      VALUES (${f.id}, ${config.id}, ${f.number}, ${f.name}, ${f.type}, ${f.height},
-              ${JSON.stringify(f.outline)}, ${f.sqft}, ${i})
-    `;
-    for (const s of f.sensors) {
-      await sql`
-        INSERT INTO sensors (id, floor_id, building_id, name, type, position, unit, min_val, max_val, status)
-        VALUES (${s.id}, ${f.id}, ${config.id}, ${s.name}, ${s.type},
-                ${JSON.stringify(s.position)}, ${s.unit}, ${s.min}, ${s.max}, ${s.status})
-      `;
-    }
-  }
-
-  for (const sys of config.systems || []) {
-    for (const n of sys.nodes) {
-      await sql`
-        INSERT INTO system_nodes (id, building_id, system_type, node_type, name, position, floor, description, specs, status)
-        VALUES (${n.id}, ${config.id}, ${n.systemType}, ${n.nodeType}, ${n.name},
-                ${JSON.stringify(n.position)}, ${n.floor}, ${n.description}, ${JSON.stringify(n.specs)}, ${n.status})
-      `;
-    }
-    for (const p of sys.pipes) {
-      await sql`
-        INSERT INTO system_pipes (id, building_id, system_type, from_node, to_node, waypoints, diameter, label)
-        VALUES (${p.id}, ${config.id}, ${p.systemType}, ${p.fromNode}, ${p.toNode},
-                ${JSON.stringify(p.waypoints)}, ${p.diameter}, ${p.label || null})
-      `;
-    }
-  }
+  // One statement per table (rows travel as a JSON array) inside a single
+  // transaction: a failed save can no longer leave the building half-written,
+  // and large buildings no longer need hundreds of round trips.
+  await sql.transaction([
+    sql`DELETE FROM buildings WHERE id = ${config.id}`,
+    sql`
+      INSERT INTO buildings (id, name, address, type, default_view, created_at, updated_at, structures, site)
+      VALUES (${config.id}, ${config.name}, ${config.address}, ${config.type},
+              ${JSON.stringify(config.defaultView)}, ${config.createdAt}, ${config.updatedAt},
+              ${config.structures ? JSON.stringify(config.structures) : null}::jsonb,
+              ${config.site ? JSON.stringify(config.site) : null}::jsonb)
+    `,
+    sql`
+      INSERT INTO floors (id, building_id, number, name, type, height, outline, sqft, sort_order, structure_id, elevation)
+      SELECT r.id, ${config.id}, r.number, r.name, r.type, r.height, r.outline, r.sqft, r.sort_order, r.structure_id, r.elevation
+      FROM jsonb_to_recordset(${JSON.stringify(floorRows)}::jsonb)
+        AS r(id text, number int, name text, type text, height real, outline jsonb, sqft real, sort_order int, structure_id text, elevation real)
+    `,
+    sql`
+      INSERT INTO sensors (id, floor_id, building_id, name, type, position, unit, min_val, max_val, status)
+      SELECT r.id, r.floor_id, ${config.id}, r.name, r.type, r.position, r.unit, r.min_val, r.max_val, r.status
+      FROM jsonb_to_recordset(${JSON.stringify(sensorRows)}::jsonb)
+        AS r(id text, floor_id text, name text, type text, position jsonb, unit text, min_val real, max_val real, status text)
+    `,
+    sql`
+      INSERT INTO system_nodes (id, building_id, system_type, node_type, name, position, floor, description, specs, status)
+      SELECT r.id, ${config.id}, r.system_type, r.node_type, r.name, r.position, r.floor, r.description, r.specs, r.status
+      FROM jsonb_to_recordset(${JSON.stringify(nodeRows)}::jsonb)
+        AS r(id text, system_type text, node_type text, name text, position jsonb, floor int, description text, specs jsonb, status text)
+    `,
+    sql`
+      INSERT INTO system_pipes (id, building_id, system_type, from_node, to_node, waypoints, diameter, label)
+      SELECT r.id, ${config.id}, r.system_type, r.from_node, r.to_node, r.waypoints, r.diameter, r.label
+      FROM jsonb_to_recordset(${JSON.stringify(pipeRows)}::jsonb)
+        AS r(id text, system_type text, from_node text, to_node text, waypoints jsonb, diameter real, label text)
+    `,
+  ]);
 }
 
 // ─── Delete building ─────────────────────────────────────────────────────────
@@ -146,5 +194,5 @@ export async function deleteBuilding(id: string): Promise<void> {
 // ─── Find sensor type by ID ──────────────────────────────────────────────────
 export async function findSensorTypeById(sensorId: string): Promise<string | null> {
   const rows = await sql`SELECT type FROM sensors WHERE id = ${sensorId} LIMIT 1`;
-  return rows.length > 0 ? (rows[0].type as string) : null;
+  return rows.length > 0 ? (rows[0].type as string) : findBundledSensorType(sensorId);
 }

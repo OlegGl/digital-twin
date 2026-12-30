@@ -33,10 +33,13 @@ export default function Home() {
   // Load building config when selection changes
   useEffect(() => {
     const id = selectedId || 'cascade-commons';
+    // Ignore a response that arrives after the selection has changed again.
+    let stale = false;
     fetch(`/api/buildings/${id}`)
       .then((r) => r.ok ? r.json() : null)
-      .then((data) => setBuildingConfig(data))
-      .catch(() => setBuildingConfig(null));
+      .then((data) => { if (!stale) setBuildingConfig(data); })
+      .catch(() => { if (!stale) setBuildingConfig(null); });
+    return () => { stale = true; };
   }, [selectedId]);
 
   const toggleWireframe = useCallback(() => {
@@ -111,7 +114,7 @@ export default function Home() {
         </svg>
       </button>
 
-      {showConfig && <Configurator onClose={() => setShowConfig(false)} />}
+      {showConfig && <Configurator onClose={() => setShowConfig(false)} config={buildingConfig} />}
     </div>
   );
 }

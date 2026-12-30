@@ -11,6 +11,10 @@ import BuildingModel from './BuildingModel';
 import SensorCube from './SensorCube';
 import WireframeBuilding from './WireframeBuilding';
 import MEPSystemsLayer from './MEPSystemsLayer';
+import ConfigBuildingModel from './ConfigBuildingModel';
+
+// Cascade Commons keeps its hand-built model; every other building is extruded from its config.
+const LEGACY_MODEL_ID = 'cascade-commons';
 
 interface Props {
   onSensorSelect: (sensor: Sensor) => void;
@@ -77,41 +81,47 @@ export default function BuildingScene({
     return getMEPSystems();
   }, [buildingConfig]);
 
+  const dataDriven = !!buildingConfig && buildingConfig.id !== LEGACY_MODEL_ID;
   const camPos = buildingConfig?.defaultView?.cameraPosition || [250, 150, 250];
   const camTarget = buildingConfig?.defaultView?.cameraTarget || [0, 40, 0];
 
   return (
     <Canvas
-      camera={{ position: [camPos[0], camPos[1], camPos[2]], fov: 50, near: 1, far: 2000 }}
+      // Remount per building so the camera and controls pick up its default view.
+      key={buildingConfig?.id ?? 'default'}
+      camera={{ position: [camPos[0], camPos[1], camPos[2]], fov: 50, near: 1, far: 4000 }}
       shadows={!wireframeMode}
       className="w-full h-full"
       style={{ background: '#0a0a0f' }}
     >
       <ambientLight intensity={wireframeMode ? 0.6 : 0.35} />
       <directionalLight
-        position={[200, 300, 150]}
+        position={[240, 400, 180]}
         intensity={wireframeMode ? 0.4 : 1.2}
         castShadow={!wireframeMode}
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
-        shadow-camera-far={800}
-        shadow-camera-left={-200}
-        shadow-camera-right={200}
-        shadow-camera-top={200}
-        shadow-camera-bottom={-200}
+        shadow-camera-far={1400}
+        shadow-camera-left={-450}
+        shadow-camera-right={450}
+        shadow-camera-top={450}
+        shadow-camera-bottom={-450}
       />
       <pointLight position={[-100, 200, -100]} intensity={0.3} color="#4488ff" />
 
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.5, 0]} receiveShadow>
-        <planeGeometry args={[800, 800]} />
-        <meshStandardMaterial color="#0d0d1a" />
-      </mesh>
+      {/* In X-ray mode the ground is hidden so below-grade levels stay visible. */}
+      {!(wireframeMode && dataDriven) && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.5, 0]} receiveShadow>
+          <planeGeometry args={[2400, 2400]} />
+          <meshStandardMaterial color="#0d0d1a" />
+        </mesh>
+      )}
 
-      <gridHelper args={[800, 40, '#1a1a2e', '#111122']} position={[0, 0, 0]} />
+      <gridHelper args={[1600, 80, '#1a1a2e', '#111122']} position={[0, -0.45, 0]} />
 
       {wireframeMode ? (
         <>
-          <WireframeBuilding />
+          {dataDriven ? <ConfigBuildingModel config={buildingConfig} wireframe /> : <WireframeBuilding />}
           <MEPSystemsLayer
             visibleSystems={visibleSystems}
             onNodeSelect={onNodeSelect}
@@ -120,7 +130,7 @@ export default function BuildingScene({
         </>
       ) : (
         <>
-          <BuildingModel />
+          {dataDriven ? <ConfigBuildingModel config={buildingConfig} /> : <BuildingModel />}
           {allSensors.map((sensor) => (
             <SensorCube key={sensor.id} sensor={sensor} onClick={onSensorSelect} />
           ))}
@@ -132,7 +142,7 @@ export default function BuildingScene({
         enableZoom
         enableRotate
         minDistance={20}
-        maxDistance={600}
+        maxDistance={1100}
         maxPolarAngle={Math.PI / 2.1}
         target={[camTarget[0], camTarget[1], camTarget[2]]}
       />

@@ -361,10 +361,13 @@ export default function Dashboard() {
   // Load building
   useEffect(() => {
     const id = selectedId || 'cascade-commons';
+    // Ignore a response that arrives after the selection has changed again.
+    let stale = false;
     fetch(`/api/buildings/${id}`)
       .then((r) => r.ok ? r.json() : null)
-      .then(setBuilding)
-      .catch(() => setBuilding(null));
+      .then((data) => { if (!stale) setBuilding(data); })
+      .catch(() => { if (!stale) setBuilding(null); });
+    return () => { stale = true; };
   }, [selectedId]);
 
   const allSensors = useMemo(() =>

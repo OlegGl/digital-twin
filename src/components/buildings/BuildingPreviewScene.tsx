@@ -6,52 +6,12 @@ import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { SensorType, SENSOR_COLORS } from '@/types';
 import type { BuildingConfig, SystemPipeConfig } from '@/lib/buildingSchema';
+import ConfigBuildingModel from '@/components/building/ConfigBuildingModel';
 
 interface Props {
   config: BuildingConfig;
   wireframe: boolean;
   visibleSystems: Set<SensorType>;
-}
-
-function FloorMesh({ outline, yBase, height, wireframe }: {
-  outline: [number, number][];
-  yBase: number;
-  height: number;
-  wireframe: boolean;
-}) {
-  const shape = useMemo(() => {
-    const s = new THREE.Shape();
-    if (outline.length < 3) return s;
-    s.moveTo(outline[0][0], outline[0][1]);
-    for (let i = 1; i < outline.length; i++) {
-      s.lineTo(outline[i][0], outline[i][1]);
-    }
-    s.closePath();
-    return s;
-  }, [outline]);
-
-  const geometry = useMemo(() => {
-    const settings = { steps: 1, depth: height, bevelEnabled: false };
-    return new THREE.ExtrudeGeometry(shape, settings);
-  }, [shape, height]);
-
-  // ExtrudeGeometry extrudes along Z; rotate so it goes along Y
-  return (
-    <group position={[0, yBase, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-      <mesh geometry={geometry}>
-        {wireframe ? (
-          <meshBasicMaterial color="#6688aa" transparent opacity={0.04} side={THREE.DoubleSide} depthWrite={false} />
-        ) : (
-          <meshStandardMaterial color="#8a8578" metalness={0.1} roughness={0.9} />
-        )}
-      </mesh>
-      {wireframe && (
-        <lineSegments geometry={new THREE.EdgesGeometry(geometry)}>
-          <lineBasicMaterial color="#4a6a8a" transparent opacity={0.35} />
-        </lineSegments>
-      )}
-    </group>
-  );
 }
 
 function PipeSegment3D({ pipe, allNodes }: { pipe: SystemPipeConfig; allNodes: BuildingConfig['systems'][0]['nodes'] }) {
@@ -115,15 +75,6 @@ export default function BuildingPreviewScene({ config, wireframe, visibleSystems
   const camPos = config.defaultView.cameraPosition;
   const camTarget = config.defaultView.cameraTarget;
 
-  // Compute floor Y bases by stacking heights
-  const sortedFloors = [...config.floors].sort((a, b) => a.number - b.number);
-  const floorYBases: Record<string, number> = {};
-  let currentY = 0;
-  sortedFloors.forEach((f) => {
-    floorYBases[f.id] = currentY;
-    currentY += f.height;
-  });
-
   const allNodes = config.systems.flatMap((s) => s.nodes);
   const visiblePipes = config.systems
     .filter((s) => visibleSystems.has(s.type))
@@ -134,7 +85,7 @@ export default function BuildingPreviewScene({ config, wireframe, visibleSystems
 
   return (
     <Canvas
-      camera={{ position: [camPos[0], camPos[1], camPos[2]], fov: 50, near: 1, far: 2000 }}
+      camera={{ position: [camPos[0], camPos[1], camPos[2]], fov: 50, near: 1, far: 4000 }}
       shadows={!wireframe}
       style={{ background: '#0a0a0f' }}
     >
@@ -148,16 +99,7 @@ export default function BuildingPreviewScene({ config, wireframe, visibleSystems
       </mesh>
       <gridHelper args={[800, 40, '#1a1a2e', '#111122']} />
 
-      {/* Floor meshes */}
-      {sortedFloors.map((f) => (
-        <FloorMesh
-          key={f.id}
-          outline={f.outline}
-          yBase={floorYBases[f.id]}
-          height={f.height}
-          wireframe={wireframe}
-        />
-      ))}
+      <ConfigBuildingModel config={config} wireframe={wireframe} showLabels={false} />
 
       {/* MEP nodes */}
       {wireframe && visibleNodes.map((node) => (

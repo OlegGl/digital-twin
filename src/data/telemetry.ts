@@ -20,6 +20,12 @@ function seededRandom(seed: number): () => number {
   };
 }
 
+// Commercial load profile: Cascade Commons' ground-floor grocer (`s1-…`) and the
+// retail, grocery, hotel and garage zones of 2200 Westlake (`w22-<zone>-…`).
+export function isCommercialSensor(sensorId: string): boolean {
+  return sensorId.startsWith('s1-') || /^w22-(wfm|rtl|htl|gar)-/.test(sensorId);
+}
+
 function hourOfDay(ts: number): number {
   return new Date(ts).getUTCHours();
 }
@@ -53,8 +59,8 @@ export function generateTelemetry(
         break;
       }
       case SensorType.ELECTRICAL: {
-        // Check if commercial (Safeway) based on sensor ID
-        const isCommercial = sensorId.startsWith('s1-');
+        // Commercial (grocer / retail / hotel) vs residential load profile
+        const isCommercial = isCommercialSensor(sensorId);
         if (isCommercial) {
           // Safeway: high 6am-11pm (~150-300kW), low overnight (~50kW)
           const open = hour >= 6 && hour <= 23;
@@ -70,7 +76,7 @@ export function generateTelemetry(
         break;
       }
       case SensorType.WATER: {
-        const isCommercial = sensorId.startsWith('s1-');
+        const isCommercial = isCommercialSensor(sensorId);
         if (isCommercial) {
           const open = hour >= 6 && hour <= 23;
           value = open ? 8 + noise * 6 : 0.5 + noise * 1;
