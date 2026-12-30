@@ -5,7 +5,6 @@
 import { expect, test } from '@playwright/test';
 import { SCENARIOS } from '../src/lib/monitoring/scenarios';
 import {
-  CASCADE,
   WESTLAKE,
   AlertsPage,
   Simulator,
@@ -17,7 +16,7 @@ import {
 } from './helpers';
 
 test.describe('healthy baseline — no scenario running', () => {
-  for (const buildingId of [WESTLAKE, CASCADE]) {
+  for (const buildingId of [WESTLAKE]) {
     test(`${buildingId}: no open alerts, dashboard counts 0, all sensors online, every structure ok`, async ({ page }) => {
       await selectBuilding(page, buildingId);
       const alerts = new AlertsPage(page);

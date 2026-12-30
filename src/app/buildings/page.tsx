@@ -204,7 +204,7 @@ export default function BuildingsPage() {
             <input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="e.g. Cascade Commons"
+              placeholder="e.g. Harbor Steps"
               className="w-full px-3 py-2.5 min-h-[44px] bg-[#0a0a12] border border-gray-700 rounded-lg text-white text-sm mb-4 focus:outline-none focus:border-blue-500"
               autoFocus
               onKeyDown={(e) => e.key === 'Enter' && handleCreate()}

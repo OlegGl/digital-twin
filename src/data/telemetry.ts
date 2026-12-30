@@ -48,7 +48,7 @@ function mulberryFirst(seed: number): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-// Commercial load profile: Cascade Commons' ground-floor grocer (`s1-…`) and the
+// Commercial load profile: the legacy demo's ground-floor grocer (`s1-…`) and the
 // retail, grocery, hotel and garage zones of 2200 Westlake (`w22-<zone>-…`).
 export function isCommercialSensor(sensorId: string): boolean {
   return sensorId.startsWith('s1-') || /^w22-(wfm|rtl|htl|gar)-/.test(sensorId);

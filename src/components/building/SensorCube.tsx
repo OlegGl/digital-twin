@@ -6,6 +6,7 @@ import { Html, Line } from '@react-three/drei';
 import * as THREE from 'three';
 import { Sensor, SENSOR_COLORS, SENSOR_LABELS } from '@/types';
 import type { SensorLiveStatus } from './sceneData';
+import { formatValue, statusLabel } from '@/components/monitoring/format';
 
 interface Props {
   sensor: Sensor;
@@ -22,6 +23,8 @@ interface Props {
   leaderTop?: number;
   /** Why the point cannot be seen directly, e.g. "Below grade". Shown on the label. */
   hiddenNote?: string;
+  /** Latest reading (null = offline, undefined = not known yet), shown on hover. */
+  liveValue?: number | null;
 }
 
 const ALARM_COLOR: Record<Exclude<SensorLiveStatus, 'normal'>, string> = {
@@ -34,7 +37,7 @@ const SELECTION_EDGES = new THREE.EdgesGeometry(new THREE.BoxGeometry(5, 5, 5));
 // Never intercept pointer events on decorative meshes.
 const noRaycast = () => null;
 
-export default function SensorCube({ sensor, onClick, status = 'normal', selected = false, breadcrumb, leaderTop, hiddenNote }: Props) {
+export default function SensorCube({ sensor, onClick, status = 'normal', selected = false, breadcrumb, leaderTop, hiddenNote, liveValue }: Props) {
   const [hovered, setHovered] = useState(false);
   const meshRef = useRef<THREE.Mesh>(null);
   const materialRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -102,11 +105,25 @@ export default function SensorCube({ sensor, onClick, status = 'normal', selecte
           depthTest={!prominent}
           transparent={prominent}
         />
-        {hovered && !prominent && (
-          <Html distanceFactor={150} zIndexRange={[15, 0]} style={{ pointerEvents: 'none' }}>
-            <div className="bg-[#111118]/95 border border-gray-700 rounded px-2.5 py-1.5 text-xs whitespace-nowrap backdrop-blur-sm">
+        {hovered && (
+          // Fixed screen size (no distanceFactor): readable at any zoom.
+          <Html zIndexRange={[16, 0]} style={{ pointerEvents: 'none', transform: 'translate(14px, -50%)' }}>
+            <div
+              data-testid="sensor-tooltip"
+              className="rounded border border-gray-700 bg-[#111118]/95 px-2.5 py-1.5 text-xs whitespace-nowrap shadow-lg backdrop-blur-sm"
+            >
               <div className="font-medium text-white">{sensor.name}</div>
-              <div className="text-gray-400 text-[10px]">{SENSOR_LABELS[sensor.type]}</div>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
+                {liveValue !== undefined && (
+                  <span className={`font-semibold tabular-nums ${status === 'alert' ? 'text-red-300' : status === 'warning' ? 'text-amber-300' : 'text-gray-100'}`}>
+                    {liveValue === null ? 'Offline' : formatValue(liveValue, sensor.unit)}
+                  </span>
+                )}
+                <span className={status === 'alert' ? 'text-red-300' : status === 'warning' ? 'text-amber-300' : 'text-green-400'}>
+                  {statusLabel(status)}
+                </span>
+                <span className="text-gray-500">· {SENSOR_LABELS[sensor.type]}</span>
+              </div>
             </div>
           </Html>
         )}
