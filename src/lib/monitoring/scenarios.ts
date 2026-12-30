@@ -97,6 +97,30 @@ export function parseSimulation(raw: string | undefined | null): SimulationState
   }
 }
 
+/** Parse the `dt_sim_hist` cookie: run ids of earlier runs (see SIM_HISTORY_COOKIE). */
+export function parseSimulationHistory(raw: string | undefined | null): string[] {
+  if (!raw) return [];
+  let text = raw;
+  try {
+    text = decodeURIComponent(raw);
+  } catch {
+    return [];
+  }
+  return text
+    .split(',')
+    .filter((id) => /^[a-z0-9-]{1,32}$/.test(id))
+    .slice(-40);
+}
+
+/** Append run ids to the history (deduplicated, newest last, capped at 40). */
+export function addToSimulationHistory(history: string[], runIds: (string | undefined)[]): string[] {
+  const next = [...history];
+  for (const id of runIds) {
+    if (id && /^[a-z0-9-]{1,32}$/.test(id) && !next.includes(id)) next.push(id);
+  }
+  return next.slice(-40);
+}
+
 export function serializeSimulation(state: SimulationState): string {
   return encodeURIComponent(JSON.stringify(state));
 }

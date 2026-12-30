@@ -242,8 +242,8 @@ type SensorSpec = [type: SensorType, name: string, min: number, max: number, at?
 const T = SensorType;
 // Comfort zones alarm outside 62–80°F; plant and cold-storage points carry their own limits.
 const hvac = (name: string, at?: Pt): SensorSpec => [T.HVAC, name, 60, 85, at, { role: 'zone-temp', alarm: { low: 62, high: 80 } }];
-const temp = (name: string, min: number, max: number, role: NonNullable<Extra['role']>, alarm?: Extra['alarm']): SensorSpec =>
-  [T.HVAC, name, min, max, undefined, { role, ...(alarm ? { alarm } : {}) }];
+const temp = (name: string, min: number, max: number, role: NonNullable<Extra['role']>, alarm?: Extra['alarm'], at?: Pt): SensorSpec =>
+  [T.HVAC, name, min, max, at, { role, ...(alarm ? { alarm } : {}) }];
 const elecC = (name: string, max = 400, at?: Pt): SensorSpec => [T.ELECTRICAL, name, 0, max, at];
 const elecR = (name: string, at?: Pt): SensorSpec => [T.ELECTRICAL, name, 0, 40, at];
 const fire = (name: string, at?: Pt): SensorSpec => [T.FIRE, name, 0, 1, at];
@@ -289,8 +289,9 @@ specs.push({
   sensors: [
     hvac('Produce'), hvac('Prepared Foods & Hot Bar'), hvac('Bakery'), hvac('Meat & Seafood'), hvac('Grocery Aisles'),
     hvac('Checkout & Self-Checkout'), hvac('Coffee & Juice Bar'), hvac('Receiving Dock'),
-    temp('Walk-In Freezer', -12, 2, 'cold-storage', { high: 5 }), temp('Frozen Foods Case Line-Up', -10, 4, 'cold-storage', { high: 8 }),
-    temp('Dairy & Deli Cooler', 32, 42, 'cold-storage', { high: 41 }), temp('Meat & Seafood Walk-In Cooler', 30, 40, 'cold-storage', { high: 41 }),
+    // Cold storage sits in the back of house under the hotel's west wing (the corner the store is entered from).
+    temp('Walk-In Freezer', -12, 2, 'cold-storage', { high: 5 }, [-125, 142]), temp('Frozen Foods Case Line-Up', -10, 4, 'cold-storage', { high: 8 }, [-100, 118]),
+    temp('Dairy & Deli Cooler', 32, 42, 'cold-storage', { high: 41 }, [-70, 140]), temp('Meat & Seafood Walk-In Cooler', 30, 40, 'cold-storage', { high: 41 }, [-40, 122]),
     elecC('Whole Foods Main Service'), elecC('Refrigeration Rack A (medium temp)', 250), elecC('Refrigeration Rack B (low temp)', 250),
     elecC('Sales Floor Lighting Panel', 100), elecC('Kitchen & Bakery Panel', 150),
     fire('Sprinkler Riser Flow'), fire('Kitchen Hood Suppression'), fire('Smoke Detection — Sales Floor'), fire('Smoke Detection — Back of House'), fire('Pull Station — Westlake Entry'),

@@ -32,24 +32,52 @@ export function readableScopes(buildingId: string, simulation: SimulationState):
 }
 
 /**
- * Where an action on this alert is stored: the run id of the scenario run (in
- * the requester's simulation) that targets the alert's sensor and overlaps the
- * alert's episode — otherwise the shared scope.
+ * The scenario run (in the requester's simulation) that targets a sensor —
+ * the most recently started one, should there be several.
  */
-export function alertScope(
-  alert: Pick<Alert, 'buildingId' | 'sensorId' | 'startedAt' | 'clearedAt'>,
-  simulation: SimulationState,
-  now: number,
-): string {
-  const episodeStart = new Date(alert.startedAt).getTime();
-  const episodeEnd = alert.clearedAt ? new Date(alert.clearedAt).getTime() : now;
+export function runForSensor(buildingId: string, sensorId: string, simulation: SimulationState): ScenarioRun | undefined {
+  let latest: ScenarioRun | undefined;
   for (const scenario of SCENARIOS) {
     const run = simulation[scenario.id];
-    if (!run || scenario.buildingId !== alert.buildingId || scenario.sensorId !== alert.sensorId) continue;
-    const runEnd = run.endedAt ?? Infinity;
-    if (episodeStart <= runEnd && episodeEnd >= run.startedAt) return runScope(run);
+    if (!run || scenario.buildingId !== buildingId || scenario.sensorId !== sensorId) continue;
+    if (!latest || run.startedAt > latest.startedAt) latest = run;
   }
-  return SHARED_SCOPE;
+  return latest;
+}
+
+/**
+ * Where an alert and the actions on it are stored: an alert on a sensor that
+ * is the target of ANY scenario run in the requester's simulation belongs to
+ * that run — whether or not the run overlaps the alert's episode (the run's
+ * data can raise alerts long after it ended, e.g. through the baseline).
+ * Otherwise the shared scope; the caller must still refuse to write an alert
+ * on a sensor without real readings there (see `sensorScope`).
+ */
+export function alertScope(
+  alert: Pick<Alert, 'buildingId' | 'sensorId'>,
+  simulation: SimulationState,
+  /** Kept for callers of the earlier signature; the scope no longer depends on time. */
+  now?: number,
+): string {
+  void now;
+  const run = runForSensor(alert.buildingId, alert.sensorId, simulation);
+  return run ? runScope(run) : SHARED_SCOPE;
+}
+
+/**
+ * Scope for anything recorded about a sensor, or `null` when nothing may be
+ * recorded: a sensor that is neither simulated by the requester nor on real
+ * readings has no business in the shared scope.
+ */
+export function sensorScope(
+  buildingId: string,
+  sensorId: string,
+  simulation: SimulationState,
+  realSensorIds: ReadonlySet<string>,
+): string | null {
+  const run = runForSensor(buildingId, sensorId, simulation);
+  if (run) return runScope(run);
+  return realSensorIds.has(sensorId) ? SHARED_SCOPE : null;
 }
 
 /**

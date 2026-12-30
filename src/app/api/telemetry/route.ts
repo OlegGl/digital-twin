@@ -2,16 +2,20 @@ import { NextRequest, NextResponse } from 'next/server';
 import { generateTelemetry } from '@/data/telemetry';
 import { SensorType } from '@/types';
 import { findSensorMetaById } from '@/lib/dbQueries';
+import { findBundledSensor } from '@/lib/bundledBuildings';
 import { parseSimulation } from '@/lib/monitoring/scenarios';
 import { SIM_COOKIE } from '@/lib/monitoring/types';
 import { sql } from '@/lib/db';
+
+/** Most points one response may carry; longer ranges are served at a coarser interval. */
+const MAX_POINTS = 5000;
+const MAX_RANGE_MS = 366 * 24 * 3_600_000;
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const sensorId = params.get('sensorId');
   const from = params.get('from');
   const to = params.get('to');
-  const interval = parseInt(params.get('interval') || '15', 10);
 
   if (!sensorId || !from || !to) {
     return NextResponse.json(
@@ -19,34 +23,56 @@ export async function GET(request: NextRequest) {
       { status: 400 },
     );
   }
+  const fromMs = new Date(from).getTime();
+  const toMs = new Date(to).getTime();
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs)) {
+    return NextResponse.json({ error: 'from and to must be valid dates (ISO 8601)' }, { status: 400 });
+  }
+  if (toMs < fromMs) {
+    return NextResponse.json({ error: 'to must not be before from' }, { status: 400 });
+  }
+  if (toMs - fromMs > MAX_RANGE_MS) {
+    return NextResponse.json({ error: 'Range too long: at most 366 days' }, { status: 400 });
+  }
+  const requested = Number(params.get('interval') ?? '15');
+  if (params.get('interval') !== null && !(Number.isFinite(requested) && requested > 0)) {
+    return NextResponse.json({ error: 'interval must be a positive number of minutes' }, { status: 400 });
+  }
+  // Never generate more than MAX_POINTS points: widen the interval instead.
+  const interval = Math.max(requested, Math.ceil((toMs - fromMs) / 60_000 / (MAX_POINTS - 1)));
+  const fromIso = new Date(fromMs).toISOString();
+  const toIso = new Date(toMs).toISOString();
 
-  const sensor = await findSensorMetaById(sensorId);
+  // The database is the source of truth for sensors, but bundled demo
+  // buildings must keep working when it is unreachable.
+  let sensor: Awaited<ReturnType<typeof findSensorMetaById>>;
+  try {
+    sensor = await findSensorMetaById(sensorId);
+  } catch (err) {
+    console.error('GET /api/telemetry: sensor lookup failed, trying bundled buildings:', err);
+    const bundled = findBundledSensor(sensorId);
+    sensor = bundled
+      ? { type: bundled.type, min: bundled.min, max: bundled.max, ...(bundled.role ? { role: bundled.role } : {}), ...(bundled.alarm ? { alarm: bundled.alarm } : {}) }
+      : null;
+  }
   if (!sensor) {
     return NextResponse.json({ error: 'Sensor not found' }, { status: 404 });
   }
 
   // Try real data first
   try {
-    const realData = await fetchRealTelemetry(sensorId, from, to);
+    const realData = await fetchRealTelemetry(sensorId, fromIso, toIso);
     if (realData.length > 0) {
-      return NextResponse.json(realData);
+      return NextResponse.json(realData.length > MAX_POINTS ? realData.slice(realData.length - MAX_POINTS) : realData);
     }
   } catch {
-    // Fall through to fake data if hypertable doesn't exist yet or query fails
+    // Fall through to synthetic data if the hypertable doesn't exist yet or the query fails
   }
 
   // Fallback to synthetic telemetry: shaped by the sensor's range / rating, with
   // any running fault scenario (simulation cookie) applied on top.
   const simulation = parseSimulation(request.cookies.get(SIM_COOKIE)?.value);
-  const data = generateTelemetry(
-    sensorId,
-    sensor.type as SensorType,
-    from,
-    to,
-    Number.isFinite(interval) && interval > 0 ? interval : 15,
-    sensor,
-    simulation,
-  );
+  const data = generateTelemetry(sensorId, sensor.type as SensorType, fromIso, toIso, interval, sensor, simulation);
   return NextResponse.json(data);
 }
 

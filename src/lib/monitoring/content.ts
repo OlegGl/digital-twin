@@ -43,10 +43,6 @@ export function formatDuration(ms: number): string {
   return hours % 24 ? `${days} d ${hours % 24} h` : `${days} d`;
 }
 
-function clock(ts: number): string {
-  return `${new Date(ts).toISOString().slice(11, 16)} UTC`;
-}
-
 function steps(faultType: FaultType, texts: string[]): RunbookStep[] {
   return texts.map((text, i) => ({ id: `${faultType}-${i + 1}`, text }));
 }
@@ -62,7 +58,10 @@ export function describeAlert(ctx: DetectionContext): AlertText {
   const active = episode.clearIdx === null;
   const lastIdx = series.count - 1;
   const endIdx = episode.clearIdx ?? lastIdx;
-  const duration = formatDuration(timeOf(endIdx) - timeOf(episode.startIdx));
+  // Texts carry durations only — never clock times: the UI renders timestamps in the reader's own time zone.
+  const duration = formatDuration(timeOf(endIdx) - ctx.startedAt);
+  /** "25 min" — how long after the episode began sample i was. */
+  const after = (i: number) => formatDuration(Math.max(0, timeOf(i) - ctx.startedAt));
   const u = (v: number) => withUnit(v, unit);
   const now = currentValue === null ? 'no reading' : u(currentValue);
 
@@ -79,7 +78,6 @@ export function describeAlert(ctx: DetectionContext): AlertText {
   }
   const lastValue = Number.isNaN(values[episode.lastIdx]) ? peak : values[episode.lastIdx];
   const critical = episode.severity === 'critical';
-  const since = clock(timeOf(episode.startIdx));
   const max = sensor.max;
 
   switch (ctx.faultType) {
@@ -93,14 +91,14 @@ export function describeAlert(ctx: DetectionContext): AlertText {
       const side = hot ? 'above' : 'below';
       const rate = trendPerHour(values, episode.lastIdx, 6, series.step);
       const evidence = [
-        `${samples} consecutive 5-minute samples ${side} the ${u(limit)} ${hot ? 'high' : 'low'} limit since ${since} (rule: sustained 30 min).`,
+        `${hot ? 'Above' : 'Below'} the ${u(limit)} ${hot ? 'high' : 'low'} limit for ${duration} (rule: sustained 30 min).`,
         `${hot ? 'Peak' : 'Lowest'} ${u(extreme)} — ${u(Math.abs(extreme - limit))} beyond the limit. Latest reading ${now}.`,
       ];
       if (active && Number.isFinite(rate) && Math.abs(rate) >= 0.5) {
         evidence.push(`Trend over the last 30 min: ${rate > 0 ? '+' : '−'}${num(Math.abs(rate))} ${unit}/h.`);
       }
       if (episode.fired.critical !== undefined) {
-        evidence.push(`At least ${RULES.zoneTemp.criticalBeyond} ${unit} beyond the limit for 30 min — escalated to critical at ${clock(timeOf(episode.fired.critical))}.`);
+        evidence.push(`At least ${RULES.zoneTemp.criticalBeyond} ${unit} beyond the limit for 30 min — escalated to critical ${after(episode.fired.critical)} after it began.`);
       }
       return {
         title: `${name} ${hot ? 'overheating' : 'too cold'} — zone temperature ${side} limit`,
@@ -138,17 +136,17 @@ export function describeAlert(ctx: DetectionContext): AlertText {
       const base = baseline(episode.detectIdx);
       const evidence: string[] = [];
       if (episode.fired.predicted !== undefined && Number.isFinite(base)) {
-        evidence.push(`Warming detected at ${clock(timeOf(episode.fired.predicted))}: ${u(values[episode.fired.predicted])} against a normal ${u(base)} at this time of day (rule: ≥ 2 ${unit} above baseline and trending to the limit within 2 h).`);
+        evidence.push(`Warming detected: ${u(values[episode.fired.predicted])} against a normal ${u(base)} at this time of day (rule: ≥ 2 ${unit} above baseline and trending to the limit within 2 h).`);
       }
       if (breached) {
-        evidence.push(`Above the ${u(high)} high limit for 15 min — critical since ${clock(timeOf(episode.fired.critical))}. Peak ${u(peak)}.`);
+        evidence.push(`Above the ${u(high)} high limit for 15 min — critical ${after(episode.fired.critical)} after the warming began. Peak ${u(peak)}.`);
       }
       if (active && Number.isFinite(rate) && rate > 0) evidence.push(`Rising ${num(rate)} ${unit} per hour over the last 30 min. Latest reading ${now}.`);
       else evidence.push(`Peak ${u(peak)}; latest reading ${now}.`);
 
       let prediction: AlertPrediction | undefined;
       if (active && !breached && lastValue <= high) {
-        const projection = projectBreach(values, episode.lastIdx, RULES.refrigeration.trendSamples, series.step, 3, high);
+        const projection = projectBreach(values, episode.lastIdx, RULES.refrigeration.trendSamples, series.step, 3, high, baseline);
         const slope = projection?.slopePerHour ?? rate;
         if (slope > 0) {
           const aheadMs = projection?.aheadMs ?? Math.max(0, ((high - lastValue) / slope) * 3_600_000);
@@ -196,12 +194,12 @@ export function describeAlert(ctx: DetectionContext): AlertText {
       if (Number.isFinite(trend)) {
         evidence.push(`Least-squares trend over the last 6 h: ${trend >= 0 ? '+' : '−'}${Math.abs(trend).toFixed(2)} ${unit}/h (rule: ≥ ${RULES.chiller.minSlopePerHour} ${unit}/h and reaching the limit within 24 h).`);
       }
-      evidence.push(`Drift first flagged at ${clock(timeOf(episode.detectIdx))}; the temperature has risen ${u(Math.max(0, peak - trough))} during this episode.`);
-      if (breached) evidence.push(`Above the ${u(high)} high limit for 30 min — critical since ${clock(timeOf(episode.fired.critical))}.`);
+      evidence.push(`The temperature has risen ${u(Math.max(0, peak - trough))} since the drift was first flagged ${formatDuration(Math.max(0, timeOf(endIdx) - ctx.detectedAt))} ago.`);
+      if (breached) evidence.push(`Above the ${u(high)} high limit for 30 min — critical ${after(episode.fired.critical)} after the drift began.`);
 
       let prediction: AlertPrediction | undefined;
       if (active && !breached && lastValue <= high) {
-        const projection = projectBreach(values, episode.lastIdx, window, series.step, 12, high);
+        const projection = projectBreach(values, episode.lastIdx, window, series.step, 12, high, baseline);
         const slope = projection?.slopePerHour ?? trend;
         if (slope > 0) {
           const aheadMs = projection?.aheadMs ?? Math.max(0, ((high - lastValue) / slope) * 3_600_000);
@@ -210,7 +208,7 @@ export function describeAlert(ctx: DetectionContext): AlertText {
             threshold: high,
             label: `Projected to exceed ${u(high)} in ${formatDuration(aheadMs)}`,
           };
-          evidence.push(`Rate since the drift began, daily pattern removed: +${slope.toFixed(2)} ${unit}/h, which reaches ${u(high)} at about ${clock(timeOf(episode.lastIdx) + aheadMs)}.`);
+          evidence.push(`Rate since the drift began, daily pattern removed: +${slope.toFixed(2)} ${unit}/h, which reaches ${u(high)} in about ${formatDuration(aheadMs)}.`);
         }
       }
       return {
@@ -245,12 +243,12 @@ export function describeAlert(ctx: DetectionContext): AlertText {
       const baseAtDetect = baseline(refIdx);
       const evidence: string[] = [];
       if (episode.fired.warning !== undefined && Number.isFinite(baseAtDetect)) {
-        evidence.push(`Flow has been at least ${RULES.waterLeak.aboveBaseline} ${unit} above the same time yesterday for ${samples} consecutive samples since ${since} (rule: sustained 60 min).`);
+        evidence.push(`Flow has been at least ${RULES.waterLeak.aboveBaseline} ${unit} above normal for this time of day for ${duration} (rule: sustained 60 min).`);
       }
       if (Number.isFinite(base)) {
         evidence.push(`Latest ${u(lastValue)} against a baseline of ${u(base)} — ${u(Math.max(0, lastValue - base))} of unexplained flow, about ${num(Math.max(0, lastValue - base) * 60)} gallons per hour.`);
       }
-      if (burst) evidence.push(`Flow at or above ${u(burstLimit)} (90 % of the ${u(max)} rating) for 10 min — burst, critical since ${clock(timeOf(episode.fired.critical))}.`);
+      if (burst) evidence.push(`Flow at or above ${u(burstLimit)} (90 % of the ${u(max)} rating) for 10 min — burst, critical ${after(episode.fired.critical)} after the extra flow began.`);
       evidence.push(`Peak ${u(peak)} during the episode.`);
       const threshold: AlertThreshold = burst || !Number.isFinite(base)
         ? { value: burstLimit, direction: 'above', label: `Burst limit ${u(burstLimit)} (90 % of rating)` }
@@ -287,12 +285,12 @@ export function describeAlert(ctx: DetectionContext): AlertText {
       const critLimit = RULES.overload.criticalFraction * max;
       const pct = (v: number) => `${num((v / max) * 100)} %`;
       const evidence = [
-        `Load at or above ${u(warnLimit)} (80 % of the ${u(max)} rating) for ${samples} consecutive samples since ${since} (rule: sustained 30 min).`,
+        `Load at or above ${u(warnLimit)} (80 % of the ${u(max)} rating) for ${duration} (rule: sustained 30 min).`,
         `Latest ${u(lastValue)} = ${pct(lastValue)} of rating; peak ${u(peak)} (${pct(peak)}).`,
       ];
       const base = baseline(episode.lastIdx);
       if (Number.isFinite(base)) evidence.push(`Same time yesterday the panel carried ${u(base)} (${pct(base)}).`);
-      if (critical) evidence.push(`At or above ${u(critLimit)} (95 % of rating) for 10 min — critical since ${clock(timeOf(episode.fired.critical))}; a trip is imminent.`);
+      if (critical) evidence.push(`At or above ${u(critLimit)} (95 % of rating) for 10 min — critical ${after(episode.fired.critical)} after the overload began; a trip is imminent.`);
       return {
         title: `${name} overloaded — ${pct(active ? lastValue : peak)} of rating`,
         summary: !active
@@ -327,7 +325,7 @@ export function describeAlert(ctx: DetectionContext): AlertText {
           ? `${name} is reading ${now}${Number.isFinite(base) ? ` where it normally carries about ${u(base)}` : ''}; it has been dead for ${duration}.`
           : `${name} was without power for ${duration} and is back at ${now}; check that everything it feeds restarted.`,
         evidence: [
-          `Load at or below ${u(dead)} (2 % of the ${u(max)} rating) since ${since} (rule: sustained 10 min).`,
+          `Load at or below ${u(dead)} (2 % of the ${u(max)} rating) for ${duration} (rule: sustained 10 min).`,
           Number.isFinite(base)
             ? `Normal load at this time of day is ${u(base)} (${num((base / max) * 100)} % of rating), so this is not an idle panel.`
             : 'The panel normally carries load at this time of day.',
@@ -348,19 +346,19 @@ export function describeAlert(ctx: DetectionContext): AlertText {
     // ── 7. Sensor offline ──────────────────────────────────────────────────
     case 'sensor-offline': {
       const lifeSafety = sensor.type === SensorType.FIRE;
-      const lastGood = timeOf(episode.startIdx - 1);
-      const gap = formatDuration(timeOf(endIdx) - lastGood);
+      // Silence is counted from the last good sample, one step before the first missing one.
+      const gap = formatDuration(timeOf(endIdx) - (ctx.startedAt - series.step));
       return {
         title: `${name} offline — no data`,
         summary: active
           ? `${name} has not reported for ${gap}${lifeSafety ? ' — this is a life-safety point, so the area it covers is unmonitored' : ''}.`
           : `${name} stopped reporting for ${gap} and is back online (${now}).`,
         evidence: [
-          `Last sample received at ${clock(lastGood)}; ${episode.lastIdx - episode.startIdx + 1} consecutive 5-minute samples missing (rule: no data for 15 min).`,
+          `No sample for ${gap} (rule: no data for 15 min).`,
           ...(episode.fired.critical !== undefined
-            ? [`Fire / life-safety point silent for 60 min — escalated to critical at ${clock(timeOf(episode.fired.critical))}.`]
+            ? [`Fire / life-safety point silent for 60 min — escalated to critical.`]
             : []),
-          active ? 'No other rule can be evaluated for this point until data returns.' : `Reporting resumed at ${clock(timeOf(endIdx))}.`,
+          active ? 'No other rule can be evaluated for this point until data returns.' : 'Reporting has resumed.',
         ],
         impact: lifeSafety
           ? `${name} (${where}) is a fire / life-safety point. While it is silent an alarm condition there would not be seen here — treat it as a system impairment.`
@@ -388,10 +386,10 @@ export function describeAlert(ctx: DetectionContext): AlertText {
       return {
         title: `${name} in alarm — ${sprinkler ? 'sprinkler water flow' : 'fire alarm'}`,
         summary: active
-          ? `${name} went into alarm at ${since} and is still in alarm — treat as a real fire on ${floor.name} until the fire department says otherwise.`
+          ? `${name} has been in alarm for ${duration} — treat as a real fire on ${floor.name} until the fire department says otherwise.`
           : `${name} was in alarm for ${duration} and has returned to normal; the system must be inspected and reset by the fire-alarm contractor.`,
         evidence: [
-          `Alarm state (value ≥ 1) first seen at ${since}; no delay is applied to fire points.`,
+          `Alarm state (value ≥ 1) for ${duration}; no delay is applied to fire points.`,
           `${samples} sample${samples === 1 ? '' : 's'} in alarm${active ? ' so far' : ''}. Latest reading ${now}.`,
           sprinkler
             ? 'A water-flow switch only operates when water is moving in the sprinkler pipe: an open head, a broken pipe or a drain valve left open.'
@@ -422,7 +420,7 @@ export function describeAlert(ctx: DetectionContext): AlertText {
             ? `The car has reported exactly ${u(load)} load for ${duration} — it is stopped with weight on board. Assume passengers are trapped until someone has spoken to the car.`
             : `The car was stopped with ${u(load)} load for ${duration} and is moving again (${now}).`,
           evidence: [
-            `Load frozen at ${u(load)} for ${samples} consecutive samples since ${since} (rule: same non-zero value for 30 min). A car in service never repeats its load from one sample to the next.`,
+            `Load frozen at ${u(load)} for ${duration} (rule: same non-zero value for 30 min). A car in service never repeats its load from one sample to the next.`,
             `${u(load)} of rated load is roughly ${Math.max(1, Math.round((load / 100) * 16))} people.`,
             `Latest reading ${now}.`,
           ],
@@ -444,7 +442,7 @@ export function describeAlert(ctx: DetectionContext): AlertText {
           ? `The car has carried no load for ${duration} at a time it normally runs at about ${Number.isFinite(base) ? u(base) : 'a steady load'} — it is not answering calls.`
           : `The car carried no load for ${duration} during a busy period and is back in service (${now}).`,
         evidence: [
-          `Load 0 ${unit} for ${samples} consecutive samples since ${since} (rule: sustained 20 min).`,
+          `Load 0 ${unit} for ${duration} (rule: sustained 20 min).`,
           Number.isFinite(base) ? `Same time yesterday the car averaged ${u(base)} (rule: baseline ≥ ${RULES.elevator.zeroBaseline} ${unit}).` : 'The car is normally busy at this time of day.',
         ],
         impact: `One car fewer for ${where}: longer waits at peak time and no redundancy if a second car fails. Accessible routes may depend on this car.`,
@@ -463,9 +461,9 @@ export function describeAlert(ctx: DetectionContext): AlertText {
       const limit = RULES.gas.criticalFraction * max;
       const base = baseline(active ? episode.lastIdx : episode.detectIdx);
       const evidence: string[] = [];
-      if (critical) evidence.push(`Flow at or above ${u(limit)} (95 % of the ${u(max)} rating) since ${clock(timeOf(episode.startIdx))} (rule: sustained 10 min) — more than the connected appliances can burn.`);
+      if (critical) evidence.push(`Flow at or above ${u(limit)} (95 % of the ${u(max)} rating) for ${duration} (rule: sustained 10 min) — more than the connected appliances can burn.`);
       if (Number.isFinite(base)) evidence.push(`Latest ${u(lastValue)} against ${u(base)} at this time yesterday — ${u(Math.max(0, lastValue - base))} of unexplained flow.`);
-      if (episode.fired.warning !== undefined) evidence.push(`At least ${RULES.gas.aboveBaseline} ${unit} above baseline for 30 min (since ${clock(timeOf(episode.fired.warning))}).`);
+      if (episode.fired.warning !== undefined) evidence.push(`At least ${RULES.gas.aboveBaseline} ${unit} above baseline for at least 30 min.`);
       evidence.push(`Peak ${u(peak)} during the episode.`);
       return {
         title: critical ? `${name} — gas leak suspected` : `${name} — gas use above normal`,

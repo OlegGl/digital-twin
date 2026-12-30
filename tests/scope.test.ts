@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { assembleAlerts, historicalAlertIds, type StoredAction } from '@/lib/monitoring/assemble';
 import { parseSimulation, serializeSimulation, startScenario, stopScenario } from '@/lib/monitoring/scenarios';
-import { SHARED_SCOPE, alertScope, readableScopes, runScope, simulationFor } from '@/lib/monitoring/scope';
+import { SHARED_SCOPE, alertScope, readableScopes, runScope, sensorScope, simulationFor } from '@/lib/monitoring/scope';
 import type { SimulationState } from '@/lib/monitoring/types';
 import { DAY0, evaluate, HOUR, MIN, westlake } from './helpers';
 
@@ -51,17 +51,31 @@ describe('alertScope', () => {
     expect(alertScope(cleared, stopped, NOW + 10 * MIN)).toBe(sim['gas-leak']!.runId);
   });
 
-  it('is shared ("") without a simulation, for another sensor, another building, or a run that does not overlap the episode', () => {
+  it('is shared ("") without a simulation, for another sensor or another building', () => {
     expect(alertScope(gas, {}, NOW)).toBe(SHARED_SCOPE);
     expect(alertScope(gas, startScenario({}, 'fire-alarm', NOW), NOW)).toBe(SHARED_SCOPE);
     expect(alertScope({ ...gas, buildingId: 'cascade-commons' }, sim, NOW)).toBe(SHARED_SCOPE);
-    // A later run on the same sensor that started after this episode had cleared.
+  });
+
+  // Spec §2 "Simulated faults stay private": an alert on a sensor targeted by a scenario run in the
+  // requester's simulation is ALWAYS scoped to that run — overlap with the episode is irrelevant.
+  // (An earlier revision scoped by overlap; a run that ended a day ago could then push its echo into
+  // the shared scope. These two cases used to expect '' and were the bypass.)
+  it('is the run id for any run on the sensor, even one that does not overlap the episode', () => {
     const cleared = { ...gas, clearedAt: new Date(NOW + 5 * MIN).toISOString() };
     const laterRun: SimulationState = { 'gas-leak': { startedAt: NOW + HOUR, runId: 'later' } };
-    expect(alertScope(cleared, laterRun, NOW + 2 * HOUR)).toBe(SHARED_SCOPE);
-    // A run that ended before the episode began.
+    expect(alertScope(cleared, laterRun, NOW + 2 * HOUR)).toBe('later');
     const earlierRun: SimulationState = { 'gas-leak': { startedAt: NOW - 5 * HOUR, endedAt: NOW - 4 * HOUR, runId: 'earlier' } };
-    expect(alertScope(gas, earlierRun, NOW)).toBe(SHARED_SCOPE);
+    expect(alertScope(gas, earlierRun, NOW)).toBe('earlier');
+  });
+
+  it('sensorScope: the run for a simulated sensor, "" only for a sensor on real readings, otherwise nothing may be recorded', () => {
+    const real = new Set(['w22-res-f207-fire-2']);
+    expect(sensorScope('2200-westlake', gas.sensorId, sim, real)).toBe(sim['gas-leak']!.runId);
+    expect(sensorScope('2200-westlake', 'w22-res-f207-fire-2', sim, real)).toBe(SHARED_SCOPE);
+    expect(sensorScope('2200-westlake', 'w22-res-f207-fire-2', startScenario({}, 'fire-alarm', NOW), real)).not.toBe(SHARED_SCOPE);
+    expect(sensorScope('2200-westlake', gas.sensorId, {}, real)).toBeNull();
+    expect(sensorScope('cascade-commons', gas.sensorId, sim, real)).toBeNull();
   });
 
   it('runs without a runId (older cookies) still get a scope of their own', () => {

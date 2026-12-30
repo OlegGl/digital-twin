@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { parseSimulation } from '@/lib/monitoring/scenarios';
-import { getAlertsResponse } from '@/lib/monitoring/service';
+import { monitoring } from '@/lib/monitoring/service';
 import { SIM_COOKIE } from '@/lib/monitoring/types';
 
 // GET /api/alerts?buildingId=ID → AlertsResponse
@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   const simulation = parseSimulation(request.cookies.get(SIM_COOKIE)?.value);
   const started = performance.now();
   try {
-    const result = await getAlertsResponse(buildingId, simulation, Date.now());
+    const result = await monitoring.getAlerts(buildingId, simulation, Date.now());
     if (!result) return NextResponse.json({ error: 'Building not found' }, { status: 404 });
     return NextResponse.json(result.response, {
       headers: {

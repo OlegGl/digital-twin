@@ -46,8 +46,8 @@ record — not the sliding window — is the source of truth for identity and re
   for that sensor and fault type; its `id`, `startedAt` and `detectedAt` never change, however long it lasts
   (a week-long outage is one alert, acknowledged once).
 - **Faults do not become their own baseline.** Samples that belong to a recorded episode are never used as
-  baseline. While an episode is open, and for the 24 h after it, the baseline is the value recorded just
-  before the episode started. A leak that runs for three days is still a leak; the day after an outage
+  baseline. While an episode is open, and for the 24 h after it, the baseline is the daily pattern
+  (one value per 5-minute slot) recorded from the day before the episode started. A leak that runs for three days is still a leak; the day after an outage
   is not compared against the outage.
 - **Open alerts never expire.** An alert stays listed until an operator resolves it, even when the fault
   cleared days ago and its samples have left the window.
@@ -55,11 +55,26 @@ record — not the sliding window — is the source of truth for identity and re
   delivered real readings stays offline (it does not fall back to synthetic data) until readings resume.
 - **Real readings at any cadence.** A reading is carried forward for up to 10 minutes, so sensors that
   report every 10 minutes are evaluated normally; the offline gap is measured from the timestamp of the
-  last reading. Within a 5-minute bucket FIRE points use the maximum reading (a 30-second alarm is an alarm).
+  last reading. A sensor that reports less often than every 15 minutes is offline after missing two of
+  its own intervals. Within a 5-minute bucket FIRE points use the maximum reading (a 30-second alarm is an alarm).
 - **Simulated faults stay private.** An alert on a sensor targeted by a scenario run in the requester's
   simulation is always scoped to that run; operator actions on simulated alerts can never reach the shared scope.
 - Storage is bounded: one snapshot per alert, at most 200 actions per alert, simulated records are deleted
   after 7 days. If the registry is unavailable the API still returns live detection (without history).
+
+### Operator safety nets
+
+- **A live fault cannot be silenced for long.** An operator may resolve an alert whose fault is still
+  present (the UI warns clearly), but if the fault is still present 15 minutes after that resolve the
+  alert is re-raised automatically: workflow back to `new`, with a timeline entry by `system`
+  ("Re-raised — fault still present"). Until then the alert carries `reraiseAt`.
+- **"Act now" and "sign off" are different.** Counts distinguish open alerts whose fault is present
+  (`activeCritical`, `activeWarning`) from those that returned to normal and only await a resolve
+  (`awaitingResolve`). A sensor is "in alarm" exactly while its fault is present.
+- **Simulation history.** Resolved alerts of earlier simulation runs in the same browser stay in
+  *Resolved* after a scenario is restarted or the simulator is reset (`dt_sim_hist` cookie);
+  unresolved ones are dropped with their run.
+- **Times** are shown in the viewer's local time everywhere; generated text carries durations, not clock times.
 
 ## 3. The ten faults
 

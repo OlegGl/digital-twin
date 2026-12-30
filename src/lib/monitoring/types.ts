@@ -40,6 +40,14 @@ export interface AlertThreshold {
   value: number;
   direction: 'above' | 'below';
   label: string; // e.g. "High limit 80 °F"
+  /**
+   * How to present it. `limit` (default): a fixed alarm limit — draw a line.
+   * `baseline`: the rule compares against the same time yesterday — `value` is the
+   * alarm level right now and `expected` the baseline; draw yesterday's trace, not a flat line.
+   * `stuck`: the value has stopped changing — there is no level to draw.
+   */
+  kind?: 'limit' | 'baseline' | 'stuck';
+  expected?: number;
 }
 
 export interface AlertPrediction {
@@ -77,6 +85,13 @@ export interface Alert {
   startedAt: string; // ISO — first sample of the fault episode
   detectedAt: string; // ISO — first sample at which the rule fired
   clearedAt?: string; // ISO — first normal sample after the episode (condition === 'cleared')
+  /** Predictive faults: when the drift visibly began (earlier than the rule firing at `startedAt`). */
+  onsetAt?: string;
+  /**
+   * Set when an alert was resolved while its fault is still present: the time at
+   * which it will be re-raised automatically (reopened) if the fault persists.
+   */
+  reraiseAt?: string;
 
   currentValue: number | null; // latest sample, null when the sensor is offline
   threshold?: AlertThreshold;
@@ -99,6 +114,11 @@ export interface AlertSummary {
   unacknowledged: number; // workflow === 'new'
   sensorsTotal: number;
   sensorsOffline: number;
+  /** Open alerts whose fault is still present, by severity. */
+  activeCritical?: number;
+  activeWarning?: number;
+  /** Open alerts whose fault has returned to normal and only await an operator's resolve. */
+  awaitingResolve?: number;
 }
 
 /** GET /api/alerts?buildingId=… */
@@ -111,6 +131,14 @@ export interface AlertsResponse {
   sensorStatus: Record<string, 'warning' | 'alert'>;
   /** Worst open severity per structure id (only structures with open alerts). */
   structureStatus: Record<string, Severity>;
+  /** Latest reading of every sensor (null = offline), for at-a-glance lists. */
+  latestValues?: Record<string, number | null>;
+  /**
+   * Set when the alert registry / operator history could not be read or written:
+   * the alerts are live detection only (no acknowledgements, notes or history,
+   * and ids of long-running faults may not be stable). Show it to the operator.
+   */
+  degraded?: string;
 }
 
 /** POST /api/alerts/actions */
@@ -167,3 +195,9 @@ export interface ScenarioRun {
 export type SimulationState = Partial<Record<ScenarioId, ScenarioRun>>;
 
 export const SIM_COOKIE = 'dt_sim';
+/**
+ * Run ids of earlier simulation runs in this browser (comma-separated, newest
+ * last, at most 40). Their RESOLVED alerts stay visible as history after a
+ * scenario is restarted or the simulator is reset; unresolved ones do not.
+ */
+export const SIM_HISTORY_COOKIE = 'dt_sim_hist';

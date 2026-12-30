@@ -29,14 +29,18 @@ export const SEVERITY_RANK: Record<Severity, number> = { info: 0, warning: 1, cr
 
 // ─── Numeric helpers ─────────────────────────────────────────────────────────
 
-/** Median of the valid samples from 24 h earlier ± 30 min; NaN when there are too few. */
-export function baselineAt(values: Float64Array, i: number): number {
+/**
+ * Median of the valid samples from 24 h earlier ± 30 min; NaN when there are too few.
+ * Samples flagged in `exclude` (they belong to a fault episode) are never used:
+ * a fault must not become its own baseline.
+ */
+export function baselineAt(values: Float64Array, i: number, exclude?: Uint8Array): number {
   const centre = i - DAY_STEPS;
   const from = Math.max(0, centre - RULES.baselineHalfWindowSteps);
   const to = Math.min(values.length - 1, centre + RULES.baselineHalfWindowSteps);
   const window: number[] = [];
   for (let k = from; k <= to; k++) {
-    if (!Number.isNaN(values[k])) window.push(values[k]);
+    if (!Number.isNaN(values[k]) && !(exclude && exclude[k])) window.push(values[k]);
   }
   if (window.length < RULES.baselineMinSamples) return NaN;
   window.sort((a, b) => a - b);
@@ -44,16 +48,22 @@ export function baselineAt(values: Float64Array, i: number): number {
   return window.length % 2 ? window[mid] : (window[mid - 1] + window[mid]) / 2;
 }
 
-export function memoBaseline(values: Float64Array): (i: number) => number {
-  const cache = new Float64Array(values.length);
-  const known = new Uint8Array(values.length);
+/** Memoise a per-sample function over the samples of one sensor. */
+export function memoize(length: number, fn: (i: number) => number): (i: number) => number {
+  const cache = new Float64Array(length);
+  const known = new Uint8Array(length);
   return (i) => {
+    if (i < 0 || i >= length) return fn(i);
     if (!known[i]) {
-      cache[i] = baselineAt(values, i);
+      cache[i] = fn(i);
       known[i] = 1;
     }
     return cache[i];
   };
+}
+
+export function memoBaseline(values: Float64Array, exclude?: Uint8Array): (i: number) => number {
+  return memoize(values.length, (i) => baselineAt(values, i, exclude));
 }
 
 /**
@@ -143,12 +153,14 @@ export function projectBreach(
   stepMs: number,
   minRampSamples: number,
   limit: number,
+  /** Baseline of a sample (defaults to the plain 24 h-earlier median); may be asked for samples past the end. */
+  baseline: (k: number) => number = (k) => baselineAt(values, k),
 ): { aheadMs: number; slopePerHour: number } | null {
   const from = Math.max(0, i - steps);
   const deviation = new Float64Array(values.length).fill(NaN);
   let usable = 0;
   for (let k = from; k <= i; k++) {
-    const b = baselineAt(values, k);
+    const b = baseline(k);
     if (!Number.isNaN(b) && !Number.isNaN(values[k])) {
       deviation[k] = values[k] - b;
       usable++;
@@ -161,8 +173,8 @@ export function projectBreach(
       let normal = NaN;
       let previous = NaN;
       for (let j = 0; j <= 2 * DAY_STEPS; j++) {
-        // Normal value at sample i + j = median around the same time two days earlier.
-        const n = baselineAt(values, i + j - DAY_STEPS);
+        // Normal value at sample i + j: the daily pattern from before the fault.
+        const n = baseline(i + j);
         if (!Number.isNaN(n)) normal = n;
         if (Number.isNaN(normal)) break;
         const projected = normal + fit.valueNow + perStep * j;
@@ -175,7 +187,6 @@ export function projectBreach(
         previous = projected;
       }
       if (!Number.isNaN(normal)) {
-        // Not within two days on the daily pattern: extend the ramp from the last normal value.
         const remaining = limit - (normal + fit.valueNow + perStep * 2 * DAY_STEPS);
         return { aheadMs: (2 * DAY_STEPS + Math.max(0, remaining) / perStep) * stepMs, slopePerHour: fit.slopePerHour };
       }

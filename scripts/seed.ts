@@ -107,15 +107,16 @@ async function seed() {
       const building = JSON.parse(readFileSync(join(dir, file), 'utf-8'));
       console.log(`Loaded ${building.name} — ${building.floors.length} floors`);
 
-      // Check if already seeded
-      const exists = await client.query('SELECT id FROM buildings WHERE id = $1', [building.id]);
-      if (exists.rows.length > 0) {
-        console.log('Building already exists — deleting for re-seed...');
-        await client.query('DELETE FROM buildings WHERE id = $1', [building.id]);
-      }
-
+      // Replace atomically: the delete of an existing copy and the inserts are one
+      // transaction, so a failed re-seed leaves the previous building intact.
       await client.query('BEGIN');
       began = true;
+
+      const exists = await client.query('SELECT id FROM buildings WHERE id = $1', [building.id]);
+      if (exists.rows.length > 0) {
+        console.log('Building already exists — replacing...');
+        await client.query('DELETE FROM buildings WHERE id = $1', [building.id]);
+      }
 
       // Insert building
       await client.query(

@@ -108,8 +108,30 @@ describe('assembleAlerts', () => {
     expect(r.summary.unacknowledged).toBe(8);
     expect(r.summary.critical + r.summary.warning + r.summary.info).toBe(9);
     // Its structure no longer counts the resolved alert.
+    // The gas line is in the hotel tower (aria), which still has other open alerts…
     const others = r.alerts.slice(0, 9).filter((a) => a.structureId === gas.structureId);
-    if (others.length === 0) expect(r.structureStatus[gas.structureId!]).toBeUndefined();
+    expect(gas.structureId).toBe('aria');
+    expect(others.length).toBeGreaterThan(0);
+    expect(r.structureStatus.aria).toBe('critical');
+  });
+
+  it('a structure whose only open alert is resolved drops out of structureStatus', () => {
+    // The fire alarm is the critical alert in Arte; the overload there is a warning.
+    const fire = detected.find((a) => a.faultType === 'fire-alarm')!;
+    const overload = detected.find((a) => a.faultType === 'electrical-overload')!;
+    expect(fire.structureId).toBe('arte');
+    expect(overload.structureId).toBe('arte');
+    expect(detected.filter((a) => a.structureId === 'arte')).toHaveLength(2);
+    const before = assembleAlerts(westlake, detected, [], [], NOW);
+    expect(before.structureStatus.arte).toBe('critical');
+    const oneResolved = assembleAlerts(westlake, detected, [action(fire.id, 'resolve', 1, { note: 'x' })], [], NOW);
+    expect(oneResolved.structureStatus.arte).toBe('warning');
+    const bothResolved = assembleAlerts(westlake, detected, [
+      action(fire.id, 'resolve', 1, { note: 'x' }),
+      action(overload.id, 'resolve', 2, { note: 'y' }),
+    ], [], NOW);
+    expect(bothResolved.structureStatus.arte).toBeUndefined();
+    expect(Object.keys(bothResolved.structureStatus).sort()).toEqual(['aria', 'azur', 'gar', 'wfm']);
   });
 
   it('an alert whose condition has cleared stays open, but its sensor is no longer "in alarm"', () => {

@@ -1,22 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
+import { AlertActionSchema } from '@/lib/monitoring/actionSchema';
 import { parseSimulation } from '@/lib/monitoring/scenarios';
-import { applyAlertAction } from '@/lib/monitoring/service';
+import { monitoring } from '@/lib/monitoring/service';
 import { SIM_COOKIE } from '@/lib/monitoring/types';
-
-const ActionSchema = z
-  .object({
-    buildingId: z.string().trim().min(1),
-    alertId: z.string().trim().min(1).max(300),
-    action: z.enum(['acknowledge', 'note', 'resolve', 'reopen']),
-    actor: z.string().trim().min(1, 'actor is required').max(80),
-    note: z.string().trim().max(2000).optional(),
-  })
-  .superRefine((value, ctx) => {
-    if ((value.action === 'note' || value.action === 'resolve') && !value.note) {
-      ctx.addIssue({ code: 'custom', path: ['note'], message: `note is required for "${value.action}"` });
-    }
-  });
 
 // POST /api/alerts/actions  (AlertActionRequest) → { alert }
 export async function POST(request: NextRequest) {
@@ -26,7 +12,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Body must be JSON' }, { status: 400 });
   }
-  const parsed = ActionSchema.safeParse(body);
+  const parsed = AlertActionSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues.map((i) => i.message).join('; '), issues: parsed.error.issues },
@@ -36,9 +22,18 @@ export async function POST(request: NextRequest) {
   const simulation = parseSimulation(request.cookies.get(SIM_COOKIE)?.value);
   try {
     const { note, ...rest } = parsed.data;
-    const result = await applyAlertAction({ ...rest, ...(note ? { note } : {}) }, simulation, Date.now());
+    const result = await monitoring.applyAction({ ...rest, ...(note ? { note } : {}) }, simulation, Date.now());
     if (result.status === 'building-not-found') return NextResponse.json({ error: 'Building not found' }, { status: 404 });
     if (result.status === 'alert-not-found') return NextResponse.json({ error: 'Alert not found' }, { status: 404 });
+    if (result.status === 'not-recordable') {
+      return NextResponse.json({ error: 'This alert is not backed by real readings or by one of your simulation runs' }, { status: 409 });
+    }
+    if (result.status === 'too-many-actions') {
+      return NextResponse.json({ error: 'This alert has reached the maximum number of recorded actions' }, { status: 409 });
+    }
+    if (result.status === 'unavailable') {
+      return NextResponse.json({ error: 'Alert history is unavailable — the action was not recorded' }, { status: 503 });
+    }
     return NextResponse.json({ alert: result.alert }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('POST /api/alerts/actions failed:', err);
