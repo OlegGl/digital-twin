@@ -6,6 +6,7 @@ import { useSelectedBuildingId } from '@/lib/buildingStore';
 import type { BuildingConfig, SensorConfig } from '@/lib/buildingSchema';
 import { useAlerts, useAlertsNow, useBuilding } from '@/lib/monitoring/client';
 import EarlyWarnings from '@/components/predict/EarlyWarnings';
+import MoneySummary from '@/components/costing/MoneySummary';
 import { useExpected, usePredictions } from '@/lib/predict/client';
 import type { Alert } from '@/lib/monitoring/types';
 import { SensorType, SENSOR_COLORS, SENSOR_LABELS, TelemetryPoint } from '@/types';
@@ -481,6 +482,9 @@ export default function Dashboard() {
 
       {/* Before anything is in alarm: points moving away from what they should read */}
       <EarlyWarnings state={predictions} now={now} className="mb-6" />
+
+      {/* Dollars: hidden for roles without financials.view */}
+      <MoneySummary buildingId={building.id} refreshKey={alerts.open.map((a) => `${a.id}${a.condition}${a.workflow}`).join()} className="mb-6" />
 
       {/* System cards — same convention as the structure tiles above */}
       <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500">

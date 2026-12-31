@@ -12,6 +12,7 @@ import {
 import type { Alert, AlertActionType } from '@/lib/monitoring/types';
 import { SENSOR_LABELS } from '@/types';
 import AlertChart from './AlertChart';
+import AlertCost from '@/components/costing/AlertCost';
 import { OriginIcon, type DataOrigin } from '@/components/DataOrigin';
 import { SystemRealContext } from '@/components/realworld/RealWorld';
 import type { RealWorldResponse } from '@/lib/realworld/types';
@@ -512,6 +513,8 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
           </p>
         </Section>
       </div>
+
+      <AlertCost alert={alert} building={building} now={now} readings={origin} />
 
       <Runbook alert={alert} />
 

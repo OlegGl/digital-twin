@@ -223,3 +223,72 @@ constraints, who owns which files) and
 [docs/PARALLEL_DEV.md](docs/PARALLEL_DEV.md) (one worktree, database and port
 per team). `npm run db:migrate` applies the platform schema (idempotent,
 additive only); `npm run db:seed` includes it.
+
+## Dollars: tariffs, cost assumptions and estimates
+
+Every dollar figure in the app is an **estimate**: a quantity × a rate, shown as
+a **range** (low – high, with the expected value), with the breakdown and the
+assumptions one click away. Each input says where it comes from — a real
+reading or published rate (green plug), a value an administrator configured (no
+mark), or a demo estimate (violet flask). One demo input is enough to mark the
+whole figure "includes demo estimates". Code: `src/lib/costing/` (pure core),
+`src/components/costing/`, `src/app/admin/costs/`, `src/app/api/costs/`.
+
+**The cost book.** Utility tariffs (electricity energy and demand, gas, water,
+sewer, a carbon price) and about fifty cost assumptions (labour, equipment
+replacement, downtime by space use, spoilage, water damage, emissions factors,
+the chance a warning ends in a failure), each with low / expected / high, a
+unit, an origin and notes. Built-in defaults live in
+`src/lib/costing/defaults.ts`; the demo tenant's rows are seeded into the
+platform `tariffs` and `cost_assumptions` tables on first use (insert-only);
+other tenants, and a database that is unavailable, get the built-in defaults.
+**None of the defaults is verified**: the utilities' rate pages refused
+automated requests when the table was written, so every tariff is a demo
+estimate that names the page where the published rate can be checked.
+Administrators replace them in **Admin → Costs & tariffs** (`costs.edit`); a
+changed value becomes *configured*, or *real* when its published source is given.
+
+**What is estimated**
+
+| | Figure | How |
+|---|---|---|
+| Alert | Cost so far, and what the next hour and day add | Energy and water wasted (reading over expected × duration × tariff), business impact (downtime, spoilage, water damage × the floor area the point watches and how that space is used), and the call-out. Parts are not counted. |
+| Early warning | Expected saving from acting now | (chance of failure × what the failure would cost) − (planned call-out + planned parts). The low end can be negative. |
+| What if | Scenario minus baseline | Energy, billed demand and gas at the cost book's tariffs, plus the impact of unmet heating or cooling. The what-if module's own rough `costUsd` is unchanged. |
+| Dashboard "Money" | Cost of faults, avoided cost, reported minus modelled energy | See below. |
+
+Insurance credits, environmental credits and a carbon price are listed as
+**possible upside — not included in any total**.
+
+**Savings method and its limits** (`src/lib/costing/baseline.ts`). Expected
+energy for a period = the behaviour model's typical year, scaled to the floor
+area the city's record covers, × days / 365. Actual = the latest year the block
+reported to the city × days / 365. Both are priced at the cost book's flat
+tariffs; the difference is priced once, on the difference in energy. Limits: a
+yearly total pro rata does not know which days the energy was used, so it is not
+a measurement of the period; the model runs a typical year on a generated
+climate while the report is one actual year; the report may not cover every
+meter. It shows the model is plausible — **it is not metered savings**, which
+need interval meter data. "Avoided cost" is likewise an estimate: what a fault
+that has cleared or been resolved would have added had it run on unnoticed for
+the assumed time (`avoided.undetected.hours`).
+
+**Who sees money.** Roles with `financials.view` (administrator, property
+manager, operator, owner). For a technician or viewer the dollar blocks are not
+rendered, the cost book is not requested, and every `/api/costs/*` endpoint
+answers 403.
+
+**API** (tenant-scoped; writes are audited)
+
+| Endpoint | Permission | |
+|---|---|---|
+| `GET /api/costs/tariffs`, `GET /api/costs/assumptions` | `financials.view` | Every rate with range, unit, origin, source, what it feeds |
+| `PUT` on either | `costs.edit` | `{ key, value, low, high, origin?, reference?, notes?, effectiveFrom? }` |
+| `POST` on either | `costs.edit` | `{ action: "reset", key }` — back to the demo default |
+| `GET /api/costs/book?buildingId=` | `financials.view` | The effective book in one answer (the browser computes from it) |
+| `POST /api/costs/estimate` | `financials.view` | `{ kind: "alert" \| "prediction" \| "whatif" \| "incident", … }` → `{ estimate }` |
+| `GET /api/costs/summary?buildingId=&days=` | `financials.view` | The dashboard's money view |
+
+For incidents: `estimateIncidentCost(incident, { book, building, alerts, now })`
+from `@/lib/costing` returns a `CostEstimate`; its `money` is the `Money` to
+store in `Incident.costEstimate`.

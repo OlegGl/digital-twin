@@ -13,6 +13,7 @@ import type { DependencyResult } from '@/lib/whatif/dependencies';
 import type { FindingSeverity, WhatIfFinding, WhatIfResponse } from '@/lib/whatif/types';
 import { SENSOR_LABELS, type SensorType } from '@/types';
 import { WhatIfCharts, WhatIfSummary } from './WhatIfCharts';
+import WhatIfCost from '@/components/costing/WhatIfCost';
 
 const HORIZONS = [24, 48, 72, 168];
 const OCCUPANCY_NAME: Record<OccupancyGroup, string> = { hotel: 'Hotel', homes: 'Homes', shops: 'Shops and grocery' };
@@ -448,6 +449,7 @@ function Results({ result, stale, onRemove }: { result: WhatIfResponse; stale: b
       {result.dependencies && <Dependents dep={result.dependencies} />}
 
       <WhatIfSummary result={result} />
+      <WhatIfCost result={result} />
       <WhatIfCharts result={result} />
 
       <p data-testid="whatif-inputs" className="flex items-start gap-1.5 text-[11px] leading-snug text-gray-500">
