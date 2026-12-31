@@ -8,6 +8,7 @@ import type {
   EnergyData, Incident, IncidentCategory, IncidentData, OutageData, RealWorldResponse, SourceInfo, SourceResult, WeatherData,
 } from '@/lib/realworld/types';
 import { SensorType } from '@/types';
+import { FeedFreshness } from '@/components/Freshness';
 import { OriginIcon } from '@/components/DataOrigin';
 
 // ─── shared bits ─────────────────────────────────────────────────────────────
@@ -452,6 +453,7 @@ export function SiteConditions({ data }: { data: RealWorldResponse }) {
               </div>
               <div className={`truncate text-sm font-semibold tabular-nums ${r.attention ? 'text-amber-200' : 'text-gray-100'}`}>{r.value}</div>
               <div className="truncate text-[11px] text-gray-500" title={r.sub}>{r.sub}</div>
+              <FeedFreshness data={data} topic={topic} className="mt-0.5" />
             </button>
           );
         })}

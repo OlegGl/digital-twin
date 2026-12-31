@@ -11,6 +11,7 @@ import SensorTrendChart from '@/components/monitoring/SensorTrendChart';
 import { headroom, limitSummary, sensorLimits } from '@/components/monitoring/sensorLimits';
 import { SEVERITY_META, SEVERITY_RANK, STATUS_HEX, alertHref, formatValue, isActive, type LiveStatus } from '@/components/monitoring/format';
 import { groupHealth, type SceneFloor, type SceneStructure } from './sceneNav';
+import { SensorFreshness } from '@/components/Freshness';
 import { OriginIcon, SensorsOrigin, sensorOrigin } from '@/components/DataOrigin';
 import { StructureRealContext, SystemRealContext } from '@/components/realworld/RealWorld';
 import type { RealWorldResponse } from '@/lib/realworld/types';
@@ -442,6 +443,7 @@ export default function ContextWindow({
                         {charted.sensor.name}
                       </div>
                       <div className="truncate text-[10px] text-gray-500">{charted.floor.short} · last {TREND_HOURS} h · {limitSummary(charted.sensor)}</div>
+                      <SensorFreshness buildingId={data?.buildingId} sensorId={charted.sensor.id} />
                     </div>
                     <button
                       type="button"
@@ -475,6 +477,7 @@ export default function ContextWindow({
                         <StatusDot status={statusOf(p.sensor.id)} />
                         <span className="min-w-0 flex-1 truncate">{p.sensor.name}</span>
                         {!floor && <span className="flex-shrink-0 text-[10px] text-gray-500">{p.floor.short}</span>}
+                        <SensorFreshness buildingId={data?.buildingId} sensorId={p.sensor.id} compact className="flex-shrink-0" />
                         <span className="w-[4.75rem] flex-shrink-0 text-right font-medium tabular-nums text-gray-100">
                           {value === undefined ? '—' : value === null ? 'Offline' : formatValue(value, p.sensor.unit)}
                         </span>

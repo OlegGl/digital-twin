@@ -7,6 +7,7 @@
  * and against an in-memory store in tests.
  */
 import type { BuildingConfig } from '@/lib/buildingSchema';
+import { sensorFreshnessOf } from '@/lib/integrations/sensorFreshness';
 import { assembleAlerts, deriveWorkflow, withActions, type StoredAction } from './assemble';
 import { detect as runDetection, type DetectionResult, type KnownEpisode } from './engine';
 import { simulationHolds } from './holds';
@@ -353,6 +354,7 @@ export function createMonitoringService(deps: ServiceDeps) {
     }
     response.latestValues = entry.latest ?? (entry.latest = latestValues(series));
     response.realSensorIds = [...series.realSensorIds];
+    if (series.reporting) response.sensorFreshness = sensorFreshnessOf(series, now);
     if (degraded) response.degraded = DEGRADED_MESSAGE;
     return { building, response, scopeOf, storedIdOf, actionsOf, historyScopes, degraded, evaluationMs };
   }

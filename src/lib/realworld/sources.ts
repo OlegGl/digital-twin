@@ -6,6 +6,7 @@
  * coordinates. Each fetcher is cached in memory for a short while and fails on
  * its own — one slow publisher never takes the others down.
  */
+import { noteFeedResult } from '@/lib/integrations/feedStatus';
 import { distanceMiles, type RealWorldSite } from './site';
 import type {
   EarthquakeData, EnergyData, EnergyYear, Incident, IncidentCategory, IncidentData, OutageData,
@@ -82,7 +83,11 @@ function cached<T>(key: string, ttlMs: number, source: SourceInfo, load: () => P
       const message = err instanceof Error ? err.message : String(err);
       return { status: 'unavailable' as const, source, error: message.slice(0, 200) };
     },
-  );
+  ).then(async (result) => {
+    // Once per load (so at most once per cache period): the feed's integration gets its status. Never throws.
+    await noteFeedResult(key, result);
+    return result;
+  });
   cache.set(key, { at: now, value });
   if (cache.size > 100) cache.delete(cache.keys().next().value as string);
   return value;

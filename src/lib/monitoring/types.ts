@@ -3,6 +3,7 @@
  * and the tests. See docs/MONITORING_SCENARIOS.md for the behaviour it encodes.
  */
 import type { SensorType } from '@/types';
+import type { SensorFreshnessEntry } from '@/lib/integrations/sensorFreshness';
 
 export type Severity = 'critical' | 'warning' | 'info';
 
@@ -135,6 +136,13 @@ export interface AlertsResponse {
   latestValues?: Record<string, number | null>;
   /** Sensors whose readings are real (fed in by the building). Every other sensor is generated test data. */
   realSensorIds?: string[];
+  /**
+   * Sensors fed by generated device traffic (Admin → Integrations → "Simulate device traffic"): they read
+   * stored readings like a fed sensor, but the values are test data — they are not in `realSensorIds`.
+   */
+  testSensorIds?: string[];
+  /** For sensors on stored readings: when the last reading arrived and how often one is expected. */
+  sensorFreshness?: Record<string, SensorFreshnessEntry>;
   /**
    * Set when the alert registry / operator history could not be read or written:
    * the alerts are live detection only (no acknowledgements, notes or history,

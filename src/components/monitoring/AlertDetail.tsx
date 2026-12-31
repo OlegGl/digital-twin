@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { BuildingConfig } from '@/lib/buildingSchema';
+import { SensorFreshness } from '@/components/Freshness';
 import {
   DEFAULT_OPERATOR,
   OPERATOR_KEY,
@@ -415,6 +416,7 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
           <div className="mt-1 text-xs text-gray-500">
             {alert.currentValue === null ? 'The point is not reporting' : `Latest sample · ${alert.sensorName}`}
           </div>
+          <SensorFreshness buildingId={alert.buildingId} sensorId={alert.sensorId} className="mt-1" />
         </div>
 
         {alert.threshold && (
