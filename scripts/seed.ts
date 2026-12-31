@@ -6,6 +6,7 @@
 import { readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { pool } from './db';
+import { migratePlatform } from './migrate-platform';
 
 const DDL = `
 -- Buildings
@@ -94,6 +95,10 @@ async function seed() {
   try {
     console.log('Creating tables...');
     await client.query(DDL);
+
+    // Platform tables (tenants, users, incidents, …) and tenant_id on buildings — additive, idempotent.
+    await migratePlatform(client);
+    console.log('  ✓ Platform schema');
 
     const dir = join(process.cwd(), 'public', 'buildings');
     const only = process.argv.slice(2);

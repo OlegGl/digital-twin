@@ -211,3 +211,15 @@ npm run test:e2e     # Playwright: all ten scenarios end to end (needs the local
 ```bash
 npx vercel --prod
 ```
+
+## Platform layer and parallel development
+
+The app is growing into a multi-user system. The shared layer — roles and the
+permission matrix, sessions, tenants, the audit trail, and the contracts for
+incidents, work orders, integrations, freshness and money — is in
+`src/lib/platform/`, with an admin shell at `/admin`. See
+[docs/PLATFORM.md](docs/PLATFORM.md) (contracts, permissions, database, hosting
+constraints, who owns which files) and
+[docs/PARALLEL_DEV.md](docs/PARALLEL_DEV.md) (one worktree, database and port
+per team). `npm run db:migrate` applies the platform schema (idempotent,
+additive only); `npm run db:seed` includes it.

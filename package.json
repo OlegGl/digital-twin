@@ -11,6 +11,8 @@
     "test:e2e": "playwright test",
     "db:up": "docker compose -f docker-compose.dev.yml up -d",
     "db:seed": "tsx scripts/seed.ts && tsx scripts/migrate-timeseries.ts",
+    "db:migrate": "tsx scripts/migrate-platform.ts",
+    "db:team": "bash scripts/team-db.sh",
     "generate:2200-westlake": "tsx scripts/generate-2200-westlake.ts"
   },
   "dependencies": {

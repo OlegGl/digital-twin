@@ -11,7 +11,7 @@ import { STEP_MS, WINDOW_MS, buildSeries, gridFloor, type BuildingSeries, type R
 import type { SimulationState } from './types';
 
 let tableReady: Promise<void> | null = null;
-function ensureRealSensorsTable(): Promise<void> {
+export function ensureRealSensorsTable(): Promise<void> {
   if (!tableReady) {
     tableReady = (async () => {
       await sql`
