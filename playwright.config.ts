@@ -6,8 +6,10 @@ import { defineConfig } from '@playwright/test';
  *
  *   npx playwright test                      # against http://localhost:3111
  *   E2E_BASE_URL=https://… npx playwright test
+ *   E2E_PORT=3121 npx playwright test        # another local port (parallel worktrees, docs/PARALLEL_DEV.md)
  */
-const DEFAULT_BASE_URL = 'http://localhost:3111';
+const PORT = process.env.E2E_PORT || '3111';
+const DEFAULT_BASE_URL = `http://localhost:${PORT}`;
 const baseURL = process.env.E2E_BASE_URL ?? DEFAULT_BASE_URL;
 
 export default defineConfig({
@@ -41,7 +43,7 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: 'npx next dev -p 3111',
+        command: `npx next dev -p ${PORT}`,
         url: DEFAULT_BASE_URL,
         reuseExistingServer: true,
         timeout: 180_000,

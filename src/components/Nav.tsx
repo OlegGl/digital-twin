@@ -6,6 +6,8 @@ import { usePathname } from 'next/navigation';
 import BuildingSelector from './buildings/BuildingSelector';
 import { useSelectedBuildingId } from '@/lib/buildingStore';
 import { useAlerts } from '@/lib/monitoring/client';
+import { canOpenAdmin } from '@/lib/platform';
+import { useSession } from '@/lib/platform/client';
 
 export default function Nav() {
   const pathname = usePathname();
@@ -16,16 +18,19 @@ export default function Nav() {
   const hasCritical = alerts.open.some((a) => a.severity === 'critical');
   const unknown = !alerts.data && !!alerts.error;
   const alertsActive = pathname === '/alerts';
+  const { role } = useSession();
 
   const links = [
     { href: '/', label: '3D View' },
     { href: '/dashboard', label: 'Dashboard' },
     { href: '/whatif', label: 'What if' },
     { href: '/buildings', label: 'Buildings' },
+    // The whole admin area hangs off this one entry; its sections live in src/app/admin/sections.ts.
+    ...(canOpenAdmin(role) ? [{ href: '/admin', label: 'Admin' }] : []),
   ];
 
   return (
-    <nav className="h-14 bg-[#111118] border-b border-gray-800 flex items-center px-4 md:px-6 gap-2 sm:gap-4 relative">
+    <nav className="h-14 bg-[#111118] border-b border-gray-800 flex items-center px-4 lg:px-6 gap-2 sm:gap-4 relative">
       <Link href="/" className="text-lg font-bold text-white tracking-tight mr-1 sm:mr-2 flex-shrink-0">
         <span className="text-blue-400">◆</span> <span className="hidden sm:inline md:hidden lg:inline">Digital Twin</span><span className="sm:hidden md:inline lg:hidden">DT</span>
       </Link>
