@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
+import CostEstimate from '@/components/costing/CostEstimate';
 import { AlertRow, SeverityIcon } from '@/components/monitoring/AlertBits';
 import AlertChart from '@/components/monitoring/AlertChart';
 import { SEVERITY_META, alertHref, formatAgo, formatClock, formatDateTime } from '@/components/monitoring/format';
@@ -133,11 +134,16 @@ export default function IncidentDetail({ incident, alerts, now, refreshKey, onBa
           {floors ? ` · ${floors}` : ''} · opened {formatAgo(incident.openedAt, now) || formatClock(incident.openedAt)}
         </p>
         {incident.summary && <p className="mt-2 text-sm text-gray-300">{incident.summary}</p>}
-        {can('financials.view') && incident.costEstimate && (
+        {can('financials.view') && incident.costBreakdown ? (
+          <div data-testid="incident-cost" className="mt-3 rounded-md border border-gray-800 p-3">
+            <CostEstimate estimate={incident.costBreakdown} canEdit={can('costs.edit')} variant="block" testId="incident-cost-estimate" />
+          </div>
+        ) : can('financials.view') && incident.costEstimate ? (
           <p data-testid="incident-cost" className="mt-2 text-sm text-gray-200">
             Estimated cost <span className="font-semibold tabular-nums">{formatMoney(incident.costEstimate)}</span>
+            <span className="text-xs text-gray-500"> — as last estimated while the fault was present</span>
           </p>
-        )}
+        ) : null}
         {incident.resolution && incident.verification?.state !== 'verified' && (
           <p data-testid="incident-resolution" className="mt-2 text-sm text-green-300">
             {incident.resolution.text} <span className="text-gray-500">({formatDateTime(incident.resolution.at)})</span>

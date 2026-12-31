@@ -46,6 +46,7 @@ test('a fault becomes an incident, is dispatched, worked by the technician and v
   await expect(detail).toHaveAttribute('data-incident-id', incidentId);
   await expect(detail.getByTestId('incident-cause')).toContainText('Refrigeration Racks A/B');
   await expect(detail.getByTestId('incident-alert')).toHaveCount(1);
+  await expect(detail.getByTestId('incident-cost')).toContainText('$'); // the dollar estimate, for a role that may see money
   await expect(detail.getByTestId('incident-view-3d')).toHaveAttribute('href', `/?incident=${incidentId}`);
   const form = detail.getByTestId('incident-dispatch');
   await expect(form.getByTestId('dispatch-description')).toHaveValue(/Probable cause:/);

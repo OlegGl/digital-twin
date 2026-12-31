@@ -142,7 +142,8 @@ export function applyUpdate(order: WorkOrder, update: WorkOrderUpdate, syncedAt:
     });
     notesAdded = true;
   }
-  next.notes.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  // Stable: notes written in the same instant keep the order the maintenance system gave them.
+  next.notes.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   if (update.attachments) {
     const known = new Set(next.attachments.map((a) => a.id));
     for (const a of update.attachments) {

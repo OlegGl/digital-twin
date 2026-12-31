@@ -170,6 +170,15 @@ export const pgHandoffStore: HandoffStore = {
     return true;
   },
 
+  async setIncidentCost(tenantId, id, cost, at) {
+    const sql = await db();
+    await sql`
+      UPDATE incidents
+      SET cost_estimate = ${JSON.stringify(cost)}::jsonb, detail = jsonb_set(detail, '{costAt}', to_jsonb(${at}::text))
+      WHERE id = ${id} AND tenant_id = ${tenantId}
+    `;
+  },
+
   async addEvents(events: IncidentEvent[]) {
     if (events.length === 0) return;
     const sql = await db();

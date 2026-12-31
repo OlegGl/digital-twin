@@ -4,6 +4,7 @@
  * `src/lib/platform/incidents.ts`; this adds what the feature itself needs.
  */
 import type { Incident, IncidentSeverity, IncidentStatus, Money, WorkOrder, WorkOrderPriority, WorkOrderStatus } from '@/lib/platform';
+import type { CostEstimate } from '@/lib/costing/types';
 import type { AlertCondition, AlertWorkflow, FaultType } from '@/lib/monitoring/types';
 
 /** One alert of an incident, as it was when last seen (alerts leave the monitoring window; the incident keeps this). */
@@ -65,6 +66,8 @@ export interface IncidentDetailData {
   suggestedAction?: string;
   prediction?: IncidentPrediction;
   titleEdited?: boolean;
+  /** When the stored dollar estimate (`Incident.costEstimate`) was last computed. */
+  costAt?: string;
   resolution?: IncidentResolution | null;
 }
 
@@ -177,7 +180,10 @@ export interface IncidentView {
   affectedEquipmentIds: string[];
   affectedStructures: PlaceName[];
   affectedFloors: Array<PlaceName & { structureId: string | null }>;
-  /** Present only for roles with `financials.view`, and only when team D has computed one. */
+  /**
+   * Present only for roles with `financials.view`. While an alarm is present it is computed on the
+   * spot (`src/lib/costing`); once all have cleared it is the last figure stored while the fault was on.
+   */
   costEstimate?: Money | null;
   workOrderId: string | null;
   workOrder: WorkOrderSummary | null;
@@ -229,6 +235,8 @@ export interface IncidentDetailView extends IncidentView {
   runbook: string[];
   prediction: IncidentPrediction | null;
   timeline: IncidentTimelineEntry[];
+  /** The estimate with its lines and inputs — only with `financials.view`, and only while an alarm is present. */
+  costBreakdown?: CostEstimate | null;
   /** The whole mirrored work order (all notes, attachments), when there is one. */
   workOrderDetail: WorkOrder | null;
   /** What the dispatch form is prefilled with. */

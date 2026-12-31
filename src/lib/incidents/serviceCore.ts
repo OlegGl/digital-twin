@@ -13,6 +13,8 @@
  */
 import { z } from 'zod';
 import type { BuildingConfig } from '@/lib/buildingSchema';
+import { estimateIncidentCost } from '@/lib/costing/incident';
+import type { CostBook, CostEstimate } from '@/lib/costing/types';
 import { relatedNodes } from '@/lib/monitoring/related';
 import { SHARED_SCOPE, alertScope, readableScopes, simulationFor } from '@/lib/monitoring/scope';
 import type { MonitoringService } from '@/lib/monitoring/serviceCore';
@@ -76,8 +78,13 @@ export interface IncidentServiceDeps {
   store: HandoffStore;
   workOrders: WorkOrderService;
   audit: AuditRecorder;
+  /** The tenant's cost book (tariffs and assumptions). Without it incidents carry no dollar estimate. */
+  costBook?: (tenantId: string, buildingId: string) => Promise<CostBook>;
   log?: (message: string, err?: unknown) => void;
 }
+
+/** The stored estimate of an incident whose fault is still on is refreshed at most this often. */
+export const COST_REFRESH_MS = 5 * 60_000;
 
 const RANK = { critical: 0, warning: 1, info: 2 } as const;
 const LIFE_SAFETY = new Set(['fire-alarm', 'gas-leak', 'elevator-fault']);
@@ -90,6 +97,8 @@ interface Loaded {
   orders: Map<string, WorkOrder>;
   degraded: boolean;
   generatedAt: string;
+  /** Estimates computed just now, for incidents with an alarm present. */
+  costs: Map<string, CostEstimate>;
 }
 
 export function summarizeOrder(o: WorkOrder): WorkOrderSummary {
@@ -182,7 +191,38 @@ export function createIncidentService(deps: IncidentServiceDeps) {
     ].filter((v, i) => i === 0 || scopes.length > 1);
     const index = indexOf(building);
     const tenantId = session.tenantId;
-    const base = { building, index, alerts: new Map(alerts.map((a) => [a.id, a])), generatedAt: result.response.generatedAt };
+    const costs = new Map<string, CostEstimate>();
+    const base = { building, index, alerts: new Map(alerts.map((a) => [a.id, a])), generatedAt: result.response.generatedAt, costs };
+
+    /**
+     * Dollars: while an alarm of an incident is present its cost is estimated
+     * from the alarms as they are now; the figure is stored (at most every few
+     * minutes, and when the alarms of the incident change) so that it is still
+     * there once the fault has cleared — a cleared fault can no longer be costed.
+     */
+    const costIncidents = async (records: IncidentRecord[], persist: boolean) => {
+      const active = records.filter((r) => isIncidentOpen(r.status) && r.detail.members.some((m) => m.condition === 'active'));
+      if (!deps.costBook || active.length === 0) return;
+      try {
+        const book = await deps.costBook(tenantId, buildingId);
+        for (const r of active) {
+          const estimate = estimateIncidentCost(
+            { id: r.id, buildingId, alertIds: r.alertIds, title: r.title, status: r.status },
+            { book, building, alerts, now: ctx.now, realSensorIds: result.response.realSensorIds ?? [] },
+          );
+          costs.set(r.id, estimate);
+          const due = !r.costEstimate || !r.detail.costAt || ctx.now - Date.parse(r.detail.costAt) >= COST_REFRESH_MS || r.detail.costAt < r.updatedAt;
+          if (persist && due) {
+            const at = new Date(ctx.now).toISOString();
+            await deps.store.setIncidentCost(tenantId, r.id, estimate.money, at);
+            r.detail.costAt = at;
+          }
+          r.costEstimate = estimate.money;
+        }
+      } catch (err) {
+        log('incidents: cost estimate unavailable', err);
+      }
+    };
 
     try {
       const existing = await deps.store.listIncidents(tenantId, buildingId, scopes);
@@ -208,12 +248,14 @@ export function createIncidentService(deps: IncidentServiceDeps) {
         records.push(...outcome.incidents);
       }
       if (events.length > 0) await deps.store.addEvents(events);
+      await costIncidents(records, true);
       return { ...base, records, orders, degraded: false };
     } catch (err) {
       log('incidents: store unavailable, serving a computed grouping', err);
       const records = views.flatMap(
         (view) => reconcile({ tenantId, building, scope: view.scope, scopeOf, index, now: ctx.now, alerts: view.alerts, existing: [], workOrders: new Map() }).incidents,
       );
+      await costIncidents(records, false);
       return { ...base, records, orders: new Map(), degraded: true };
     }
   }
@@ -259,7 +301,7 @@ export function createIncidentService(deps: IncidentServiceDeps) {
       affectedEquipmentIds: r.affectedEquipmentIds,
       affectedStructures: d.structureIds.map((id) => ({ id, name: structures.get(id) ?? id })),
       affectedFloors: d.floorIds.map((id) => ({ id, name: floors.get(id)?.name ?? id, structureId: floors.get(id)?.structureId ?? null })),
-      // Dollar figures only for roles that may see them; the estimate itself is computed elsewhere.
+      // Dollar figures only for roles that may see them.
       ...(can(session.user.role, 'financials.view') ? { costEstimate: r.costEstimate ?? null } : {}),
       workOrderId: r.workOrderId ?? null,
       workOrder: order ? summarizeOrder(order) : null,
@@ -368,6 +410,7 @@ export function createIncidentService(deps: IncidentServiceDeps) {
       relatedSensorIds: (d.primaryAlertId ? loaded.alerts.get(d.primaryAlertId)?.relatedSensorIds : undefined) ?? [],
       runbook: d.runbook,
       prediction: d.prediction ?? null,
+      ...(can(session.user.role, 'financials.view') ? { costBreakdown: loaded.costs.get(r.id) ?? null } : {}),
       timeline,
       workOrderDetail: order ?? null,
       dispatchDraft: draftOf(r, loaded),

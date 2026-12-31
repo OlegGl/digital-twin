@@ -3,7 +3,7 @@
  * Pure types plus the in-memory implementation (the reference behaviour, used
  * by the tests); Postgres is `pgStore.ts`.
  */
-import type { WorkOrder } from '@/lib/platform';
+import type { Money, WorkOrder } from '@/lib/platform';
 import type { IncidentChange } from './reconcile';
 import type { IncidentEvent, IncidentRecord } from './types';
 
@@ -23,6 +23,11 @@ export interface HandoffStore {
    * (nothing written; the next request sees their version).
    */
   saveIncident(change: IncidentChange): Promise<boolean>;
+  /**
+   * Stores the dollar estimate and when it was computed. A write of its own:
+   * it does not count as a change of the incident (`updatedAt` stays).
+   */
+  setIncidentCost(tenantId: string, id: string, cost: Money, at: string): Promise<void>;
   /** Appends timeline entries; one that is already there (same id) is skipped. */
   addEvents(events: IncidentEvent[]): Promise<void>;
   listEvents(tenantId: string, incidentId: string): Promise<IncidentEvent[]>;
@@ -49,6 +54,7 @@ export class MemoryHandoffStore implements HandoffStore {
   /** When set, every call fails — the database being unavailable. */
   failing = false;
   writes = 0;
+  costWrites = 0;
 
   private check() {
     if (this.failing) throw new Error('store unavailable');
@@ -73,6 +79,14 @@ export class MemoryHandoffStore implements HandoffStore {
     this.incidents.set(record.id, structuredClone({ ...record, costEstimate: current ? current.costEstimate : record.costEstimate }));
     this.writes++;
     return true;
+  }
+  async setIncidentCost(tenantId: string, id: string, cost: Money, at: string) {
+    this.check();
+    const hit = this.incidents.get(id);
+    if (!hit || hit.tenantId !== tenantId) return;
+    hit.costEstimate = structuredClone(cost);
+    hit.detail.costAt = at;
+    this.costWrites++;
   }
   async addEvents(events: IncidentEvent[]) {
     this.check();

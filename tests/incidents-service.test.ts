@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest';
 import { INCIDENTS_DEGRADED } from '@/lib/incidents/serviceCore';
 import { startScenario, stopScenario } from '@/lib/monitoring/scenarios';
 import type { SimulationState } from '@/lib/monitoring/types';
-import { money } from '@/lib/platform';
 import { HOUR, MIN, westlake } from './helpers';
 import { sessionOf, world } from './incidents-helpers';
 import { harness } from './service-harness';
@@ -330,15 +329,64 @@ describe('who may do what', () => {
 
   it('dollar figures reach only roles that may see money', async () => {
     const { w, sim, id } = await setup();
-    w.store.incidents.get(id)!.costEstimate = money(1200, 2100, 3400, 'USD', ['labour.electrical.hourly']);
     const of = async (s: typeof admin) => (await w.list(sim, T0 + 6 * MIN, s)).incidents[0];
-    expect((await of(manager)).costEstimate).toMatchObject({ low: 1200, expected: 2100, high: 3400 });
+    expect((await of(manager)).costEstimate!.expected).toBeGreaterThan(0);
     expect((await of(admin)).costEstimate).toBeTruthy();
     expect('costEstimate' in (await of(technician))).toBe(false);
     expect('costEstimate' in (await of(viewer))).toBe(false);
-    // …and an update by the incident feature never overwrites the estimate.
-    await w.incidents.update(manager, id, { title: 'Azur house panel dark' }, w.ctx(sim, T0 + 7 * MIN));
-    expect(w.store.incidents.get(id)!.costEstimate).toMatchObject({ expected: 2100 });
+    const ctx = () => w.ctx(sim, T0 + 6 * MIN);
+    expect((await w.incidents.get(manager, id, ctx()))!.costBreakdown).toMatchObject({ kind: 'incident', accruing: true });
+    expect('costBreakdown' in (await w.incidents.get(technician, id, ctx()))!).toBe(false);
+  });
+});
+
+describe('the dollar estimate of an incident', () => {
+  it('is computed while the fault is on, stored at most every five minutes, and kept once the fault has cleared', async () => {
+    const w = world(westlake);
+    let sim = startScenario({}, 'refrigeration-loss', T0);
+    const first = (await w.list(sim, T0 + 5 * MIN)).incidents[0];
+    const id = first.id;
+    expect(first.costEstimate).toMatchObject({ currency: 'USD' });
+    expect(first.costEstimate!.low).toBeLessThanOrEqual(first.costEstimate!.expected);
+    expect(first.costEstimate!.basis.length).toBeGreaterThan(0);
+    expect(w.store.incidents.get(id)!.costEstimate).toEqual(first.costEstimate);
+    expect(w.store.costWrites).toBe(1);
+
+    // It accrues: a later reading is higher, but it is not written on every poll.
+    const soon = (await w.list(sim, T0 + 7 * MIN)).incidents[0];
+    expect(soon.costEstimate!.expected).toBeGreaterThanOrEqual(first.costEstimate!.expected);
+    expect(w.store.costWrites).toBe(1);
+    const later = (await w.list(sim, T0 + 65 * MIN)).incidents[0];
+    expect(later.costEstimate!.expected).toBeGreaterThan(first.costEstimate!.expected);
+    expect(w.store.costWrites).toBe(2);
+    const stored = structuredClone(w.store.incidents.get(id)!.costEstimate);
+    expect(stored).toEqual(later.costEstimate);
+
+    // The detail carries the breakdown the cost component shows.
+    const detail = (await w.incidents.get(manager, id, w.ctx(sim, T0 + 66 * MIN)))!;
+    expect(detail.costBreakdown!.lines.length).toBeGreaterThan(0);
+    expect(detail.costBreakdown!.money).toEqual(detail.costEstimate);
+
+    // Cleared: the last figure stored while the fault was on stays; nothing is recomputed.
+    sim = stopScenario(sim, 'refrigeration-loss', T0 + 70 * MIN);
+    const done = (await w.list(sim, T0 + 100 * MIN)).incidents[0];
+    expect(done.status).toBe('resolved');
+    expect(done.costEstimate).toEqual(stored);
+    expect(w.store.costWrites).toBe(2);
+    expect((await w.incidents.get(manager, id, w.ctx(sim, T0 + 101 * MIN)))!.costBreakdown).toBeNull();
+    // An edit by the incident feature never overwrites it.
+    await w.incidents.update(manager, id, { note: 'Insurer informed' }, w.ctx(sim, T0 + 102 * MIN));
+    expect(w.store.incidents.get(id)!.costEstimate).toEqual(stored);
+  });
+
+  it('with the store down the estimate is still shown, and nothing is written', async () => {
+    const w = world(westlake);
+    const sim = startScenario({}, 'power-loss', T0);
+    w.store.failing = true;
+    const [inc] = (await w.list(sim, T0 + 5 * MIN)).incidents;
+    expect(inc.readOnly).toBe(true);
+    expect(inc.costEstimate!.high).toBeGreaterThan(0);
+    expect(w.store.costWrites).toBe(0);
   });
 });
 

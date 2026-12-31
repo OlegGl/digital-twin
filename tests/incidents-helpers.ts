@@ -1,4 +1,5 @@
 import type { BuildingConfig } from '@/lib/buildingSchema';
+import { MemoryCostStore, createCostingService } from '@/lib/costing';
 import { createIncidentService } from '@/lib/incidents/serviceCore';
 import { MemoryHandoffStore } from '@/lib/incidents/store';
 import { createMockConnector, mockWebhookRequest } from '@/lib/maintenance/mock/connector';
@@ -50,12 +51,14 @@ export function world(building: BuildingConfig) {
   mock.setNotify(async (update) => {
     await workOrders.webhook(MOCK_SYSTEM, mockWebhookRequest(update, TOKEN));
   });
+  const costing = createCostingService({ store: new MemoryCostStore() });
   const incidents = createIncidentService({
     monitoring: h.service,
     getBuilding: async (id) => (id === building.id ? building : null),
     store,
     workOrders,
     audit,
+    costBook: (tenantId, buildingId) => costing.book(tenantId, buildingId),
     log: () => undefined,
   });
   return {

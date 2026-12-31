@@ -2,6 +2,7 @@
  * The incident service wired to Postgres — used by the API routes. SERVER ONLY.
  * The logic is in `serviceCore.ts`.
  */
+import { costing } from '@/lib/costing/server';
 import { getBuildingById } from '@/lib/dbQueries';
 import { workOrders } from '@/lib/maintenance/service';
 import { monitoring } from '@/lib/monitoring/service';
@@ -17,4 +18,5 @@ export const incidents = createIncidentService({
   store: pgHandoffStore,
   workOrders,
   audit: recordAudit,
+  costBook: (tenantId, buildingId) => costing.book(tenantId, buildingId),
 });
