@@ -43,9 +43,11 @@ export const IncidentSchema = z.object({
   tenantId: z.string().min(1),
   buildingId: z.string().min(1),
   /**
-   * The monitoring scope of the member alerts: '' for real alerts, a
-   * simulation scope for alerts of a simulator run (see src/lib/monitoring/scope.ts).
-   * An incident never mixes scopes.
+   * '' for an incident of real alerts. For simulated faults: the monitoring
+   * scope (scenario run, see src/lib/monitoring/scope.ts) of the alert that
+   * opened it. An incident never mixes real and simulated alerts; simulated
+   * alerts of several runs of ONE visitor may share an incident, and only that
+   * visitor can read it.
    */
   scope: z.string().default(''),
   title: z.string().min(1),

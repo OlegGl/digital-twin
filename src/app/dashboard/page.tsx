@@ -7,6 +7,7 @@ import type { BuildingConfig, SensorConfig } from '@/lib/buildingSchema';
 import { useAlerts, useAlertsNow, useBuilding } from '@/lib/monitoring/client';
 import EarlyWarnings from '@/components/predict/EarlyWarnings';
 import MoneySummary from '@/components/costing/MoneySummary';
+import OpenIncidentsBlock from '@/components/incidents/OpenIncidentsBlock';
 import { useExpected, usePredictions } from '@/lib/predict/client';
 import type { Alert } from '@/lib/monitoring/types';
 import { SensorType, SENSOR_COLORS, SENSOR_LABELS, TelemetryPoint } from '@/types';
@@ -481,6 +482,9 @@ export default function Dashboard() {
 
       {/* Monitoring first: is anything wrong, where, how bad */}
       <HealthOverview building={building} alerts={alerts} />
+
+      {/* Problems being worked: related alarms grouped, with who is on it */}
+      <OpenIncidentsBlock buildingId={building.id} refreshKey={alerts.data?.generatedAt ?? ''} now={now} />
 
       {/* Before anything is in alarm: points moving away from what they should read */}
       <EarlyWarnings state={predictions} now={now} className="mb-6" />
