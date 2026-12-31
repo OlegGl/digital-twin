@@ -16,6 +16,11 @@ Interactive 3D digital twin for mixed-use commercial buildings. Built with Next.
 - Health header: critical / warning counts, sensors online, per-structure status
 - Active alerts, then system cards and charts with a time-range selector and per-sensor drill-down
 
+### What if (`/whatif`)
+- Test a change or a failure on the plant model before it happens: presets (cold snap with boilers out, heat wave with half the heat rejection, more EV chargers, a sold-out weekend, a boiler lost tonight) or single controls
+- Findings in plain words, worst first, then baseline-against-scenario charts; the run lives in the URL, so it can be linked
+- Equipment mode: take one piece of equipment out of service and see what depends on it — also reached from the 3D view's equipment panel ("What if this fails?")
+
 ### Alerts (`/alerts`)
 - Open / acknowledged / resolved tabs; each alert shows severity, location, current value against its limit
 - Detail: chart with the alarm limit and fault period, evidence, impact, first-response runbook, related points and equipment, timeline
@@ -124,6 +129,45 @@ Of the ten fault scenarios this catches the slow ones: the chiller drift is anno
 
 The plant-level behaviour model is not used here: its electric demand is calibrated to the block's yearly energy report and the panel sensors to their own ratings, so the two are not on a common basis and their difference says nothing about a fault.
 
+## What if
+
+The behaviour model answers "what is the plant doing"; **What if** (`/whatif`, `src/lib/whatif/`, `POST /api/whatif`) answers "what would it do if…". A run is the model twice over the same hours — the baseline as things are, and a scenario with the changes — and the two compared. Both share the 12 hours of warm-up before now, so they start from the same loop temperature, and every change takes effect from now on (default: the next 48 hours).
+
+**What can be changed.**
+
+- *Outdoor temperature:* a shift in °F, or a named design day — a **cold snap** (20 °F overnight low, 32 °F afternoon high, January sun) or a **heat wave** (95 °F high, 68 °F low, July sun). Changed weather is eased in over the first 6 hours from the present temperature.
+- *Boilers out of service* (0–8), *heat-rejection capacity* in service (%), optionally only inside an **outage window** (starts in *n* hours, lasts *m* hours).
+- *More EV chargers* in the garage.
+- *Use of the space* for hotel floors, homes and shops, as a percentage of the typical schedule (a sold-out weekend is hotel 130 %, shops 120 %).
+- *One piece of equipment out of service* (see the dependency graph below).
+
+`simulate()` gained one backward-compatible option for this, `equipmentAt(point, index)`, which gives the equipment in service at a single step; without it a run is exactly what it was.
+
+**Findings.** The comparison is turned into plain sentences, each with a level — *problem*, *watch* or *info* — and listed worst first:
+
+- the loop leaving its 65–90 °F band, by how much and for how long;
+- the loop reaching a trip temperature (45 °F / 105 °F), where heat pumps can no longer heat from it or cool into it: how many kBtu/h go unmet, when, which structures are affected, and an **estimate** of how their rooms would drift — at first (shortfall ÷ heat stored indoors per °F) and where they would settle if it lasted (shortfall ÷ heat lost per °F);
+- boilers the loads call for against boilers in service — short, no spare (no N+1 margin) or spare — and the same for heat rejection;
+- peak electric demand against the baseline, per structure, and against an assumed service capacity;
+- gas and electricity over the period, with a rough cost difference;
+- and when nothing bad happens, that: *"The plant rides through this: …"*.
+
+With the current assumptions (eight boilers of 1,500 kBtu/h input at 84 %), a 20 °F night calls for six boilers: with two out the plant holds but has no spare; with three or more out the loop falls to 45 °F within a couple of hours and heating goes unmet. A 95 °F afternoon puts more heat into the loop than the 700 tons of heat rejection assumed can remove even with all of it in service — that capacity is an inferred figure sized for a normal Seattle summer.
+
+**The dependency graph.** `dependentsOf(building, nodeId)` reads the twin's drawing — `systems[].nodes` and `pipes` of the building configuration, each pipe taken as "from feeds to" — and returns everything downstream of a piece of equipment: nodes, the floors and structures they sit on, and the monitored points of that system there. A dependent is a **hard dependency** when the drawing shows no way to feed it once the equipment is out, and has **another feed** otherwise. Boilers, heat rejection and the EV chargers are also mapped to the model, so "what if the Arte roof boilers fail" lists the dependents *and* runs the model with two boilers fewer (the model has all eight on one loop, so the other six carry the load as far as they can). Every answer is labelled *per the twin's drawing*, because that is all it is: a demo-level sketch, not the block's single-line or piping diagrams. It does not know which floors a riser serves beyond the nodes drawn, does not connect the systems with each other (losing gas or power is not followed through to boilers or pumps), and "another feed" only means another line is drawn — not that it is the same service or large enough.
+
+**What is real and what is not.** The baseline's outdoor temperature is real where the National Weather Service publishes it (green plug) and generated beyond the forecast or when the source is down — the response says which. Changed weather is generated. Every output, every scenario figure, every finding, the drawing's dependents, the tariffs and the other assumptions carry the violet flask: *modelled — what-if scenario, not a measurement*. The assumptions a run adds to the model's own table are in `src/lib/whatif/assumptions.ts` (design days, heat stored indoors, service capacity, energy prices) and are listed with every result.
+
+**A calculation and nothing else.** A what-if run reads the building configuration and the cached public weather. It writes nothing: no alert, no early warning, no database row, no cookie, no simulator state — `/api/alerts` and `/api/predictions` answer the same before and after.
+
+```
+POST /api/whatif                    { buildingId, changes?, hours? }
+     → { baseline, scenario, comparison, findings, inputs (with origins), dependencies, assumptionsUsed, … }
+     400 for a malformed body or a change the building cannot take, 404 for a building without a model
+GET  /api/whatif/dependencies?buildingId={id}                 equipment that can be asked about
+GET  /api/whatif/dependencies?buildingId={id}&nodeId={id}     what depends on it, per the twin's drawing
+```
+
 ## API
 
 ```
@@ -133,6 +177,8 @@ GET  /api/alerts?buildingId={id}
 GET  /api/predictions?buildingId={id}
 GET  /api/predictions/expected?buildingId={id}&sensorId={id}&from={ISO}&to={ISO}&interval={minutes}
 POST /api/alerts/actions            { buildingId, alertId, action, actor, note? }
+POST /api/whatif                    { buildingId, changes?, hours? }
+GET  /api/whatif/dependencies?buildingId={id}&nodeId={id}
 POST /api/ingest                    { api_key, readings: [...] }
 ```
 

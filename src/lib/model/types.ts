@@ -85,6 +85,21 @@ export interface SimulateOptions {
   outdoorOffsetF?: number;
   /** Multiply use of the space: one factor for all, or one per kind. */
   occupancyScale?: number | Partial<Record<UseKind, number>>;
+  /**
+   * Equipment in service at one step, where it differs from the run-wide values above
+   * (an outage that starts and ends inside the run). Return nothing to keep the run-wide values.
+   */
+  equipmentAt?: (point: ModelInputPoint, index: number) => StepEquipment | null | undefined;
+}
+
+/** What `equipmentAt` may change for a single step. */
+export interface StepEquipment {
+  /** Boilers able to fire at this step (0…boilerCount). */
+  boilersAvailable?: number;
+  /** Share of the heat-rejection capacity in service at this step, 0…1. */
+  heatRejectionAvailable?: number;
+  /** DC fast chargers in the garage at this step. */
+  evChargers?: number;
 }
 
 export interface StructureStep {

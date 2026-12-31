@@ -23,6 +23,9 @@
  *   rejection removes just enough to end the step at the high setpoint, up to its capacity;
  *   C · (T_next − T) = (into loop + boilers − from loop − rejected) · Δt
  *
+ * Equipment in service is the same for the whole run unless `options.equipmentAt`
+ * gives other values for single steps (an outage window).
+ *
  * Pure and deterministic: the same plant, inputs and options give the same run.
  */
 import { overrideInputs } from './inputs';
@@ -60,15 +63,24 @@ export function simulate(plant: PlantParams, rawInputs: ModelInputs, options: Si
   const coef = coefficients(plant);
   const dtH = inputs.stepMinutes / 60;
   const mass = plant.loopThermalMassKbtuPerF;
-  const boilersAvailable = Math.round(clamp(options.boilersAvailable ?? v.boilerCount, 0, v.boilerCount));
-  const boilerCapacity = boilersAvailable * plant.boilerOutputKbtuH;
-  const rejectionCapacity = plant.heatRejectionKbtuH * clamp(options.heatRejectionAvailable ?? 1, 0, 1);
-  const evChargers = Math.max(0, options.evChargers ?? v.evChargerCount);
+  const boilersOf = (count: number | undefined) => Math.round(clamp(count ?? v.boilerCount, 0, v.boilerCount));
+  const rejectionOf = (share: number | undefined) => plant.heatRejectionKbtuH * clamp(share ?? 1, 0, 1);
+  const chargersOf = (count: number | undefined) => Math.max(0, count ?? v.evChargerCount);
+  // Run-wide equipment; `equipmentAt` may replace any of it for single steps.
+  const runBoilers = boilersOf(options.boilersAvailable);
+  const runRejection = rejectionOf(options.heatRejectionAvailable);
+  const runChargers = chargersOf(options.evChargers);
 
   let loopF = options.initialLoopF ?? NaN;
   const steps: ModelStep[] = [];
 
-  for (const point of inputs.points) {
+  for (let index = 0; index < inputs.points.length; index++) {
+    const point = inputs.points[index];
+    const at = options.equipmentAt?.(point, index);
+    const boilersAvailable = at?.boilersAvailable === undefined ? runBoilers : boilersOf(at.boilersAvailable);
+    const boilerCapacity = boilersAvailable * plant.boilerOutputKbtuH;
+    const rejectionCapacity = at?.heatRejectionAvailable === undefined ? runRejection : rejectionOf(at.heatRejectionAvailable);
+    const evChargers = at?.evChargers === undefined ? runChargers : chargersOf(at.evChargers);
     const tout = point.outdoorF;
     const structures: Record<string, StructureStep> = {};
     let heating = 0;
@@ -172,6 +184,6 @@ export function simulate(plant: PlantParams, rawInputs: ModelInputs, options: Si
     steps,
     finalLoopF: Number.isNaN(loopF) ? (v.loopLowF + v.loopHighF) / 2 : loopF,
     loopThermalMassKbtuPerF: mass,
-    boilersAvailable,
+    boilersAvailable: runBoilers,
   };
 }

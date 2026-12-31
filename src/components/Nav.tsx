@@ -20,13 +20,14 @@ export default function Nav() {
   const links = [
     { href: '/', label: '3D View' },
     { href: '/dashboard', label: 'Dashboard' },
+    { href: '/whatif', label: 'What if' },
     { href: '/buildings', label: 'Buildings' },
   ];
 
   return (
     <nav className="h-14 bg-[#111118] border-b border-gray-800 flex items-center px-4 md:px-6 gap-2 sm:gap-4 relative">
       <Link href="/" className="text-lg font-bold text-white tracking-tight mr-1 sm:mr-2 flex-shrink-0">
-        <span className="text-blue-400">◆</span> <span className="hidden sm:inline">Digital Twin</span><span className="sm:hidden">DT</span>
+        <span className="text-blue-400">◆</span> <span className="hidden sm:inline md:hidden lg:inline">Digital Twin</span><span className="sm:hidden md:inline lg:hidden">DT</span>
       </Link>
 
       <div className="hidden sm:block">
@@ -39,7 +40,7 @@ export default function Nav() {
           <Link
             key={l.href}
             href={l.href}
-            className={`px-3 py-1.5 rounded text-sm font-medium transition-colors ${
+            className={`whitespace-nowrap px-2 lg:px-3 py-1.5 rounded text-sm font-medium transition-colors ${
               pathname === l.href
                 ? 'bg-blue-600/20 text-blue-400'
                 : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
