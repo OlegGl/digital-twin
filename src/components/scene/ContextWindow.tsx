@@ -14,6 +14,8 @@ import { groupHealth, type SceneFloor, type SceneStructure } from './sceneNav';
 import { OriginIcon, SensorsOrigin, sensorOrigin } from '@/components/DataOrigin';
 import { StructureRealContext, SystemRealContext } from '@/components/realworld/RealWorld';
 import type { RealWorldResponse } from '@/lib/realworld/types';
+import { StructureModelLine } from '@/components/model/PlantModel';
+import type { ModelResponse } from '@/lib/model';
 
 type SensorConfig = SceneFloor['floor']['sensors'][number];
 interface Point {
@@ -84,6 +86,8 @@ interface Props {
   alerts: UseAlerts;
   /** Real public data about the site, when it has loaded. */
   realWorld?: RealWorldResponse | null;
+  /** The behaviour model of the plant, when it has loaded. */
+  model?: ModelResponse | null;
   selectedSensorId: string | null;
   /** Folded down to its title bar. */
   collapsed: boolean;
@@ -108,6 +112,7 @@ export default function ContextWindow({
   floor,
   alerts,
   realWorld = null,
+  model = null,
   selectedSensorId,
   collapsed,
   onToggleCollapsed,
@@ -365,6 +370,7 @@ export default function ContextWindow({
               })}
             </div>
             {realWorld && <StructureRealContext data={realWorld} structureId={entry.structure.id} />}
+            {model && <StructureModelLine model={model} structureId={entry.structure.id} />}
             </>
           ) : (
             <div data-testid="scene-window-drill" data-system={drillSystem.type}>

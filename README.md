@@ -79,6 +79,27 @@ Every figure carries one of two small marks (`src/components/DataOrigin.tsx`): a
 
 Each source is cached in memory for a few minutes and fails on its own: one that does not answer is shown as unavailable, never replaced with invented values. The sources and addresses are configured in `src/lib/realworld/site.ts`.
 
+## Behaviour model
+
+Sensor readings in the twin are generated point by point; they do not know how the building works. The behaviour model (`src/lib/model/`, `GET /api/model?buildingId=…&hours=…`) adds that: a small, deterministic physics model of the plant, shown as the **Plant model** section of the dashboard and as a "Modelled now" block in the 3D view's floating window. It runs alongside the sensors and does not change what any of them reads.
+
+**What is modelled**, on a 15-minute grid for the hours before and after now:
+
+- each structure's heating and cooling load from an energy balance — heat lost through the envelope and outdoor air against the outdoor temperature, minus the heat from lights, equipment, people and sun;
+- water-source heat pumps moving that heat from or to the shared condenser loop (their efficiency also gives their electricity);
+- the loop temperature, with thermal mass: gas boilers B-1 to B-8 stage on to hold it at 65 °F, heat rejection holds it at 90 °F, and in between it floats;
+- gas use (loop boilers, plus hot water and cooking) and electric demand per structure and in total (lights and equipment, heat pumps, Whole Foods refrigeration, the garage's EVgo chargers, loop pumps and fans).
+
+Heat is conserved exactly: heat into the loop minus heat out equals the change in the heat it stores.
+
+**What is real and what is generated.** The outdoor temperature is real wherever the National Weather Service publishes it — observed for the past, its forecast for the next 24 hours — and every input point carries its origin (`real`, `forecast` or `generated`). Gaps, anything beyond the forecast, and the whole series when the weather source does not answer are filled from a generated Seattle climate profile (monthly normals with a daily swing), and the response says so. Sun and schedules of use are always generated. Every output is modelled, never measured: it carries the violet flask, with "modelled from real outdoor temperature" or "from generated weather" as its detail; real inputs carry the green plug. In the outdoor-temperature chart observed is solid, forecast dashed and generated dotted.
+
+**Assumptions.** Every number the model rests on — heat loss per square foot, heat-pump efficiency, boiler count and size, loop volume and setpoints, charger power and so on — is in one table, `src/lib/model/assumptions.ts`, each with a plain label, a unit and where it comes from (public record, engineering estimate, or estimate adjusted to the reported energy). The dashboard lists the same table.
+
+**The check.** A modelled typical year (generated climate) is compared with the electricity and gas the block reports to the city. The twin's floor plates add up to more floor area than the city's record covers, so the modelled totals are scaled to the reported floor area first; the model is expected to land within ±25 %, and the dashboard shows both figures and the difference. The report may not include every meter on the block, so agreement means the model is plausible, not exact.
+
+`simulate(plant, inputs, options)` accepts overrides — boilers or heat rejection out of service, more chargers, another outdoor temperature, scaled use of the space — for what-if runs.
+
 ## API
 
 ```

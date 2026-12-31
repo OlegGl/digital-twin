@@ -19,6 +19,7 @@ import type { CameraGoal } from '@/components/building/BuildingScene';
 import ContextWindow from '@/components/scene/ContextWindow';
 import { SiteLine } from '@/components/realworld/RealWorld';
 import { useRealWorld } from '@/lib/realworld/client';
+import { useModel } from '@/lib/model/client';
 import { sensorOrigin } from '@/components/DataOrigin';
 import SceneBreadcrumb, { type Crumb } from '@/components/scene/SceneBreadcrumb';
 import { buildSceneIndex, groupHealth, writeSelection, type SceneSelection } from '@/components/scene/sceneNav';
@@ -100,6 +101,7 @@ function HomeInner() {
   const isNarrow = useIsNarrow();
   const alerts = useAlerts(selectedId);
   const realWorld = useRealWorld(selectedId);
+  const model = useModel(selectedId);
   const sensorStatus = alerts.data?.sensorStatus;
   const alertSensorCount = sensorStatus ? Object.keys(sensorStatus).length : 0;
 
@@ -386,6 +388,7 @@ function HomeInner() {
           floor={focusedFloor}
           alerts={alerts}
           realWorld={realWorld.data}
+          model={model.data}
           selectedSensorId={selectedSensor?.id ?? null}
           collapsed={windowCollapsed}
           onToggleCollapsed={() => setWindowFolded(!windowCollapsed)}
