@@ -8,6 +8,7 @@ import { useSelectedBuildingId } from '@/lib/buildingStore';
 import { useAlerts } from '@/lib/monitoring/client';
 import { can, canOpenAdmin } from '@/lib/platform';
 import { useSession } from '@/lib/platform/client';
+import UserMenu from './auth/UserMenu';
 
 export default function Nav() {
   const pathname = usePathname();
@@ -18,12 +19,12 @@ export default function Nav() {
   const hasCritical = alerts.open.some((a) => a.severity === 'critical');
   const unknown = !alerts.data && !!alerts.error;
   const alertsActive = pathname === '/alerts';
-  const { role } = useSession();
+  const { role, can: allowed } = useSession();
 
   const links: { href: string; label: string; short?: string }[] = [
     { href: '/', label: '3D View' },
     { href: '/dashboard', label: 'Dashboard' },
-    { href: '/whatif', label: 'What if' },
+    ...(allowed('whatif.run') ? [{ href: '/whatif', label: 'What if' }] : []),
     { href: '/buildings', label: 'Buildings' },
     // The whole admin area hangs off this one entry; its sections live in src/app/admin/sections.ts.
     ...(canOpenAdmin(role) ? [{ href: '/admin', label: 'Admin' }] : []),
@@ -32,7 +33,7 @@ export default function Nav() {
   ];
 
   return (
-    <nav className="h-14 bg-[#111118] border-b border-gray-800 flex items-center px-4 lg:px-6 gap-2 sm:gap-4 relative">
+    <nav className="h-14 bg-[#111118] border-b border-gray-800 flex items-center px-4 md:px-3 lg:px-6 gap-2 sm:gap-4 md:gap-2 lg:gap-4 relative">
       <Link href="/" className="text-lg font-bold text-white tracking-tight mr-1 sm:mr-2 flex-shrink-0">
         <span className="text-blue-400">◆</span> <span className="hidden sm:inline md:hidden lg:inline">Digital Twin</span><span className="sm:hidden md:inline lg:hidden">DT</span>
       </Link>
@@ -42,7 +43,7 @@ export default function Nav() {
       </div>
 
       {/* Desktop nav links */}
-      <div className="hidden md:flex gap-1 ml-auto">
+      <div className="hidden md:flex gap-0.5 lg:gap-1 ml-auto">
         {links.map((l) => (
           <Link
             key={l.href}
@@ -108,6 +109,11 @@ export default function Nav() {
         </span>
       </Link>
 
+      {/* Who is signed in + Sign out (in the mobile menu below on small screens) */}
+      <div className="hidden md:block">
+        <UserMenu />
+      </div>
+
       {/* Mobile hamburger */}
       <button
         onClick={() => setMenuOpen(!menuOpen)}
@@ -147,6 +153,7 @@ export default function Nav() {
               </Link>
             ))}
           </div>
+          <UserMenu variant="panel" onNavigate={() => setMenuOpen(false)} />
         </div>
       )}
     </nav>

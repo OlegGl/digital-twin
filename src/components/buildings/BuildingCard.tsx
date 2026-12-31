@@ -14,9 +14,11 @@ interface Props {
   building: BuildingIndexEntry;
   onDelete: (id: string) => void;
   onExport: (id: string) => void;
+  /** Whether the user may edit and delete buildings (`buildings.edit`). Defaults to true. */
+  canEdit?: boolean;
 }
 
-export default function BuildingCard({ building, onDelete, onExport }: Props) {
+export default function BuildingCard({ building, onDelete, onExport, canEdit = true }: Props) {
   const badgeClass = TYPE_BADGE_COLORS[building.type] || 'bg-gray-600/20 text-gray-400';
 
   return (
@@ -38,12 +40,12 @@ export default function BuildingCard({ building, onDelete, onExport }: Props) {
       <p className="text-xs text-gray-500 mb-3 sm:mb-4 truncate">{building.address || 'No address'}</p>
 
       <div className="flex gap-2">
-        <Link
+        {canEdit && <Link
           href={`/buildings/${building.id}/edit`}
           className="flex-1 text-center text-xs font-medium px-3 py-2.5 min-h-[44px] flex items-center justify-center rounded-lg bg-blue-600/15 text-blue-400 hover:bg-blue-600/25 transition-colors"
         >
           Edit
-        </Link>
+        </Link>}
         <button
           onClick={() => onExport(building.id)}
           className="text-xs font-medium px-3 py-2.5 min-h-[44px] flex items-center justify-center rounded-lg bg-green-600/10 text-green-400 hover:bg-green-600/20 transition-colors"
@@ -51,14 +53,14 @@ export default function BuildingCard({ building, onDelete, onExport }: Props) {
         >
           Export
         </button>
-        <button
+        {canEdit && <button
           onClick={() => {
             if (confirm(`Delete "${building.name}"?`)) onDelete(building.id);
           }}
           className="text-xs font-medium px-3 py-2.5 min-h-[44px] flex items-center justify-center rounded-lg bg-red-600/10 text-red-400 hover:bg-red-600/20 transition-colors"
         >
           Delete
-        </button>
+        </button>}
       </div>
     </div>
   );

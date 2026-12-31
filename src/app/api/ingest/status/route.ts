@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
+import { guarded } from '@/lib/auth/route';
 import { sql } from '@/lib/db';
 
-export async function GET() {
+export const GET = guarded('view', async () => {
   try {
     const stats = await sql`
       SELECT
@@ -29,4 +30,4 @@ export async function GET() {
       { status: 500 },
     );
   }
-}
+});

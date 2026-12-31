@@ -6,11 +6,14 @@ import { useBuildingIndex } from '@/lib/buildingStore';
 import { createEmptyBuilding, slugify, generateId, type BuildingType } from '@/lib/buildingSchema';
 import { exportBuildingJSON, parseBuildingJSON, readFileAsText } from '@/lib/buildingIO';
 import BuildingCard from '@/components/buildings/BuildingCard';
+import { useSession } from '@/lib/platform/client';
 
 export default function BuildingsPage() {
   const { index, loading, refresh } = useBuildingIndex();
   const router = useRouter();
   const [creating, setCreating] = useState(false);
+  // Creating, importing, editing and deleting need `buildings.edit`; the server checks again.
+  const canEdit = useSession().can('buildings.edit');
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState<BuildingType>('commercial');
   const [importError, setImportError] = useState<string | null>(null);
@@ -135,9 +138,9 @@ export default function BuildingsPage() {
   return (
     <div
       className={`p-4 md:p-6 max-w-6xl mx-auto overflow-y-auto h-full relative ${dragOver ? 'ring-2 ring-blue-500/50 ring-inset' : ''}`}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
+      onDragOver={canEdit ? handleDragOver : undefined}
+      onDragLeave={canEdit ? handleDragLeave : undefined}
+      onDrop={canEdit ? handleDrop : undefined}
     >
       {/* Drag overlay */}
       {dragOver && (
@@ -162,7 +165,7 @@ export default function BuildingsPage() {
           <h1 className="text-xl font-bold text-white">Buildings</h1>
           <p className="text-sm text-gray-500 mt-1">Manage your building portfolio</p>
         </div>
-        <div className="flex gap-2 w-full sm:w-auto">
+        {canEdit && <div className="flex gap-2 w-full sm:w-auto">
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={importing}
@@ -176,7 +179,7 @@ export default function BuildingsPage() {
           >
             + New Building
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Import error */}
@@ -251,8 +254,9 @@ export default function BuildingsPage() {
         <div className="text-center py-20">
           <div className="text-gray-600 text-4xl mb-4">🏢</div>
           <p className="text-gray-400 mb-2">No buildings yet</p>
-          <p className="text-gray-600 text-sm mb-4">Create your first building or import an existing config</p>
+          {canEdit && <p className="text-gray-600 text-sm mb-4">Create your first building or import an existing config</p>}
           <button
+            hidden={!canEdit}
             onClick={() => fileInputRef.current?.click()}
             className="text-sm text-blue-400 hover:text-blue-300"
           >
@@ -262,7 +266,7 @@ export default function BuildingsPage() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {index.map((b) => (
-            <BuildingCard key={b.id} building={b} onDelete={handleDelete} onExport={handleExport} />
+            <BuildingCard key={b.id} building={b} onDelete={handleDelete} onExport={handleExport} canEdit={canEdit} />
           ))}
         </div>
       )}

@@ -25,6 +25,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     owner: 'Team A — Identity',
   },
   {
+    href: '/admin/audit',
+    title: 'Audit log',
+    description: 'Who did what, and when: sign-ins, user changes, alert actions, building edits, test faults.',
+    action: 'audit.view',
+    owner: 'Team A — Identity',
+  },
+  {
     href: '/admin/integrations',
     title: 'Integrations',
     description: 'Data sources and connected systems: health, credentials, expected cadence, point mapping.',

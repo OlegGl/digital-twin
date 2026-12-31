@@ -7,6 +7,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { sql } from '@/lib/db';
+import { currentTenantId } from '@/lib/auth/tenantContext';
+import { ensurePlatformSchema } from '@/lib/platform/db';
 import type { StoredAction } from './assemble';
 import { HISTORY_LIMIT, type AlertRecord, type MonitoringStore, type NewAction, type StoreState } from './store';
 import type { Alert, AlertActionType } from './types';
@@ -116,15 +118,25 @@ function toRecord(r: Record<string, unknown>): AlertRecord {
   };
 }
 
+/**
+ * The tables above plus their `tenant_id` column (added by the platform schema).
+ * Every statement below is filtered by the tenant of the request being served
+ * (`currentTenantId()`; the demo tenant outside of a request), so one tenant
+ * never reads or changes another's alerts or actions.
+ */
+const ensureTenantTables = () => ensureMonitoringTables().then(ensurePlatformSchema);
+
 export const pgStore: MonitoringStore = {
   async load(buildingId: string, scopes: string[]): Promise<StoreState> {
-    await ensureMonitoringTables();
+    await ensureTenantTables();
+    const tenantId = currentTenantId();
     const scopeJson = JSON.stringify(scopes);
     // One round trip: every open record, the most recent resolved ones, and their actions.
     const rows = await sql`
       WITH visible AS (
         SELECT * FROM alerts
         WHERE building_id = ${buildingId}
+          AND tenant_id = ${tenantId}
           AND scope IN (SELECT jsonb_array_elements_text(${scopeJson}::jsonb))
       ),
       r AS (
@@ -137,6 +149,7 @@ export const pgStore: MonitoringStore = {
         (SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.created_at, a.id), '[]'::jsonb)
            FROM alert_actions a
           WHERE a.building_id = ${buildingId}
+            AND a.tenant_id = ${tenantId}
             AND (a.alert_id, a.scope) IN (SELECT id, scope FROM r)) AS actions
     `;
     const row = rows[0] ?? {};
@@ -148,7 +161,8 @@ export const pgStore: MonitoringStore = {
 
   async saveRecords(records: AlertRecord[]): Promise<void> {
     if (records.length === 0) return;
-    await ensureMonitoringTables();
+    await ensureTenantTables();
+    const tenantId = currentTenantId();
     const rows = records.map((r) => ({
       building_id: r.buildingId, scope: r.scope, id: r.id, sensor_id: r.sensorId, fault_type: r.faultType,
       severity: r.severity, condition: r.condition, workflow: r.workflow,
@@ -160,9 +174,9 @@ export const pgStore: MonitoringStore = {
     // detection: an update never overwrites either.
     await sql`
       INSERT INTO alerts (building_id, scope, id, sensor_id, fault_type, severity, condition, workflow,
-                          started_at, detected_at, cleared_at, snapshot, baseline, peak, trough)
+                          started_at, detected_at, cleared_at, snapshot, baseline, peak, trough, tenant_id)
       SELECT x.building_id, x.scope, x.id, x.sensor_id, x.fault_type, x.severity, x.condition, x.workflow,
-             x.started_at, x.detected_at, x.cleared_at, x.snapshot, x.baseline, x.peak, x.trough
+             x.started_at, x.detected_at, x.cleared_at, x.snapshot, x.baseline, x.peak, x.trough, ${tenantId}
       FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
         AS x(building_id text, scope text, id text, sensor_id text, fault_type text, severity text, condition text,
              workflow text, started_at timestamptz, detected_at timestamptz, cleared_at timestamptz,
@@ -176,40 +190,44 @@ export const pgStore: MonitoringStore = {
             peak = GREATEST(alerts.peak, EXCLUDED.peak),
             trough = LEAST(alerts.trough, EXCLUDED.trough),
             updated_at = now()
+        WHERE alerts.tenant_id = EXCLUDED.tenant_id
     `;
   },
 
   async addAction(input: NewAction): Promise<StoredAction> {
-    await ensureMonitoringTables();
+    await ensureTenantTables();
+    const tenantId = currentTenantId();
     const [inserted] = await sql.transaction([
       sql`
-        INSERT INTO alert_actions (id, building_id, alert_id, action, actor, note, scope)
+        INSERT INTO alert_actions (id, building_id, alert_id, action, actor, note, scope, tenant_id)
         VALUES (${randomUUID()}, ${input.buildingId}, ${input.alertId}, ${input.action}, ${input.actor},
-                ${input.note ?? null}, ${input.scope})
+                ${input.note ?? null}, ${input.scope}, ${tenantId})
         RETURNING id, alert_id, action, actor, note, scope, created_at
       `,
       sql`
         UPDATE alerts SET workflow = ${input.workflow}, updated_at = now()
-        WHERE building_id = ${input.buildingId} AND scope = ${input.scope} AND id = ${input.alertId}
+        WHERE building_id = ${input.buildingId} AND scope = ${input.scope} AND id = ${input.alertId} AND tenant_id = ${tenantId}
       `,
     ]);
     return toAction((inserted as Record<string, unknown>[])[0]);
   },
 
   async addActionUnlessActedSince(input: NewAction, since: string): Promise<StoredAction | null> {
-    await ensureMonitoringTables();
+    await ensureTenantTables();
+    const tenantId = currentTenantId();
     // One statement: the insert happens only while no later action exists, and
     // the advisory lock makes concurrent callers for the same alert take turns.
     const lockKey = `${input.buildingId}|${input.scope}|${input.alertId}`;
     const [, inserted] = await sql.transaction([
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
       sql`
-        INSERT INTO alert_actions (id, building_id, alert_id, action, actor, note, scope)
+        INSERT INTO alert_actions (id, building_id, alert_id, action, actor, note, scope, tenant_id)
         SELECT ${randomUUID()}, ${input.buildingId}, ${input.alertId}, ${input.action}, ${input.actor},
-               ${input.note ?? null}, ${input.scope}
+               ${input.note ?? null}, ${input.scope}, ${tenantId}
         WHERE NOT EXISTS (
           SELECT 1 FROM alert_actions
           WHERE building_id = ${input.buildingId} AND scope = ${input.scope} AND alert_id = ${input.alertId}
+            AND tenant_id = ${tenantId}
             -- the given time is cut to milliseconds, the stored one is finer
             AND created_at >= ${since}::timestamptz + interval '1 millisecond'
         )
@@ -220,18 +238,19 @@ export const pgStore: MonitoringStore = {
     if (!row) return null;
     await sql`
       UPDATE alerts SET workflow = ${input.workflow}, updated_at = now()
-      WHERE building_id = ${input.buildingId} AND scope = ${input.scope} AND id = ${input.alertId}
+      WHERE building_id = ${input.buildingId} AND scope = ${input.scope} AND id = ${input.alertId} AND tenant_id = ${tenantId}
     `;
     return toAction(row);
   },
 
   async purgeSimulated(before: Date): Promise<void> {
-    await ensureMonitoringTables();
+    await ensureTenantTables();
+    const tenantId = currentTenantId();
     const cutoff = before.toISOString();
     await sql.transaction([
-      sql`DELETE FROM alert_actions WHERE scope <> '' AND created_at < ${cutoff}::timestamptz
-            AND (building_id, scope, alert_id) NOT IN (SELECT building_id, scope, id FROM alerts WHERE updated_at >= ${cutoff}::timestamptz)`,
-      sql`DELETE FROM alerts WHERE scope <> '' AND updated_at < ${cutoff}::timestamptz`,
+      sql`DELETE FROM alert_actions WHERE tenant_id = ${tenantId} AND scope <> '' AND created_at < ${cutoff}::timestamptz
+            AND (building_id, scope, alert_id) NOT IN (SELECT building_id, scope, id FROM alerts WHERE tenant_id = ${tenantId} AND updated_at >= ${cutoff}::timestamptz)`,
+      sql`DELETE FROM alerts WHERE tenant_id = ${tenantId} AND scope <> '' AND updated_at < ${cutoff}::timestamptz`,
     ]);
   },
 };

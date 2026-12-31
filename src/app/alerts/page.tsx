@@ -15,6 +15,7 @@ import { OriginLegend, sensorOrigin } from '@/components/DataOrigin';
 import { useRealWorld } from '@/lib/realworld/client';
 import { AlertRow, MonitoringUnavailable, SeverityIcon } from '@/components/monitoring/AlertBits';
 import SimulatorPanel, { SIM_BUILDING_ID } from '@/components/monitoring/SimulatorPanel';
+import { useSession } from '@/lib/platform/client';
 import { DegradedBanner } from '@/components/monitoring/HealthOverview';
 import { SEVERITY_RANK, alertHref, formatClock, isActive } from '@/components/monitoring/format';
 
@@ -50,6 +51,9 @@ function AlertsPageInner() {
 
   const [filter, setFilter] = useState<Filter>('open');
   const [simOpen, setSimOpen] = useState(false);
+  // Starting and stopping test faults needs `simulator.run`; the server ignores anyone else's simulator cookie.
+  const { can } = useSession();
+  const canSimulate = can('simulator.run');
 
   // Escape closes the simulator (unless the operator is typing in a field).
   useEffect(() => {
@@ -157,7 +161,7 @@ function AlertsPageInner() {
               </div>
             )}
           </dl>
-          <button
+          {canSimulate && <button
             type="button"
             data-testid="simulator-toggle"
             aria-expanded={simOpen}
@@ -177,10 +181,10 @@ function AlertsPageInner() {
                 {sim.runningCount}
               </span>
             )}
-          </button>
+          </button>}
         </div>
 
-        {simOpen && (
+        {simOpen && canSimulate && (
           <SimulatorPanel
             buildingId={buildingId}
             building={building}

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guarded, ownsBundledBuildings } from '@/lib/auth/route';
+import { requestSimulation } from '@/lib/auth/simulation';
 import { generateTelemetry, generateTelemetryBuckets } from '@/data/telemetry';
 import { SensorType } from '@/types';
 import { findSensorMetaById } from '@/lib/dbQueries';
 import { findBundledSensor } from '@/lib/bundledBuildings';
-import { parseSimulation } from '@/lib/monitoring/scenarios';
-import { SIM_COOKIE } from '@/lib/monitoring/types';
 import { isKnownRealSensor } from '@/lib/monitoring/seriesProvider';
 import { sql } from '@/lib/db';
 
@@ -14,7 +14,7 @@ const MAX_RANGE_MS = 366 * 24 * 3_600_000;
 /** Points this wide or wider represent their interval instead of one instant. */
 const BUCKET_FROM_MINUTES = 30;
 
-export async function GET(request: NextRequest) {
+export const GET = guarded('view', async (request: NextRequest) => {
   const params = request.nextUrl.searchParams;
   const sensorId = params.get('sensorId');
   const from = params.get('from');
@@ -53,7 +53,7 @@ export async function GET(request: NextRequest) {
     sensor = await findSensorMetaById(sensorId);
   } catch (err) {
     console.error('GET /api/telemetry: sensor lookup failed, trying bundled buildings:', err);
-    const bundled = findBundledSensor(sensorId);
+    const bundled = ownsBundledBuildings() ? findBundledSensor(sensorId) : undefined;
     sensor = bundled
       ? { type: bundled.type, name: bundled.name, min: bundled.min, max: bundled.max, ...(bundled.role ? { role: bundled.role } : {}), ...(bundled.alarm ? { alarm: bundled.alarm } : {}) }
       : null;
@@ -78,14 +78,14 @@ export async function GET(request: NextRequest) {
 
   // Fallback to synthetic telemetry: shaped by the sensor's range / rating, with
   // any running fault scenario (simulation cookie) applied on top.
-  const simulation = parseSimulation(request.cookies.get(SIM_COOKIE)?.value);
+  const { simulation } = await requestSimulation(request);
   // From 30-minute points up, each point stands for its whole interval (with
   // optional min / max / avg), so short excursions survive on long-range charts.
   const data = interval >= BUCKET_FROM_MINUTES
     ? generateTelemetryBuckets(sensorId, sensor.type as SensorType, fromIso, toIso, interval, sensor, simulation)
     : generateTelemetry(sensorId, sensor.type as SensorType, fromIso, toIso, interval, sensor, simulation);
   return NextResponse.json(data);
-}
+});
 
 async function fetchRealTelemetry(
   sensorId: string,

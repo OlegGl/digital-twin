@@ -341,3 +341,17 @@ Related alarms are grouped into one **incident**; a property manager dispatches 
 | `POST /api/workorders/webhook/[system]` | a maintenance system reporting a change (token, no session) |
 
 Tests: `tests/incidents-*.test.ts`, `tests/maintenance-connector.test.ts`, `e2e/incidents.spec.ts`.
+
+## Sign-in, roles and the audit trail
+
+Every page and API needs a signed-in user (the request gate is `src/proxy.ts`);
+`POST /api/ingest` stays machine-to-machine with its API key. Sign-in is our
+own — email + password (scrypt), an opaque session token in an HttpOnly cookie
+with only its hash stored — and the public demo also offers three one-click
+demo personas on `/login`: **Admin**, **Property manager** and **Technician**,
+each seeing only what its role allows. Admin → Users manages people and roles;
+Admin → Audit log shows who did what. Details, endpoints, the persona table and
+how tests sign in: [docs/IDENTITY.md](docs/IDENTITY.md).
+
+`npm run db:seed` creates the demo personas (`npm run db:migrate:auth` alone
+re-applies the identity schema; the app also applies it on first use).

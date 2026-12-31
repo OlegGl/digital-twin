@@ -14,6 +14,8 @@ const baseURL = process.env.E2E_BASE_URL ?? DEFAULT_BASE_URL;
 
 export default defineConfig({
   testDir: 'e2e',
+  // Signs in once as the demo Admin; every spec starts with that session (see e2e/global-setup.ts).
+  globalSetup: './e2e/global-setup.ts',
   outputDir: 'e2e/.results',
   fullyParallel: true,
   workers: 3,
@@ -23,6 +25,7 @@ export default defineConfig({
   reporter: [['list'], ['html', { outputFolder: 'e2e/playwright-report', open: 'never' }]],
   use: {
     baseURL,
+    storageState: 'e2e/.auth/admin.json',
     viewport: { width: 1400, height: 900 },
     actionTimeout: 20_000,
     navigationTimeout: 60_000,

@@ -3,6 +3,7 @@
 import { OriginIcon } from '@/components/DataOrigin';
 import { useMemo } from 'react';
 import Link from 'next/link';
+import { useSession } from '@/lib/platform/client';
 import { SystemNode, SENSOR_COLORS, SENSOR_LABELS, TelemetryPoint } from '@/types';
 import {
   LineChart,
@@ -136,6 +137,8 @@ function generateNodeTelemetry(nodeId: string, systemType: string): TelemetryPoi
 }
 
 export default function SystemNodePanel({ node, onClose }: Props) {
+  // "What if" needs `whatif.run`.
+  const canWhatIf = useSession().can('whatif.run');
   const color = SENSOR_COLORS[node.systemType];
   const metrics = useMemo(() => computeMetrics(node), [node]);
   const telemetry = useMemo(() => generateNodeTelemetry(node.id, node.systemType), [node.id, node.systemType]);
@@ -171,14 +174,14 @@ export default function SystemNodePanel({ node, onClose }: Props) {
       </p>
       <p className="text-xs text-gray-600 mb-3 leading-relaxed">{node.description}</p>
       {/* Opens the what-if page with this equipment taken out of service: a model run, nothing is switched. */}
-      <Link
+      {canWhatIf && <Link
         href={`/whatif?node=${encodeURIComponent(node.id)}`}
         data-testid="node-whatif-link"
         className="mb-4 inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-gray-700 px-3 text-sm font-medium text-blue-300 hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
       >
         What if this fails?
         <span aria-hidden="true">→</span>
-      </Link>
+      </Link>}
 
       {/* Live Metrics */}
       <div className="mb-4">

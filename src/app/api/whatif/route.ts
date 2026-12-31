@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guarded, ownsBundledBuildings } from '@/lib/auth/route';
 import { z } from 'zod';
 import { getBundledBuilding } from '@/lib/bundledBuildings';
 import { getRealWorldSite } from '@/lib/realworld/site';
@@ -26,7 +27,7 @@ const BodySchema = z
  * row, no cookie, no simulator state. When the weather source does not answer,
  * the baseline's inputs are generated and the response says so.
  */
-export async function POST(request: NextRequest) {
+export const POST = guarded('whatif.run', async (request: NextRequest) => {
   let raw: unknown;
   try {
     raw = await request.json();
@@ -41,7 +42,8 @@ export async function POST(request: NextRequest) {
     );
   }
   const { buildingId, changes, hours } = parsed.data;
-  const site = getRealWorldSite(buildingId);
+  // Bundled buildings (the only ones with a behaviour model) belong to the demo tenant.
+  const site = ownsBundledBuildings() ? getRealWorldSite(buildingId) : null;
   const building = getBundledBuilding(buildingId);
   if (!site || !building) {
     return NextResponse.json({ error: 'No behaviour model is configured for this building' }, { status: 404 });
@@ -56,4 +58,4 @@ export async function POST(request: NextRequest) {
     }
     throw err;
   }
-}
+});
