@@ -8,6 +8,9 @@ import { SeverityIcon } from '@/components/monitoring/AlertBits';
 import SensorTrendChart from '@/components/monitoring/SensorTrendChart';
 import type { LimitLine } from '@/components/monitoring/sensorLimits';
 import { OriginIcon, type DataOrigin } from '@/components/DataOrigin';
+import { PredictionOrigin, TrendGlyph } from '@/components/predict/EarlyWarnings';
+import { useExpected } from '@/lib/predict/client';
+import { predictionParts } from '@/lib/predict/text';
 import { SystemRealContext } from '@/components/realworld/RealWorld';
 import type { RealWorldResponse } from '@/lib/realworld/types';
 import {
@@ -45,6 +48,8 @@ interface Props {
   origin?: DataOrigin;
   /** Real public data about the site, when it has loaded. */
   realWorld?: RealWorldResponse | null;
+  /** The building the sensor belongs to: enables the expected line and the early warning. */
+  buildingId?: string | null;
 }
 
 interface Loaded {
@@ -69,6 +74,7 @@ export default function SensorPanel({
   refreshKey = '',
   origin = 'test',
   realWorld = null,
+  buildingId = null,
 }: Props) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // Phone: the sheet opens at a peek height so the scene stays visible; it can be expanded.
@@ -98,6 +104,10 @@ export default function SensorPanel({
   }, [sensor.id, refreshKey]);
 
   const current = loaded && loaded.sensorId === sensor.id ? loaded : null;
+  const expected = useExpected(buildingId, sensor.id, current?.from, current?.to, 15, refreshKey);
+  // Advisory: only while the point has no alert.
+  const warning = !alert && !resolvedActiveAlert && expected?.sensorId === sensor.id ? expected.prediction ?? null : null;
+  const warningParts = warning ? predictionParts(warning) : null;
   const data = current?.data ?? [];
   const loading = !current;
   // Freshest source first: the alert, then the alerts poll, then the chart data.
@@ -199,6 +209,29 @@ export default function SensorPanel({
           </Link>
         )}
 
+        {warning && warningParts && (
+          <div
+            data-testid="sensor-panel-early-warning"
+            data-kind={warning.kind}
+            className="mb-4 rounded-lg border border-sky-500/30 bg-sky-500/[0.06] p-3"
+          >
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-sky-200">
+              <TrendGlyph kind={warning.kind} />
+              Early warning · advisory
+              <PredictionOrigin prediction={warning} className="ml-auto" />
+            </div>
+            <p className="mt-1 text-sm font-medium leading-snug text-white">
+              {sensor.name} {warningParts.what}
+            </p>
+            <p className="mt-0.5 text-xs leading-snug text-gray-300">
+              {warningParts.values} — <span className="font-medium text-sky-100">{warningParts.outlook}</span>
+            </p>
+            <p className="mt-1 text-[11px] leading-snug text-gray-500">
+              {warning.confidence[0].toUpperCase() + warning.confidence.slice(1)} confidence: {warning.reason.charAt(0).toLowerCase() + warning.reason.slice(1)}. No alert has been raised.
+            </p>
+          </div>
+        )}
+
         <div className="mb-4 rounded-lg border border-gray-800 bg-[#0a0a14] p-4">
           <div className="mb-1 text-xs text-gray-500">Current reading</div>
           <div className={`text-3xl font-bold tabular-nums ${valueTone}`}>
@@ -236,7 +269,7 @@ export default function SensorPanel({
           ) : data.length === 0 ? (
             <div className="flex h-48 items-center justify-center text-sm text-gray-500">No samples in the last 24 hours</div>
           ) : (
-            <div className="h-48">
+            <div className="h-56">
               <SensorTrendChart
                 data={data}
                 unit={sensor.unit}
@@ -246,6 +279,7 @@ export default function SensorPanel({
                 from={current?.from}
                 to={current?.to}
                 compact
+                expected={expected}
               />
             </div>
           )}

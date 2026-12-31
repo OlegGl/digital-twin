@@ -16,6 +16,9 @@ import { StructureRealContext, SystemRealContext } from '@/components/realworld/
 import type { RealWorldResponse } from '@/lib/realworld/types';
 import { StructureModelLine } from '@/components/model/PlantModel';
 import type { ModelResponse } from '@/lib/model';
+import { PredictionOrigin, TrendGlyph } from '@/components/predict/EarlyWarnings';
+import { useExpected, usePredictions } from '@/lib/predict/client';
+import { predictionParts } from '@/lib/predict/text';
 
 type SensorConfig = SceneFloor['floor']['sensors'][number];
 interface Point {
@@ -26,7 +29,7 @@ interface Point {
 const TREND_HOURS = 6;
 
 /** The last hours of one point, refreshed with every alerts poll. */
-function PointTrend({ point, refreshKey }: { point: Point; refreshKey: string }) {
+function PointTrend({ point, refreshKey, buildingId }: { point: Point; refreshKey: string; buildingId: string | undefined }) {
   const id = point.sensor.id;
   const [loaded, setLoaded] = useState<{ id: string; from: number; to: number; data: TelemetryPoint[]; failed: boolean } | null>(null);
 
@@ -48,8 +51,9 @@ function PointTrend({ point, refreshKey }: { point: Point; refreshKey: string })
   }, [id, refreshKey]);
 
   const current = loaded && loaded.id === id ? loaded : null;
+  const expected = useExpected(buildingId, id, current?.from, current?.to, 5, refreshKey);
   return (
-    <div className="h-32 w-full" data-testid="scene-window-trend" data-sensor-id={id}>
+    <div className="h-40 w-full" data-testid="scene-window-trend" data-sensor-id={id}>
       {!current ? (
         <div className="flex h-full items-center justify-center text-[11px] text-gray-500">Loading the last {TREND_HOURS} h…</div>
       ) : current.failed ? (
@@ -66,6 +70,7 @@ function PointTrend({ point, refreshKey }: { point: Point; refreshKey: string })
           from={current.from}
           to={current.to}
           compact
+          expected={expected}
         />
       )}
     </div>
@@ -180,6 +185,9 @@ export default function ContextWindow({
   const drillSystem = current ? systems.find((s) => s.type === current.system) ?? null : null;
   const charted = drillSystem ? drillSystem.points.find((p) => p.sensor.id === current?.sensorId) ?? drillSystem.points[0] : null;
   const refreshKey = data?.generatedAt ?? '';
+  // Early warnings on points of this structure / floor (advisory, listed apart from the alerts).
+  const predictions = usePredictions(data?.buildingId, refreshKey);
+  const warnings = (predictions.data?.predictions ?? []).filter((p) => ids.has(p.sensorId));
 
   const sheet = layout === 'sheet';
   const shell = sheet
@@ -336,6 +344,45 @@ export default function ContextWindow({
             </ul>
           ) : null}
 
+          {/* Early warnings in this scope: not alerts — points drifting away from expected */}
+          {warnings.length > 0 && (
+            <div data-testid="early-warnings" data-count={warnings.length}>
+              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                Early warnings <span className="font-normal normal-case tracking-normal text-gray-600">· advisory</span>
+              </div>
+              <ul className="space-y-1">
+                {warnings.slice(0, 3).map((p) => {
+                  const parts = predictionParts(p);
+                  return (
+                    <li key={p.sensorId}>
+                      <button
+                        type="button"
+                        data-testid="early-warning"
+                        data-sensor-id={p.sensorId}
+                        data-kind={p.kind}
+                        onClick={() => onShowPoint(p.sensorId)}
+                        title={`${p.summary}. ${p.reason}. Click to show this point.`}
+                        className={`flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left hover:bg-sky-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                          p.sensorId === selectedSensorId ? 'border-blue-500/70 bg-blue-500/10' : 'border-sky-500/30 bg-sky-500/[0.06]'
+                        }`}
+                      >
+                        <span className="mt-0.5 text-sky-300"><TrendGlyph kind={p.kind} className="h-3.5 w-3.5" /></span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-medium text-white">
+                            <PredictionOrigin prediction={p} className="mr-1 !h-3 !w-3" />
+                            {p.sensorName}
+                          </span>
+                          <span className="block text-[11px] leading-snug text-gray-300">{parts.what} — <span className="text-sky-100">{parts.outlook}</span></span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+                {warnings.length > 3 && <li className="px-1 text-[11px] text-gray-500">+ {warnings.length - 3} more early warnings here</li>}
+              </ul>
+            </div>
+          )}
+
           {/* Systems, or one system's points */}
           {!drillSystem ? (
             <>
@@ -405,7 +452,7 @@ export default function ContextWindow({
                       Show in scene
                     </button>
                   </div>
-                  <PointTrend point={charted} refreshKey={refreshKey} />
+                  <PointTrend point={charted} refreshKey={refreshKey} buildingId={data?.buildingId} />
                 </div>
               )}
               <SystemRealContext type={drillSystem.type} data={realWorld} className="mb-2 !text-[11px]" />

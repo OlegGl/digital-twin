@@ -450,6 +450,7 @@ function HomeInner() {
           refreshKey={alerts.data?.generatedAt ?? ''}
           origin={sensorOrigin(alerts.data, selectedSensor.id)}
           realWorld={realWorld.data}
+          buildingId={selectedId}
         />
       )}
 

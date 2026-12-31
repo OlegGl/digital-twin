@@ -311,6 +311,13 @@ export interface UseSimulation {
   /** Number of scenarios whose fault is still present. */
   runningCount: number;
   start: (id: ScenarioId) => void;
+  /**
+   * Start a scenario with its onset only `minutesAgo` back instead of the
+   * scenario's own backdate — recent enough that its alert has not fired yet,
+   * so the early warning that precedes it can be watched. The scenario itself
+   * (sensor, behaviour, rule) is unchanged.
+   */
+  startRecent: (id: ScenarioId, minutesAgo: number) => void;
   stop: (id: ScenarioId) => void;
   reset: () => void;
 }
@@ -328,12 +335,21 @@ export function useSimulation(): UseSimulation {
     rememberRuns([current[id]?.runId]); // starting over an earlier run of the same scenario
     writeSimulation(startScenario(current, id, Date.now()));
   }, []);
+  const startRecent = useCallback((id: ScenarioId, minutesAgo: number) => {
+    const current = readSimulation();
+    rememberRuns([current[id]?.runId]);
+    const now = Date.now();
+    const next = startScenario(current, id, now);
+    const run = next[id];
+    if (run) next[id] = { ...run, startedAt: now - Math.max(0, minutesAgo) * 60_000 };
+    writeSimulation(next);
+  }, []);
   const stop = useCallback((id: ScenarioId) => writeSimulation(stopScenario(readSimulation(), id, Date.now())), []);
   const reset = useCallback(() => {
     rememberRuns(Object.values(readSimulation()).map((run) => run?.runId));
     writeSimulation({});
   }, []);
-  return { state, runningCount, start, stop, reset };
+  return { state, runningCount, start, startRecent, stop, reset };
 }
 
 // ─── Clock ───────────────────────────────────────────────────────────────────

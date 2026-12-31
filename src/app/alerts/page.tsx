@@ -7,6 +7,8 @@ import { useAlerts, useAlertsNow, useBuilding, useNow, useSimulation } from '@/l
 import { SilencedFaultRow, silencedFaults, silencedHeadline } from '@/components/monitoring/Silenced';
 import type { Alert } from '@/lib/monitoring/types';
 import AlertDetail from '@/components/monitoring/AlertDetail';
+import EarlyWarnings from '@/components/predict/EarlyWarnings';
+import { usePredictions } from '@/lib/predict/client';
 import { OriginLegend, sensorOrigin } from '@/components/DataOrigin';
 import { useRealWorld } from '@/lib/realworld/client';
 import { AlertRow, MonitoringUnavailable, SeverityIcon } from '@/components/monitoring/AlertBits';
@@ -41,6 +43,8 @@ function AlertsPageInner() {
   const clock = useNow();
   const now = useAlertsNow(alerts);
   const quietFaults = silencedFaults(alerts.data, alerts.open);
+  // Advisory only: never part of the alert list, its tabs or its counts.
+  const predictions = usePredictions(buildingId, alerts.data?.generatedAt ?? '');
 
   const [filter, setFilter] = useState<Filter>('open');
   const [simOpen, setSimOpen] = useState(false);
@@ -201,6 +205,7 @@ function AlertsPageInner() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(340px,440px)_minmax(0,1fr)] lg:items-start">
           {/* Master: list */}
           <div className={`lg:sticky lg:top-0 ${selectedAlertId ? 'max-lg:hidden' : ''}`}>
+            <EarlyWarnings state={predictions} variant="compact" now={now} className="mb-4" />
             <div role="tablist" aria-label="Filter alerts" className="mb-3 flex gap-1 overflow-x-auto rounded-lg border border-gray-800 bg-[#111118] p-1 scrollbar-none">
               {FILTERS.map((f) => (
                 <button

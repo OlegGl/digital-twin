@@ -3,11 +3,26 @@
 import type { BuildingConfig } from '@/lib/buildingSchema';
 import { useSimulation } from '@/lib/monitoring/client';
 import { SCENARIOS, isRunning } from '@/lib/monitoring/scenarios';
+import type { ScenarioId } from '@/lib/monitoring/types';
 import { formatAgo, formatClock } from './format';
 import { SeverityIcon } from './AlertBits';
 import { SEVERITY_META } from './format';
+import { OriginIcon } from '@/components/DataOrigin';
 
 export const SIM_BUILDING_ID = SCENARIOS[0]?.buildingId ?? '2200-westlake';
+
+/**
+ * Scenarios whose fault builds up for a while before its alert fires. For
+ * these the simulator can also start the fault with a recent onset (minutes
+ * ago) instead of the scenario's own backdate: late enough that the reading
+ * has left its normal band, early enough that no alert has been raised — the
+ * state in which an early warning shows. Only the start time differs; the
+ * scenario, its sensor and its behaviour are the fixed ones.
+ */
+export const EARLY_ONSET_MINUTES: Partial<Record<ScenarioId, { minutesAgo: number; note: string }>> = {
+  'chiller-degradation': { minutesAgo: 120, note: 'Onset 2 h ago: an early warning now, the alert in about 1–2 h.' },
+  'water-leak': { minutesAgo: 40, note: 'Onset 40 min ago: an early warning now, the alert in about 15–20 min.' },
+};
 
 interface Props {
   buildingId: string | null;
@@ -55,7 +70,8 @@ export default function SimulatorPanel({ buildingId, building, now, onClose, onS
           <p className="mt-1 max-w-3xl text-xs leading-relaxed text-gray-400">
             Injects a fault into the simulated telemetry of one point so detection, alerting and the response workflow can be
             exercised. Nothing here touches real equipment. Faults are backdated so they are detected at once;
-            “Mark repaired” returns the readings to normal.
+            “Mark repaired” returns the readings to normal. “Start early” (slow faults only) starts the fault recently
+            instead, so its early warning shows before the alert is raised.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -103,6 +119,7 @@ export default function SimulatorPanel({ buildingId, building, now, onClose, onS
             const run = sim.state[sc.id];
             const running = isRunning(sim.state, sc.id);
             const sev = SEVERITY_META[sc.expectedSeverity];
+            const early = EARLY_ONSET_MINUTES[sc.id];
             return (
               <li
                 key={sc.id}
@@ -134,6 +151,19 @@ export default function SimulatorPanel({ buildingId, building, now, onClose, onS
                     <span className="text-gray-600">Not running</span>
                   )}
                 </p>
+                {early && (
+                  <button
+                    type="button"
+                    data-testid={`sim-early-${sc.id}`}
+                    onClick={() => sim.startRecent(sc.id, early.minutesAgo)}
+                    disabled={running}
+                    title={early.note}
+                    className="mt-2 inline-flex min-h-[32px] items-center justify-center gap-1.5 rounded-md border border-dashed border-violet-400/60 px-2 text-[11px] font-medium text-violet-200 transition-colors hover:bg-violet-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <OriginIcon origin="test" className="!h-3 !w-3" detail="starts the simulated fault with a recent onset" />
+                    Start early — warning before the alert
+                  </button>
+                )}
                 <div className="mt-2 flex gap-2">
                   <button
                     type="button"
