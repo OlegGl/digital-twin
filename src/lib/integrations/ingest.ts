@@ -62,6 +62,8 @@ export interface IngestResult {
 /** A sample may be stamped this far ahead of our clock (gateway clocks drift); further ahead is refused. */
 export const MAX_FUTURE_MS = 10 * 60_000;
 export const MAX_SAMPLES_PER_DELIVERY = 5000;
+/** Anything stamped earlier is not a sample time (most likely epoch seconds sent where milliseconds are expected). */
+export const MIN_SAMPLE_TIME = Date.UTC(2000, 0, 1);
 const QUALITIES = new Set(['good', 'uncertain', 'bad']);
 
 export class IngestError extends Error {
@@ -118,7 +120,7 @@ export async function ingestSamples(
     const at = sampleTime(s.time);
     if (!s.pointKey) rejected.push({ index, pointKey: '', reason: 'missing-name' });
     else if (typeof s.value !== 'number' || !Number.isFinite(s.value)) rejected.push({ index, pointKey: s.pointKey, reason: 'not-a-number' });
-    else if (!Number.isFinite(at) || at <= 0) rejected.push({ index, pointKey: s.pointKey, reason: 'bad-time' });
+    else if (!Number.isFinite(at) || at < MIN_SAMPLE_TIME) rejected.push({ index, pointKey: s.pointKey, reason: 'bad-time' });
     else if (at > now + MAX_FUTURE_MS) rejected.push({ index, pointKey: s.pointKey, reason: 'time-in-future' });
     else valid.push({ ...s, at });
   });

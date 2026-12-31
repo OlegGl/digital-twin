@@ -213,7 +213,11 @@ export default function PointsAdmin({ id }: { id: string }) {
                 <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
                   <div className="min-w-0 flex-1 basis-56">
                     <div className="flex items-center gap-1.5 break-all font-mono text-xs text-gray-100">
-                      {p.generated && <OriginIcon origin="test" detail="this point has received generated device traffic" />}
+                      {p.generated ? (
+                        <OriginIcon origin="test" detail="this point has received generated device traffic" />
+                      ) : (
+                        p.lastTime && <OriginIcon origin="real" detail="delivered by the source" />
+                      )}
                       {p.pointKey}
                     </div>
                     <div className="mt-0.5 text-[11px] text-gray-500">

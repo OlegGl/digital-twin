@@ -78,8 +78,8 @@ payload must be decoded by the network server (a payload formatter). A point is
 `time` is the gateway's own sample time (ISO 8601 or epoch ms); up to 5 000
 points per batch. Samples may arrive late, out of order or twice: a reading
 already stored for the same sensor and time is skipped, so a retried or
-replayed batch writes nothing new. A time more than 10 minutes in the future is
-rejected (reported per sample).
+replayed batch writes nothing new. A time more than 10 minutes in the future, or
+before the year 2000 (epoch seconds sent as milliseconds), is rejected (reported per sample).
 
 ### Response
 

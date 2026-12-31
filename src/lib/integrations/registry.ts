@@ -306,7 +306,9 @@ export function createIntegrationRegistry(deps: RegistryDeps) {
       if (!sensor) throw new IntegrationProblem('That sensor is not part of this integration\'s building', 400, 'sensor-not-found');
       const taken = await store.findPointBySensor(input.sensorId);
       if (taken && !(taken.integrationId === id && taken.pointKey === input.pointKey)) {
-        throw new IntegrationProblem(`"${sensor.name}" is already fed by another point (${taken.pointKey})`, 409, 'sensor-taken');
+        // Never name a point of another tenant.
+        const which = taken.tenantId === scope.tenantId ? ` (${taken.pointKey})` : '';
+        throw new IntegrationProblem(`"${sensor.name}" is already fed by another point${which}`, 409, 'sensor-taken');
       }
       if (input.conversion && input.conversion !== CUSTOM_CONVERSION && !conversionById(input.conversion)) {
         throw new IntegrationProblem('Unknown unit conversion', 400, 'bad-conversion');
@@ -315,11 +317,13 @@ export function createIntegrationRegistry(deps: RegistryDeps) {
       if (conv.scale === 0) throw new IntegrationProblem('A conversion scale of 0 would make every reading the same', 400, 'bad-conversion');
 
       const at = isoNow();
-      const point = await store.setMapping(
-        scope.tenantId, id, input.pointKey,
-        { sensorId: sensor.id, buildingId: integration.buildingId, ...conv, unit: sensor.unit },
-        by, at,
-      );
+      const point = await store
+        .setMapping(scope.tenantId, id, input.pointKey, { sensorId: sensor.id, buildingId: integration.buildingId, ...conv, unit: sensor.unit }, by, at)
+        .catch((err: unknown) => {
+          // Two administrators mapping the same sensor at once: the database's unique index decides.
+          if ((err as { code?: unknown })?.code === '23505') throw new IntegrationProblem(`"${sensor.name}" is already fed by another point`, 409, 'sensor-taken');
+          throw err;
+        });
       if (!point) throw notFound();
       if (previousSensorId && previousSensorId !== sensor.id && existing) await releaseGenerated([existing]);
 

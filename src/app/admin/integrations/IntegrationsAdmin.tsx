@@ -224,7 +224,10 @@ function IntegrationCard({
     >
       <header className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <h4 className="break-words text-sm font-semibold text-white" data-testid="integration-name">{i.name}</h4>
+          <h4 className="break-words text-sm font-semibold text-white" data-testid="integration-name">
+            {i.builtIn && <OriginIcon origin="real" detail="a public source" className="mr-1.5" />}
+            {i.name}
+          </h4>
           <p className="mt-0.5 text-xs text-gray-400">
             {i.kindLabel}
             {building ? ` · ${building}` : ''}

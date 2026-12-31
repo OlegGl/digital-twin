@@ -186,9 +186,10 @@ describe('LoRaWAN uplink (The Things Stack v3)', () => {
       { pointKey: 'c', device: 'd', field: 'c', value: 1, time: 'yesterday' },
       { pointKey: 'e', device: 'd', field: 'e', value: 1, time: iso(NOW + 60 * MIN) },
       { pointKey: '', device: 'd', field: '', value: 1, time: iso(NOW) },
+      { pointKey: 'f', device: 'd', field: 'f', value: 1, time: Math.floor(NOW / 1000) }, // epoch seconds, not milliseconds
     ], { now: NOW });
-    expect(r).toMatchObject({ received: 5, accepted: 1 });
-    expect(r.rejected.map((x) => [x.index, x.reason])).toEqual([[1, 'not-a-number'], [2, 'bad-time'], [3, 'time-in-future'], [4, 'missing-name']]);
+    expect(r).toMatchObject({ received: 6, accepted: 1 });
+    expect(r.rejected.map((x) => [x.index, x.reason])).toEqual([[1, 'not-a-number'], [2, 'bad-time'], [3, 'time-in-future'], [4, 'missing-name'], [5, 'bad-time']]);
     expect([...store.points.values()].map((p) => p.pointKey)).toEqual(['a']);
   });
 });
