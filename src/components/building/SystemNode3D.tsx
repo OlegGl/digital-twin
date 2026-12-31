@@ -9,6 +9,8 @@ import { SystemNode, SENSOR_COLORS, SENSOR_LABELS } from '@/types';
 interface Props {
   node: SystemNode;
   onClick: (node: SystemNode) => void;
+  /** Drawn faintly, as context behind something else. */
+  dim?: boolean;
 }
 
 const NODE_RADII: Record<string, number> = {
@@ -22,7 +24,7 @@ const NODE_RADII: Record<string, number> = {
   terminal: 1.8,
 };
 
-export default function SystemNode3D({ node, onClick }: Props) {
+export default function SystemNode3D({ node, onClick, dim = false }: Props) {
   const [hovered, setHovered] = useState(false);
   const meshRef = useRef<THREE.Mesh>(null);
   const color = SENSOR_COLORS[node.systemType];
@@ -43,7 +45,7 @@ export default function SystemNode3D({ node, onClick }: Props) {
         <meshBasicMaterial
           color={color}
           transparent
-          opacity={hovered ? 0.2 : 0.08}
+          opacity={hovered ? 0.2 : dim ? 0.03 : 0.08}
           depthWrite={false}
         />
       </mesh>
@@ -69,9 +71,11 @@ export default function SystemNode3D({ node, onClick }: Props) {
         <meshStandardMaterial
           color={color}
           emissive={color}
-          emissiveIntensity={hovered ? 0.9 : 0.5}
+          emissiveIntensity={hovered ? 0.9 : dim ? 0.15 : 0.5}
           metalness={0.4}
           roughness={0.3}
+          transparent={dim}
+          opacity={dim && !hovered ? 0.3 : 1}
         />
       </mesh>
 

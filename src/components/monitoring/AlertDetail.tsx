@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import FaultFocusLink from '@/components/scene/fault/FaultFocusLink';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { BuildingConfig } from '@/lib/buildingSchema';
 import { SensorFreshness } from '@/components/Freshness';
@@ -375,6 +376,7 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
               {pending === 'reopen' ? 'Reopening…' : 'Reopen alert'}
             </button>
           )}
+          <FaultFocusLink subject={{ kind: 'alert', id: alert.id }} testId="alert-fault-focus" />
           <Link
             href={sensorHref(alert.sensorId)}
             data-testid="alert-view-3d"
