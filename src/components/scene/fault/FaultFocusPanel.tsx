@@ -40,22 +40,31 @@ const TREND_HOURS = 6;
 const GRID_MS = 300_000;
 const GROUP_PREVIEW = 4;
 
-/**
- * When a point's latest reading was taken. Team B may add a per-sensor time to
- * the alerts response; until then every reading is as old as the response's
- * place on the five-minute grid.
- */
-function observedAt(data: AlertsResponse | null, sensorId: string): string | null {
-  if (!data) return null;
-  const extra = data as unknown as { lastSampleAt?: Record<string, string>; sensorFreshness?: Record<string, { observedAt?: string | null }> };
-  const own = extra.lastSampleAt?.[sensorId] ?? extra.sensorFreshness?.[sensorId]?.observedAt;
-  if (typeof own === 'string') return own;
-  const t = Date.parse(data.generatedAt);
-  return Number.isFinite(t) ? new Date(Math.floor(t / GRID_MS) * GRID_MS).toISOString() : null;
+interface ReadingAge {
+  observedAt: string | null;
+  cadenceSeconds: number;
 }
 
-function FreshnessLabel({ at, now }: { at: string | null; now: number }) {
-  const view = describeFreshness({ observedAt: at, expectedCadenceSeconds: GRID_MS / 1000 }, now || Date.parse(at ?? '') || 0);
+/**
+ * When a point's latest reading was taken. For points on stored readings the
+ * alerts response says so per sensor (`sensorFreshness`, team B); every other
+ * reading is generated on the five-minute grid, so it is as old as the
+ * response's place on that grid.
+ */
+function readingAge(data: AlertsResponse | null, sensorId: string): ReadingAge {
+  const grid = { observedAt: null, cadenceSeconds: GRID_MS / 1000 };
+  if (!data) return grid;
+  const stored = (data as unknown as { sensorFreshness?: Record<string, { lastSampleAt?: string | null; expectedCadenceSeconds?: number }> }).sensorFreshness?.[sensorId];
+  if (stored) {
+    const cadence = typeof stored.expectedCadenceSeconds === 'number' && stored.expectedCadenceSeconds > 0 ? stored.expectedCadenceSeconds : grid.cadenceSeconds;
+    return { observedAt: typeof stored.lastSampleAt === 'string' ? stored.lastSampleAt : null, cadenceSeconds: cadence };
+  }
+  const t = Date.parse(data.generatedAt);
+  return { ...grid, observedAt: Number.isFinite(t) ? new Date(Math.floor(t / GRID_MS) * GRID_MS).toISOString() : null };
+}
+
+function FreshnessLabel({ at, cadenceSeconds = GRID_MS / 1000, now }: { at: string | null; cadenceSeconds?: number; now: number }) {
+  const view = describeFreshness({ observedAt: at, expectedCadenceSeconds: cadenceSeconds }, now || Date.parse(at ?? '') || 0);
   const tone = view.status === 'stale' ? 'text-orange-300' : view.status === 'late' ? 'text-amber-200' : 'text-gray-500';
   return (
     <span data-testid="focus-freshness" data-freshness={view.status} className={tone}>
@@ -301,7 +310,7 @@ export default function FaultFocusPanel({
                 <span className={live === 'alert' ? 'text-red-300' : live === 'warning' ? 'text-amber-300' : 'text-gray-400'}>
                   {live === 'alert' ? '⬣ In alarm' : live === 'warning' ? '▲ Warning' : live === 'normal' ? 'Normal' : ''}
                 </span>
-                <FreshnessLabel at={observedAt(data, item.id)} now={now} />
+                <FreshnessLabel at={readingAge(data, item.id).observedAt} cadenceSeconds={readingAge(data, item.id).cadenceSeconds} now={now} />
                 <OriginIcon origin={sensorOrigin(data, item.id)} className="!h-3 !w-3" />
               </span>
             ) : null}
@@ -440,7 +449,7 @@ export default function FaultFocusPanel({
                 {workOrder.syncedAt && (
                   <>
                     {' · '}
-                    <FreshnessLabel at={workOrder.syncedAt} now={now} />
+                    <FreshnessLabel at={workOrder.syncedAt} cadenceSeconds={120} now={now} />
                   </>
                 )}
               </div>
