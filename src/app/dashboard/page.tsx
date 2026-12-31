@@ -15,6 +15,7 @@ import type { RealWorldResponse } from '@/lib/realworld/types';
 import { OriginIcon, OriginLegend, SensorsOrigin, sensorOrigin, type DataOrigin } from '@/components/DataOrigin';
 import { useRealWorld } from '@/lib/realworld/client';
 import { PlantModel } from '@/components/model/PlantModel';
+import { SensorFreshness } from '@/components/Freshness';
 import { useModel } from '@/lib/model/client';
 import HealthOverview, { GroupGlyph, groupState, groupTileClass, silencedSensorIds } from '@/components/monitoring/HealthOverview';
 import SensorTrendChart from '@/components/monitoring/SensorTrendChart';
@@ -313,6 +314,7 @@ function SensorDrillDown({
                     {value === undefined ? '—' : formatValue(value, sensor.unit)}
                   </div>
                   <div className="text-[11px] text-gray-500">{limitSummary(sensor)}</div>
+                  <SensorFreshness buildingId={buildingId} sensorId={sensor.id} className="align-top" />
                 </div>
                 {status === 'normal' && awaitingIds.has(sensor.id) ? (
                   <span data-testid="drilldown-awaiting" className="w-[4.5rem] flex-shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-center text-[10px] font-medium leading-tight text-sky-200">
@@ -417,7 +419,7 @@ function SensorDetail({
       </div>
 
       <div className="mb-1 text-xs text-gray-500">
-        {sensor.name} ({sensor.unit}) — {rangeLabel}
+        {sensor.name} ({sensor.unit}) — {rangeLabel} <SensorFreshness buildingId={buildingId} sensorId={sensor.id} className="ml-1 align-bottom" />
       </div>
       <div className="h-60 w-full sm:h-72">
         <ChartBody located={located} rangeMs={rangeMs} buildingId={buildingId} refreshKey={refreshKey} />

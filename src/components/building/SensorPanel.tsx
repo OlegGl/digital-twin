@@ -8,6 +8,7 @@ import { SeverityIcon } from '@/components/monitoring/AlertBits';
 import SensorTrendChart from '@/components/monitoring/SensorTrendChart';
 import type { LimitLine } from '@/components/monitoring/sensorLimits';
 import { OriginIcon, type DataOrigin } from '@/components/DataOrigin';
+import { SensorFreshness } from '@/components/Freshness';
 import { PredictionOrigin, TrendGlyph } from '@/components/predict/EarlyWarnings';
 import { useExpected } from '@/lib/predict/client';
 import { predictionParts } from '@/lib/predict/text';
@@ -175,6 +176,7 @@ export default function SensorPanel({
           >
             {status ? statusLabel(status) : 'Status unknown'}
           </span>
+          <SensorFreshness buildingId={buildingId} sensorId={sensor.id} />
         </p>
         <SystemRealContext type={sensor.type} data={realWorld} className="mb-3" />
 

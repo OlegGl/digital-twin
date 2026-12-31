@@ -292,3 +292,27 @@ answers 403.
 For incidents: `estimateIncidentCost(incident, { book, building, alerts, now })`
 from `@/lib/costing` returns a `CostEstimate`; its `money` is the `Money` to
 store in `Incident.costEstimate`.
+
+## Integrations and data freshness
+
+Admin → Integrations lists every data source with its health (status, last
+received with age, expected cadence, messages in the last hour and day, mapped
+and unmapped points) and lets an administrator add a LoRaWAN or edge-gateway
+integration, rotate its inbound token (shown once), enable or disable it, send
+a test message, and map incoming points to twin sensors with a unit
+conversion. The six public feeds appear as built-in integrations.
+
+- Inbound endpoints: `POST /api/ingest/lorawan/{integrationId}` (The Things
+  Stack v3 uplink JSON) and `POST /api/ingest/gateway/{integrationId}` (batches
+  of points), authenticated with the integration's token. The original
+  `POST /api/ingest` is unchanged.
+- "Simulate device traffic" (violet, demo only) sends generated uplinks through
+  the real endpoint; their readings are labelled test data, never real.
+- Every displayed value says how old it is: quiet "updated 3 min ago" when
+  fresh, an amber clock when late, a prominent "STALE" label when the source
+  has stopped.
+
+Formats, authentication, mapping and how freshness is computed:
+[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md). Optional environment variable:
+`INTEGRATIONS_SECRET_KEY` (encrypts outbound credentials; without it only
+`env:NAME` references are accepted).

@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from 'react';
 import {
   Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
+import { ModelWeatherFreshness } from '@/components/Freshness';
 import { OriginIcon } from '@/components/DataOrigin';
 import type { ModelResponse } from '@/lib/model';
 
@@ -153,6 +154,7 @@ export function PlantModel({ model }: { model: ModelResponse }) {
       <h2 className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
         Plant model {flask}
         <span className="font-normal normal-case tracking-normal text-gray-500">· last {model.hours} h and next {model.hours} h</span>
+        <ModelWeatherFreshness buildingId={model.buildingId} usesRealWeather={real > 0} className="font-normal normal-case tracking-normal" />
       </h2>
       <p data-testid="plant-model-origin" className="mb-2 text-[11px] leading-snug text-gray-500">
         How the heat-pump loop, boilers and electric demand should behave in this weather. {model.weather.detail} Everything else here is {model.outputDetail}, with generated schedules of use — it is not measured at the building.
