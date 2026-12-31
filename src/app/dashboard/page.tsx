@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSelectedBuildingId } from '@/lib/buildingStore';
 import type { BuildingConfig, SensorConfig } from '@/lib/buildingSchema';
-import { useAlerts, useBuilding } from '@/lib/monitoring/client';
+import { useAlerts, useAlertsNow, useBuilding } from '@/lib/monitoring/client';
+import EarlyWarnings from '@/components/predict/EarlyWarnings';
+import { useExpected, usePredictions } from '@/lib/predict/client';
 import type { Alert } from '@/lib/monitoring/types';
 import { SensorType, SENSOR_COLORS, SENSOR_LABELS, TelemetryPoint } from '@/types';
 import { SiteConditions, SystemRealContext } from '@/components/realworld/RealWorld';
@@ -88,8 +90,19 @@ function useTelemetry(sensorId: string, rangeMs: number): { series: Series | nul
   return { series: series && series.key === key ? series : null };
 }
 
-function ChartBody({ located, rangeMs, compact }: { located: Located; rangeMs: number; compact?: boolean }) {
+function ChartBody({
+  located, rangeMs, compact, buildingId, refreshKey,
+}: {
+  located: Located;
+  rangeMs: number;
+  compact?: boolean;
+  buildingId: string;
+  /** Changes with every alerts poll, so the expected line and any projection stay current. */
+  refreshKey: string;
+}) {
   const { series } = useTelemetry(located.sensor.id, rangeMs);
+  // What the point should be reading, behind what it is reading (periods up to 24 h).
+  const expected = useExpected(buildingId, located.sensor.id, series?.from, series?.to, intervalFor(rangeMs), refreshKey);
   const limits = useMemo(() => sensorLimits(located.sensor), [located.sensor]);
   if (!series) {
     return <div className="flex h-full items-center justify-center text-sm text-gray-500 animate-pulse">Loading telemetry…</div>;
@@ -111,6 +124,7 @@ function ChartBody({ located, rangeMs, compact }: { located: Located; rangeMs: n
       from={series.from}
       to={series.to}
       compact={compact}
+      expected={expected}
     />
   );
 }
@@ -150,7 +164,11 @@ function TrendCard({
   alert,
   origin,
   onOpenSystem,
+  buildingId,
+  refreshKey,
 }: {
+  buildingId: string;
+  refreshKey: string;
   origin: DataOrigin;
   quantity: string;
   pick: { located: Located; why: string };
@@ -183,8 +201,8 @@ function TrendCard({
           </button>
         </div>
       </div>
-      <div className="h-48 w-full">
-        <ChartBody located={pick.located} rangeMs={rangeMs} compact />
+      <div className="h-52 w-full">
+        <ChartBody located={pick.located} rangeMs={rangeMs} compact buildingId={buildingId} refreshKey={refreshKey} />
       </div>
     </section>
   );
@@ -204,7 +222,11 @@ function SensorDrillDown({
   openAlerts,
   realSensorIds,
   realWorld,
+  buildingId,
+  refreshKey,
 }: {
+  buildingId: string;
+  refreshKey: string;
   realSensorIds: string[] | undefined;
   realWorld: RealWorldResponse | null;
   system: SensorType;
@@ -316,6 +338,8 @@ function SensorDrillDown({
           value={latestValues ? latestValues[selected.sensor.id] : undefined}
           alert={openAlerts.find((a) => a.sensorId === selected.sensor.id)}
           origin={sensorOrigin({ realSensorIds }, selected.sensor.id)}
+          buildingId={buildingId}
+          refreshKey={refreshKey}
         />
       )}
     </div>
@@ -330,7 +354,11 @@ function SensorDetail({
   value,
   alert,
   origin,
+  buildingId,
+  refreshKey,
 }: {
+  buildingId: string;
+  refreshKey: string;
   origin: DataOrigin;
   located: Located;
   rangeMs: number;
@@ -390,8 +418,8 @@ function SensorDetail({
       <div className="mb-1 text-xs text-gray-500">
         {sensor.name} ({sensor.unit}) — {rangeLabel}
       </div>
-      <div className="h-56 w-full sm:h-64">
-        <ChartBody located={located} rangeMs={rangeMs} />
+      <div className="h-60 w-full sm:h-72">
+        <ChartBody located={located} rangeMs={rangeMs} buildingId={buildingId} refreshKey={refreshKey} />
       </div>
       <p className="mt-2 truncate font-mono text-[11px] text-gray-600">{sensor.id}</p>
     </div>
@@ -412,6 +440,9 @@ export default function Dashboard() {
   const [rangeIdx, setRangeIdx] = useState(2);
   const range = RANGES[rangeIdx];
 
+  const refreshKey = alerts.data?.generatedAt ?? '';
+  const predictions = usePredictions(selectedId, refreshKey);
+  const now = useAlertsNow(alerts);
   const realWorld = useRealWorld(building?.id);
   const model = useModel(building?.id);
   const points = useMemo(() => (building ? locate(building) : []), [building]);
@@ -447,6 +478,9 @@ export default function Dashboard() {
 
       {/* Monitoring first: is anything wrong, where, how bad */}
       <HealthOverview building={building} alerts={alerts} />
+
+      {/* Before anything is in alarm: points moving away from what they should read */}
+      <EarlyWarnings state={predictions} now={now} className="mb-6" />
 
       {/* System cards — same convention as the structure tiles above */}
       <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
@@ -528,6 +562,8 @@ export default function Dashboard() {
           openAlerts={alerts.open}
           realSensorIds={alerts.data?.realSensorIds}
           realWorld={realWorld.data}
+          buildingId={building.id}
+          refreshKey={refreshKey}
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -544,6 +580,8 @@ export default function Dashboard() {
                 alert={alerts.open.find((a) => a.sensorId === pick.located.sensor.id)}
                 origin={sensorOrigin(alerts.data, pick.located.sensor.id)}
                 onOpenSystem={() => openSystem(type)}
+                buildingId={building.id}
+                refreshKey={refreshKey}
               />
             );
           })}

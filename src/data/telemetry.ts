@@ -87,9 +87,18 @@ export type TelemetrySampler = (ts: number) => number | null;
  * Healthy (fault-free) value of a sensor at `ts`.
  * Deterministic per (sensorId, ts).
  */
-function createHealthySampler(sensorId: string, sensorType: SensorType, meta?: SensorMeta): (ts: number) => number {
+function createHealthySampler(
+  sensorId: string,
+  sensorType: SensorType,
+  meta?: SensorMeta,
+  /** Replaces the per-sample noise draw (uniform in [0, 1)) with one fixed value — see `createExpectedSampler`. */
+  fixedNoise?: number,
+): (ts: number) => number {
   const prefix = hashFrom(0, `${sensorId}-`);
-  const noiseAt = (ts: number) => mulberryFirst(Math.abs(hashFrom(prefix, String(ts))));
+  const noiseAt =
+    fixedNoise === undefined
+      ? (ts: number) => mulberryFirst(Math.abs(hashFrom(prefix, String(ts))))
+      : () => fixedNoise;
   const commercial = isCommercialSensor(sensorId);
   const min = meta?.min ?? 0;
   const rating = meta?.max !== undefined && meta.max > 0 ? meta.max : defaultRating(sensorType, commercial);
@@ -207,6 +216,33 @@ function createHealthySampler(sensorId: string, sensorType: SensorType, meta?: S
     default:
       return (ts) => min + noiseAt(ts) * (rating - min);
   }
+}
+
+/** What a sensor is expected to read when nothing is wrong, and how far normal variation takes it. */
+export interface ExpectedSampler {
+  /** The healthy profile without its sample noise (and without any simulated fault). */
+  expected: (ts: number) => number;
+  /** Lowest / highest value the healthy profile can produce at `ts` (noise at its extremes). */
+  low: (ts: number) => number;
+  high: (ts: number) => number;
+}
+
+/**
+ * The fault-free behaviour of a generated sensor: the same profile
+ * `createTelemetrySampler` draws from, with the noise term held at its centre
+ * (`expected`) and at its two extremes (`low`, `high`). Because the three are
+ * produced by the very code that generates the readings, a healthy reading can
+ * never fall outside [low, high], whatever the sensor type or time of day.
+ */
+export function createExpectedSampler(sensorId: string, sensorType: SensorType, meta?: SensorMeta): ExpectedSampler {
+  const centre = createHealthySampler(sensorId, sensorType, meta, 0.5);
+  const a = createHealthySampler(sensorId, sensorType, meta, 0);
+  const b = createHealthySampler(sensorId, sensorType, meta, 1);
+  return {
+    expected: centre,
+    low: (ts) => Math.min(a(ts), b(ts), centre(ts)),
+    high: (ts) => Math.max(a(ts), b(ts), centre(ts)),
+  };
 }
 
 /** Fault behaviour of one scenario at `ts` (already known to be inside the run). */

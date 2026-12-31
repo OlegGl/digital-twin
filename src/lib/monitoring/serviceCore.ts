@@ -44,6 +44,8 @@ interface SeriesEntry {
   value: Promise<{ building: BuildingConfig; series: BuildingSeries } | null>;
   /** Last detection on this series, reused while the recorded episodes are unchanged. */
   memo?: { fingerprint: string; result: DetectionResult };
+  /** The same, for the read-only view (`peek`): kept apart so it never changes what `evaluate` reports. */
+  peekMemo?: { fingerprint: string; result: DetectionResult };
   latest?: Record<string, number | null>;
 }
 
@@ -355,7 +357,72 @@ export function createMonitoringService(deps: ServiceDeps) {
     return { building, response, scopeOf, storedIdOf, actionsOf, historyScopes, degraded, evaluationMs };
   }
 
+  /**
+   * Read-only view for advisory features (early warnings): the building, the
+   * very series the alert engine evaluates (same cache entry) and the sensors
+   * that already have an alert. It reads the registry once and NEVER writes:
+   * nothing is recorded, updated, re-raised or purged from here.
+   */
+  async function peek(
+    buildingId: string,
+    fullSimulation: SimulationState,
+    now: number,
+  ): Promise<{ building: BuildingConfig; series: BuildingSeries; alertSensorIds: Set<string> } | null> {
+    const simulation = simulationFor(buildingId, fullSimulation);
+    const entry = seriesFor(buildingId, simulation, now);
+    const [loaded, state] = await Promise.all([
+      entry.value,
+      deps.store.load(buildingId, readableScopes(buildingId, simulation)).catch((): StoreState => ({ records: [], actions: [] })),
+    ]);
+    if (!loaded) return null;
+    const { building, series } = loaded;
+    const scopeFor = (sensorId: string) => sensorScope(buildingId, sensorId, simulation, series.realSensorIds);
+
+    // The episodes detection must know about — the same selection `evaluate` makes.
+    const known: KnownEpisode[] = [];
+    for (const r of state.records) {
+      if (scopeFor(r.sensorId) !== r.scope) continue;
+      const clearedAt = r.clearedAt ? new Date(r.clearedAt).getTime() : undefined;
+      if (r.condition === 'cleared' && clearedAt !== undefined && clearedAt < now - KNOWN_HORIZON_MS) continue;
+      const seen = running.get(`${buildingId}|${r.scope}|${r.id}`);
+      const peak = Math.max(r.peak ?? -Infinity, seen?.peak ?? -Infinity);
+      const trough = Math.min(r.trough ?? Infinity, seen?.trough ?? Infinity);
+      known.push({
+        id: r.id,
+        sensorId: r.sensorId,
+        faultType: r.faultType,
+        startedAt: new Date(r.startedAt).getTime(),
+        detectedAt: new Date(r.detectedAt).getTime(),
+        ...(r.condition === 'cleared' ? { clearedAt: clearedAt ?? new Date(r.updatedAt).getTime() } : {}),
+        severity: r.severity,
+        ...(r.baseline ? { baseline: r.baseline } : {}),
+        ...(Number.isFinite(peak) ? { peak } : {}),
+        ...(Number.isFinite(trough) ? { trough } : {}),
+      });
+    }
+    const fingerprint = known.map((k) => `${k.id}|${k.severity}|${k.clearedAt ?? ''}`).sort().join('\n');
+    let detection: DetectionResult;
+    if (entry.memo && entry.memo.fingerprint === fingerprint) detection = entry.memo.result;
+    else if (entry.peekMemo && entry.peekMemo.fingerprint === fingerprint) detection = entry.peekMemo.result;
+    else {
+      detection = runDetection(building, series, known, simulationHolds(building, simulation, series.realSensorIds));
+      entry.peekMemo = { fingerprint, result: detection };
+    }
+
+    // A sensor "has an alert" while its fault is present, while a recorded alert
+    // on it is unresolved, or when an alert was just detected and is not recorded yet.
+    const alertSensorIds = new Set<string>();
+    const recorded = new Set(state.records.map((r) => `${r.scope}|${r.id}`));
+    for (const r of state.records) if (r.workflow !== 'resolved') alertSensorIds.add(r.sensorId);
+    for (const a of detection.alerts) {
+      if (a.condition === 'active' || !recorded.has(`${scopeFor(a.sensorId) ?? ''}|${a.id}`)) alertSensorIds.add(a.sensorId);
+    }
+    return { building, series, alertSensorIds };
+  }
+
   return {
+    peek,
+
     /** GET /api/alerts */
     async getAlerts(
       buildingId: string,

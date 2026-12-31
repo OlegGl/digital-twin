@@ -100,12 +100,38 @@ Heat is conserved exactly: heat into the loop minus heat out equals the change i
 
 `simulate(plant, inputs, options)` accepts overrides — boilers or heat rejection out of service, more chargers, another outdoor temperature, scaled use of the space — for what-if runs.
 
+## Early warnings
+
+The alert rules speak up when a limit is crossed (or, for two faults, when a breach is close). Early warnings come before that: every analog point (temperatures, electrical load, water and gas flow — 265 of the 510 points; status points, event counts and elevator load are left out, a drift means nothing there) is compared with what it is **expected** to read, and a point that keeps moving away from that is listed in plain words — *"Chilled Water Supply is drifting up 0.35 °F/h — expected 44.0 °F, reading 44.8 °F — reaches its 48 °F limit in about 9.5 h (8–12 h)"* — on the dashboard (under the health overview), above the alert list, in the 3D view's floating window and on the point itself. Code: `src/lib/predict/`; `GET /api/predictions?buildingId=…`.
+
+**Expected value and normal band.**
+
+- *Generated sensors:* the fault-free profile of the generator itself — no simulated fault, no sample noise. The band is the range that sensor's healthy noise can reach at that moment, never narrower than 2 % of the instrument range.
+- *Real (ingested) sensors:* the sensor's own history — the median of its readings at the same time of day one day earlier (± 30 min); with less than a day of history, the median of its readings before the last three hours. The band is three robust standard deviations of how far it normally strays from that, with the same 2 % floor. A sensor with under an hour of history is not judged.
+
+**What is reported.** Nothing while a reading is inside its band. Once it has been outside on one side for at least three consecutive 5-minute readings, a robust (Theil–Sen) line is fitted to actual − expected:
+
+- a steady trend away from expected (Mann–Kendall z ≥ 3.3, explaining at least one band half-width, half of the deviation and five times the scatter around the line; a single step is not a trend) is a **drift**. It is projected forward on top of the expected shape of the hours ahead to give the time until the alarm limit on that side is reached, with a range (the rate taken 25 % faster and slower, or more when the readings disagree) and a confidence;
+- a deviation of at least two band half-widths that has lasted 30 minutes without a trend is **off-expected** — no time is promised.
+
+Of the ten fault scenarios this catches the slow ones: the chiller drift is announced about an hour after onset — two to three hours before its alert — with the time to the limit within ± 25 minutes of the truth, and the water leak shows as off-expected 25 minutes before its 60-minute rule fires. Step faults (power loss, sensor offline, fire, gas leak, overload, a stopped elevator) give no notice and none is invented; the two fast ramps (freezer, ballroom) reach their alert or their limit before a trend can be established. With no fault, nothing is ever listed (tested across 7 days for all 510 points).
+
+**Advisory.** An early warning is not an alert: it has no workflow, is not stored, does not count in the navigation badge, the tabs or the health overview, and the predictor never writes to the alert registry or changes what `/api/alerts` answers. A point drops off the list the moment it has an alert, is at or past a limit, or goes offline — from there on it is the alert engine's.
+
+**Real and test data.** Warnings computed from generated readings carry the violet flask, like the readings themselves; on a real sensor the reading carries the green plug and the expected value is labelled as derived from that sensor's own history. In the trend charts (periods up to 24 h) the expected value is the dashed gray line inside a faint band of normal variation, and a point with a drift warning gets a dotted projection to its limit. `GET /api/predictions/expected?buildingId=…&sensorId=…&from=…&to=…&interval=…` returns that line, band and projection.
+
+**Seeing one.** The simulator's normal *Start fault* backdates every fault so its alert fires at once. For the two slow faults the simulator also offers *Start early — warning before the alert* (test data): the same scenario with a recent onset, so the early warning is on screen for a while before the alert takes over.
+
+The plant-level behaviour model is not used here: its electric demand is calibrated to the block's yearly energy report and the panel sensors to their own ratings, so the two are not on a common basis and their difference says nothing about a fault.
+
 ## API
 
 ```
 GET  /api/buildings                 GET/PUT/DELETE /api/buildings/{id}
 GET  /api/telemetry?sensorId={id}&from={ISO}&to={ISO}&interval={minutes}
 GET  /api/alerts?buildingId={id}
+GET  /api/predictions?buildingId={id}
+GET  /api/predictions/expected?buildingId={id}&sensorId={id}&from={ISO}&to={ISO}&interval={minutes}
 POST /api/alerts/actions            { buildingId, alertId, action, actor, note? }
 POST /api/ingest                    { api_key, readings: [...] }
 ```
