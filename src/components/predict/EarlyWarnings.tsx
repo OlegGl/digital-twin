@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { OriginIcon } from '@/components/DataOrigin';
+import PredictionCost from '@/components/costing/PredictionCost';
 import { formatAgo, placeParts, sensorHref } from '@/components/monitoring/format';
 import type { PredictionsState } from '@/lib/predict/client';
 import { predictionParts } from '@/lib/predict/text';
@@ -144,6 +145,7 @@ export default function EarlyWarnings({ state, variant = 'full', now, className 
                   </span>
                 )}
               </Link>
+              <PredictionCost prediction={p} buildingId={state.data?.buildingId} now={now} />
             </li>
           );
         })}
