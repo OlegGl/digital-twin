@@ -43,7 +43,7 @@ export const DEMO_PERSONAS: readonly DemoPersona[] = [
     name: 'Demo property manager',
     email: 'demo-manager@example.invalid',
     label: 'Property manager',
-    description: 'Dashboards, alerts, incidents, costs and "what if" — no configuration, no test faults.',
+    description: 'Dashboards, alerts, incidents, costs and simulations — no configuration, no test faults.',
   },
   {
     key: 'technician',

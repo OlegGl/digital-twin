@@ -24,7 +24,7 @@ export default function Nav() {
   const links: { href: string; label: string; short?: string }[] = [
     { href: '/', label: '3D View' },
     { href: '/dashboard', label: 'Dashboard' },
-    ...(allowed('whatif.run') ? [{ href: '/whatif', label: 'What if' }] : []),
+    ...(allowed('whatif.run') ? [{ href: '/whatif', label: 'Simulation' }] : []),
     { href: '/buildings', label: 'Buildings' },
     // The whole admin area hangs off this one entry; its sections live in src/app/admin/sections.ts.
     ...(canOpenAdmin(role) ? [{ href: '/admin', label: 'Admin' }] : []),
