@@ -4,7 +4,7 @@
  * on the in-memory store with a fixed clock; `./server.ts` wires it to
  * Postgres and the weather source.
  *
- * A run is a calculation stored in `simulation_runs`. It changes nothing else:
+ * A run is a calculation stored in `saved_simulation_runs`. It changes nothing else:
  * not the building, not an alert, an incident or a work order, not the
  * simulator, not a cookie.
  */

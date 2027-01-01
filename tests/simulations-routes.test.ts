@@ -484,10 +484,12 @@ describe('a run is a calculation stored with the simulation, and nothing else', 
     const tables = new Set<string>();
     for (const m of source.matchAll(/\b(?:FROM|INTO|UPDATE|JOIN)\s+([a-z_]+)/g)) tables.add(m[1]);
     // `claim` and `added` are the statement's own CTEs; jsonb_to_recordset reads its argument.
-    expect([...tables].sort()).toEqual(['added', 'claim', 'jsonb_to_recordset', 'simulation_runs', 'simulation_starters', 'simulations']);
+    expect([...tables].sort()).toEqual(['added', 'claim', 'jsonb_to_recordset', 'saved_simulation_runs', 'saved_simulation_starters', 'saved_simulations']);
+    // `simulation_runs` is the fault simulator's registry (src/lib/auth/schema.ts): these tables must not share its name.
+    expect(source).not.toMatch(/(?<!saved_)simulation_runs/);
     // And the schema creates only those, additively.
     for (const statement of SIMULATION_DDL) {
-      expect(statement).toMatch(/^CREATE (TABLE|INDEX|UNIQUE INDEX) IF NOT EXISTS (idx_)?simulation/);
+      expect(statement).toMatch(/^CREATE (TABLE|INDEX|UNIQUE INDEX) IF NOT EXISTS (idx_)?saved_simulation/);
       expect(statement.replace('ON DELETE CASCADE', '')).not.toMatch(/\b(DROP|ALTER|DELETE|UPDATE|TRUNCATE)\b/);
     }
   });

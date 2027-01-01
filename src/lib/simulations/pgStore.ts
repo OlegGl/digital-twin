@@ -51,10 +51,10 @@ export const pgSimulationStore: SimulationStore = {
   async list(tenantId, buildingId) {
     const sql = await db();
     const rows = await sql`
-      SELECT s.*, (SELECT r.header FROM simulation_runs r
+      SELECT s.*, (SELECT r.header FROM saved_simulation_runs r
                    WHERE r.simulation_id = s.id AND r.tenant_id = s.tenant_id
                    ORDER BY r.started_at DESC, r.id DESC LIMIT 1) AS last_run
-      FROM simulations s
+      FROM saved_simulations s
       WHERE s.tenant_id = ${tenantId} AND s.building_id = ${buildingId}
       ORDER BY s.created_at, s.id
     `;
@@ -64,10 +64,10 @@ export const pgSimulationStore: SimulationStore = {
   async get(tenantId, id) {
     const sql = await db();
     const rows = await sql`
-      SELECT s.*, (SELECT r.header FROM simulation_runs r
+      SELECT s.*, (SELECT r.header FROM saved_simulation_runs r
                    WHERE r.simulation_id = s.id AND r.tenant_id = s.tenant_id
                    ORDER BY r.started_at DESC, r.id DESC LIMIT 1) AS last_run
-      FROM simulations s
+      FROM saved_simulations s
       WHERE s.tenant_id = ${tenantId} AND s.id = ${id}
     `;
     return rows[0] ? simulationOf(rows[0]) : null;
@@ -76,7 +76,7 @@ export const pgSimulationStore: SimulationStore = {
   async insert(record) {
     const sql = await db();
     await sql`
-      INSERT INTO simulations (id, tenant_id, building_id, name, description, starter_key, config, created_by, created_at, updated_at)
+      INSERT INTO saved_simulations (id, tenant_id, building_id, name, description, starter_key, config, created_by, created_at, updated_at)
       VALUES (${record.id}, ${record.tenantId}, ${record.buildingId}, ${record.name}, ${record.description}, ${record.starterKey},
               ${JSON.stringify({ window: record.window, items: record.items })}::jsonb, ${record.createdBy},
               ${record.createdAt}::timestamptz, ${record.updatedAt}::timestamptz)
@@ -86,7 +86,7 @@ export const pgSimulationStore: SimulationStore = {
   async update(tenantId, id, patch: SimulationPatch) {
     const sql = await db();
     const rows = await sql`
-      UPDATE simulations
+      UPDATE saved_simulations
       SET name = ${patch.name}, description = ${patch.description},
           config = ${JSON.stringify({ window: patch.window, items: patch.items })}::jsonb,
           updated_at = ${patch.updatedAt}::timestamptz
@@ -99,7 +99,7 @@ export const pgSimulationStore: SimulationStore = {
   async remove(tenantId, id) {
     const sql = await db();
     // The runs go with it (ON DELETE CASCADE).
-    const rows = await sql`DELETE FROM simulations WHERE tenant_id = ${tenantId} AND id = ${id} RETURNING id`;
+    const rows = await sql`DELETE FROM saved_simulations WHERE tenant_id = ${tenantId} AND id = ${id} RETURNING id`;
     return rows.length > 0;
   },
 
@@ -109,11 +109,11 @@ export const pgSimulationStore: SimulationStore = {
     // and of two requests arriving together only one gets the claim.
     const rows = await sql`
       WITH claim AS (
-        INSERT INTO simulation_starters (tenant_id, building_id) VALUES (${tenantId}, ${buildingId})
+        INSERT INTO saved_simulation_starters (tenant_id, building_id) VALUES (${tenantId}, ${buildingId})
         ON CONFLICT DO NOTHING
         RETURNING 1
       ), added AS (
-        INSERT INTO simulations (id, tenant_id, building_id, name, description, starter_key, config, created_by, created_at, updated_at)
+        INSERT INTO saved_simulations (id, tenant_id, building_id, name, description, starter_key, config, created_by, created_at, updated_at)
         SELECT x.id, ${tenantId}, ${buildingId}, x.name, x.description, x.starter_key, x.config, x.created_by,
                x.created_at::timestamptz, x.updated_at::timestamptz
         FROM jsonb_to_recordset(${starterRows(starters)}::jsonb)
@@ -131,10 +131,10 @@ export const pgSimulationStore: SimulationStore = {
     const sql = await db();
     const rows = await sql`
       WITH claim AS (
-        INSERT INTO simulation_starters (tenant_id, building_id) VALUES (${tenantId}, ${buildingId})
+        INSERT INTO saved_simulation_starters (tenant_id, building_id) VALUES (${tenantId}, ${buildingId})
         ON CONFLICT DO NOTHING
       )
-      INSERT INTO simulations (id, tenant_id, building_id, name, description, starter_key, config, created_by, created_at, updated_at)
+      INSERT INTO saved_simulations (id, tenant_id, building_id, name, description, starter_key, config, created_by, created_at, updated_at)
       SELECT x.id, ${tenantId}, ${buildingId}, x.name, x.description, x.starter_key, x.config, x.created_by,
              x.created_at::timestamptz, x.updated_at::timestamptz
       FROM jsonb_to_recordset(${starterRows(starters)}::jsonb)
@@ -150,19 +150,19 @@ export const pgSimulationStore: SimulationStore = {
     const { header } = run;
     // The simulation must be the tenant's own: nothing is inserted otherwise.
     const inserted = await sql`
-      INSERT INTO simulation_runs (id, simulation_id, tenant_id, building_id, started_at, ran_by, config, header, result)
+      INSERT INTO saved_simulation_runs (id, simulation_id, tenant_id, building_id, started_at, ran_by, config, header, result)
       SELECT ${header.id}, s.id, s.tenant_id, s.building_id, ${header.startedAt}::timestamptz, ${header.ranBy},
              ${JSON.stringify(run.config)}::jsonb, ${JSON.stringify(header)}::jsonb, ${JSON.stringify(run.result)}::jsonb
-      FROM simulations s
+      FROM saved_simulations s
       WHERE s.id = ${run.simulationId} AND s.tenant_id = ${run.tenantId}
       RETURNING id
     `;
     if (inserted.length === 0) throw new Error(`simulation ${run.simulationId} does not exist`);
     await sql`
-      DELETE FROM simulation_runs
+      DELETE FROM saved_simulation_runs
       WHERE simulation_id = ${run.simulationId} AND tenant_id = ${run.tenantId}
         AND id NOT IN (
-          SELECT id FROM simulation_runs
+          SELECT id FROM saved_simulation_runs
           WHERE simulation_id = ${run.simulationId} AND tenant_id = ${run.tenantId}
           ORDER BY started_at DESC, id DESC
           LIMIT ${keep}
@@ -173,7 +173,7 @@ export const pgSimulationStore: SimulationStore = {
   async listRuns(tenantId, simulationId) {
     const sql = await db();
     const rows = await sql`
-      SELECT header FROM simulation_runs
+      SELECT header FROM saved_simulation_runs
       WHERE tenant_id = ${tenantId} AND simulation_id = ${simulationId}
       ORDER BY started_at DESC, id DESC
     `;
@@ -183,7 +183,7 @@ export const pgSimulationStore: SimulationStore = {
   async getRun(tenantId, simulationId, runId) {
     const sql = await db();
     const rows = await sql`
-      SELECT simulation_id, tenant_id, building_id, config, header, result FROM simulation_runs
+      SELECT simulation_id, tenant_id, building_id, config, header, result FROM saved_simulation_runs
       WHERE tenant_id = ${tenantId} AND simulation_id = ${simulationId} AND id = ${runId}
     `;
     const r = rows[0];
