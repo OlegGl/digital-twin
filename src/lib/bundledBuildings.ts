@@ -7,6 +7,7 @@
  * version win from then on.
  */
 import westlake from '../../public/buildings/2200-westlake.json';
+import newmark from '../../public/buildings/newmark-tower.json';
 import { BuildingConfigSchema, type BuildingConfig, type BuildingIndexEntry } from './buildingSchema';
 
 let cache: Map<string, BuildingConfig> | null = null;
@@ -14,7 +15,7 @@ let cache: Map<string, BuildingConfig> | null = null;
 function load(): Map<string, BuildingConfig> {
   if (!cache) {
     cache = new Map();
-    for (const raw of [westlake]) {
+    for (const raw of [westlake, newmark]) {
       const config = BuildingConfigSchema.parse(raw);
       cache.set(config.id, config);
     }

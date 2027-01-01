@@ -243,6 +243,30 @@ function EnergyBody({ data }: { data: EnergyData }) {
         <YearBars data={rows} dataKey="kwh" unit="kWh" label="Electricity per year (kWh)" />
         <YearBars data={rows} dataKey="therms" unit="therms" label="Natural gas per year (therms)" />
       </div>
+      {data.records.length > 1 && latest && (
+        <div className="mt-3 overflow-x-auto" data-testid="real-energy-records">
+          <table className="w-full text-left text-xs text-gray-300">
+            <caption className="mb-1 text-left font-medium">The city&apos;s records behind these totals, {latest.year}</caption>
+            <thead className="text-gray-500">
+              <tr><th className="py-1 pr-3 font-normal">Record</th><th className="py-1 pr-3 font-normal">Floor area</th><th className="py-1 pr-3 font-normal">Electricity</th><th className="py-1 pr-3 font-normal">Natural gas</th><th className="py-1 font-normal">ENERGY STAR</th></tr>
+            </thead>
+            <tbody>
+              {data.records.map((r) => {
+                const y = r.years.find((x) => x.year === latest.year);
+                return (
+                  <tr key={r.oseBuildingId} className="border-t border-white/5">
+                    <td className="py-1 pr-3">{r.label} <span className="text-gray-500">· no. {r.oseBuildingId}</span></td>
+                    <td className="py-1 pr-3">{r.floorAreaSqFt === null ? '—' : `${Math.round(r.floorAreaSqFt).toLocaleString()} sq ft`}</td>
+                    <td className="py-1 pr-3">{y?.electricityKwh == null ? 'not reported' : `${(y.electricityKwh / 1e6).toFixed(2)} GWh`}</td>
+                    <td className="py-1 pr-3">{y?.gasTherms == null ? 'not reported' : `${Math.round(y.gasTherms).toLocaleString()} therms`}</td>
+                    <td className="py-1">{y?.energyStarScore == null ? '—' : y.energyStarScore}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   );
 }
@@ -305,7 +329,7 @@ function TopicDetail({ topic, data }: { topic: RealTopic; data: RealWorldRespons
           title="Energy use reported to the city"
           result={data.energy}
           testId="real-energy"
-          note="One yearly report covers the whole block; there is no split by tower. Reported electricity roughly halves between 2019 and 2021 while the score jumps, which looks like a change in which meters are reported rather than a real saving — read the totals with that in mind."
+          note={data.energyNote}
         >
           {(d) => <EnergyBody data={d} />}
         </Section>

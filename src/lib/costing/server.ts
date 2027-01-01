@@ -15,6 +15,7 @@ import { monitoring } from '@/lib/monitoring/service';
 import { SIM_COOKIE, SIM_HISTORY_COOKIE, type Alert } from '@/lib/monitoring/types';
 import { recordAudit, type Session } from '@/lib/platform/server';
 import { predictBuilding } from '@/lib/predict';
+import { hasPlantModel } from '@/lib/model/registry';
 import { getRealWorldSite } from '@/lib/realworld/site';
 import { fetchEnergy, fetchWeather } from '@/lib/realworld/sources';
 import { DEFAULT_WHATIF_HOURS, MAX_WHATIF_HOURS, UnknownNodeError, WhatIfChangesSchema, WhatIfInputError, runWhatIf } from '@/lib/whatif';
@@ -105,7 +106,7 @@ async function estimateInScope(session: Session, body: EstimateRequest, request:
   });
 
   if (body.kind === 'whatif') {
-    const site = getRealWorldSite(body.buildingId);
+    const site = hasPlantModel(body.buildingId) ? getRealWorldSite(body.buildingId) : null;
     const building = getBundledBuilding(body.buildingId);
     if (!site || !building) throw new CostingError('No behaviour model is configured for this building', 404, 'not-found');
     const weather = await fetchWeather(site);
@@ -156,7 +157,7 @@ async function summaryInScope(session: Session, buildingId: string, days: number
   let validation: Parameters<typeof summariseCosts>[0]['validation'] = null;
   const site = getRealWorldSite(buildingId);
   const modelled = getBundledBuilding(buildingId);
-  if (site && modelled) {
+  if (site && modelled && hasPlantModel(buildingId)) {
     try {
       const energy = await fetchEnergy(site);
       validation = runModel({ building: modelled, weather: null, energy, nowMs: now, hours: 1 }).validation;

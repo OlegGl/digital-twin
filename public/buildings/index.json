@@ -4,5 +4,11 @@
     "name": "2200 Westlake",
     "address": "900 Lenora St, Seattle, WA 98121",
     "type": "mixed-use"
+  },
+  {
+    "id": "newmark-tower",
+    "name": "Newmark Tower",
+    "address": "1415 2nd Ave, Seattle, WA 98101",
+    "type": "mixed-use"
   }
 ]

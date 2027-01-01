@@ -49,9 +49,10 @@ function mulberryFirst(seed: number): number {
 }
 
 // Commercial load profile: the legacy demo's ground-floor grocer (`s1-…`) and the
-// retail, grocery, hotel and garage zones of 2200 Westlake (`w22-<zone>-…`).
+// retail, grocery, hotel and garage zones of the bundled buildings
+// (`w22-<zone>-…` 2200 Westlake, `nmk-<zone>-…` Newmark Tower).
 export function isCommercialSensor(sensorId: string): boolean {
-  return sensorId.startsWith('s1-') || /^w22-(wfm|rtl|htl|gar)-/.test(sensorId);
+  return sensorId.startsWith('s1-') || /^(w22|nmk)-(wfm|rtl|htl|gar)-/.test(sensorId);
 }
 
 // ─── Profile helpers ─────────────────────────────────────────────────────────

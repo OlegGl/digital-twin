@@ -96,9 +96,9 @@ describe('buildings', () => {
   it('each tenant lists only its own; the bundled demo buildings are the demo tenant\'s', async () => {
     const { listBuildings } = await import('@/lib/dbQueries');
     expect((await asAcme(() => listBuildings())).map((b) => b.id)).toEqual(['acme-hq']);
-    expect((await asDemo(() => listBuildings())).map((b) => b.id).sort()).toEqual(['2200-westlake', 'demo-annex']);
+    expect((await asDemo(() => listBuildings())).map((b) => b.id).sort()).toEqual(['2200-westlake', 'demo-annex', 'newmark-tower']);
     // outside of a request the scope is the demo tenant — never "everything"
-    expect((await listBuildings()).map((b) => b.id).sort()).toEqual(['2200-westlake', 'demo-annex']);
+    expect((await listBuildings()).map((b) => b.id).sort()).toEqual(['2200-westlake', 'demo-annex', 'newmark-tower']);
     // an explicit scope wins over the ambient one
     expect((await asDemo(() => listBuildings({ tenantId: ACME }))).map((b) => b.id)).toEqual(['acme-hq']);
   });
@@ -152,7 +152,7 @@ describe('through the API, signed in as a user of the second tenant', () => {
   it('GET /api/buildings lists only that tenant\'s buildings', async () => {
     const { GET } = await import('@/app/api/buildings/route');
     expect(((await (await get(GET as never, '/api/buildings', ACME)).json()) as Array<{ id: string }>).map((b) => b.id)).toEqual(['acme-hq']);
-    expect(((await (await get(GET as never, '/api/buildings', DEMO_TENANT_ID)).json()) as Array<{ id: string }>).map((b) => b.id).sort()).toEqual(['2200-westlake', 'demo-annex']);
+    expect(((await (await get(GET as never, '/api/buildings', DEMO_TENANT_ID)).json()) as Array<{ id: string }>).map((b) => b.id).sort()).toEqual(['2200-westlake', 'demo-annex', 'newmark-tower']);
   });
 
   it("GET /api/buildings/[id] answers 404 for the first tenant's buildings, bundled or stored", async () => {

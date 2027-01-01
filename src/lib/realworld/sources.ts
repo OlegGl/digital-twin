@@ -9,7 +9,7 @@
 import { noteFeedResult } from '@/lib/integrations/feedStatus';
 import { distanceMiles, type RealWorldSite } from './site';
 import type {
-  EarthquakeData, EnergyData, EnergyYear, Incident, IncidentCategory, IncidentData, OutageData,
+  EarthquakeData, EnergyData, EnergyRecord, EnergyYear, Incident, IncidentCategory, IncidentData, OutageData,
   Permit, PermitData, SourceInfo, SourceResult, WeatherData,
 } from './types';
 
@@ -21,7 +21,7 @@ export const SOURCES = {
   weather: {
     name: 'National Weather Service',
     url: 'https://forecast.weather.gov/MapClick.php?lat=47.6178&lon=-122.3383',
-    cadence: 'observations every 5 minutes at Boeing Field (KBFI), 5 miles south',
+    cadence: 'observations every 5 minutes at Boeing Field (KBFI), about 5 miles south',
   },
   incidents: {
     name: 'Seattle Fire Department — real-time 911 dispatch',
@@ -120,7 +120,8 @@ function matchAddress(site: RealWorldSite, address: string) {
 // ─── weather ─────────────────────────────────────────────────────────────────
 
 export function fetchWeather(site: RealWorldSite): Promise<SourceResult<WeatherData>> {
-  return cached(`weather|${site.buildingId}`, 5 * 60_000, SOURCES.weather, async () => {
+  const source = { ...SOURCES.weather, url: `https://forecast.weather.gov/MapClick.php?lat=${site.latitude}&lon=${site.longitude}` };
+  return cached(`weather|${site.buildingId}`, 5 * 60_000, source, async () => {
     const base = 'https://api.weather.gov';
     const [obs, forecast, alerts] = await Promise.all([
       getJson(`${base}/stations/${site.nwsStation}/observations?limit=500`),
@@ -288,28 +289,77 @@ export function fetchEarthquakes(site: RealWorldSite, now = Date.now()): Promise
 
 // ─── annual energy benchmarking ──────────────────────────────────────────────
 
-export function fetchEnergy(site: RealWorldSite): Promise<SourceResult<EnergyData>> {
-  return cached(`energy|${site.buildingId}`, 12 * 3_600_000, SOURCES.energy, async () => {
-    const data = rows(await getJson(soda('teqw-tu6e', {
-      where: `osebuildingid = '${site.oseBuildingId.replace(/'/g, "''")}'`,
-      order: 'datayear ASC',
-      limit: '50',
-    })));
-    if (data.length === 0) throw new Error('no benchmarking record');
-    const years: EnergyYear[] = data.flatMap((r) => {
-      const year = num(r.datayear);
-      if (year === null) return [];
-      return [{
-        year,
-        electricityKwh: num(r.electricity_kwh),
-        gasTherms: num(r.naturalgas_therms),
-        siteEui: num(r.siteeui_kbtu_sf),
-        energyStarScore: num(r.energystarscore),
-        ghgTons: num(r.totalghgemissions),
-      }];
+const sumOrNull = (values: Array<number | null>): number | null => {
+  const known = values.filter((v): v is number => v !== null);
+  return known.length === 0 ? null : known.reduce((sum, v) => sum + v, 0);
+};
+
+/**
+ * One site, one set of yearly totals. A single record is passed through as it
+ * is. Several records (a tower and the store under it reporting separately)
+ * are added up year by year; energy per square foot is weighted by the floor
+ * area that reported, and the score is dropped — two scores cannot be combined.
+ */
+export function combineEnergyRecords(records: EnergyRecord[]): EnergyData {
+  if (records.length === 1) {
+    const only = records[0];
+    return { recordName: only.name, years: only.years, floorAreaSqFt: only.floorAreaSqFt, records };
+  }
+  const allYears = Array.from(new Set(records.flatMap((r) => r.years.map((y) => y.year)))).sort((a, b) => a - b);
+  const years: EnergyYear[] = allYears.map((year) => {
+    const parts = records.flatMap((r) => {
+      const y = r.years.find((x) => x.year === year);
+      return y ? [{ y, area: r.floorAreaSqFt }] : [];
     });
-    const last = data[data.length - 1];
-    return { recordName: str(last.buildingname), years, floorAreaSqFt: num(last.propertygfabuildings) };
+    const weighted = parts.filter((p) => p.y.siteEui !== null && p.area !== null && p.area > 0);
+    const area = weighted.reduce((sum, p) => sum + (p.area as number), 0);
+    return {
+      year,
+      electricityKwh: sumOrNull(parts.map((p) => p.y.electricityKwh)),
+      gasTherms: sumOrNull(parts.map((p) => p.y.gasTherms)),
+      siteEui: area > 0 ? Math.round((weighted.reduce((sum, p) => sum + (p.y.siteEui as number) * (p.area as number), 0) / area) * 10) / 10 : null,
+      energyStarScore: null,
+      ghgTons: sumOrNull(parts.map((p) => p.y.ghgTons)),
+    };
+  });
+  return {
+    recordName: records.map((r) => r.name).join(' + '),
+    years,
+    floorAreaSqFt: sumOrNull(records.map((r) => r.floorAreaSqFt)),
+    records,
+  };
+}
+
+export function fetchEnergy(site: RealWorldSite): Promise<SourceResult<EnergyData>> {
+  const cadence = site.energyRecords.length > 1 ? `one report per year from each of ${site.energyRecords.length} records, added together` : SOURCES.energy.cadence;
+  return cached(`energy|${site.buildingId}`, 12 * 3_600_000, { ...SOURCES.energy, cadence }, async () => {
+    const ids = site.energyRecords.map((r) => r.oseBuildingId);
+    const data = rows(await getJson(soda('teqw-tu6e', {
+      where: `osebuildingid in (${quoted(ids)})`,
+      order: 'datayear ASC',
+      limit: String(50 * ids.length),
+    })));
+    const records: EnergyRecord[] = site.energyRecords.flatMap((record) => {
+      // One record: the query has already selected it.
+      const mine = site.energyRecords.length === 1 ? data : data.filter((r) => str(r.osebuildingid) === record.oseBuildingId);
+      if (mine.length === 0) return [];
+      const years: EnergyYear[] = mine.flatMap((r) => {
+        const year = num(r.datayear);
+        if (year === null) return [];
+        return [{
+          year,
+          electricityKwh: num(r.electricity_kwh),
+          gasTherms: num(r.naturalgas_therms),
+          siteEui: num(r.siteeui_kbtu_sf),
+          energyStarScore: num(r.energystarscore),
+          ghgTons: num(r.totalghgemissions),
+        }];
+      });
+      const last = mine[mine.length - 1];
+      return [{ oseBuildingId: record.oseBuildingId, label: record.label, name: str(last.buildingname), floorAreaSqFt: num(last.propertygfabuildings), years }];
+    });
+    if (records.length === 0) throw new Error('no benchmarking record');
+    return combineEnergyRecords(records);
   });
 }
 

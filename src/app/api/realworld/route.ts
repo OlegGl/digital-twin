@@ -23,7 +23,7 @@ export const GET = guarded('view', async (request: NextRequest) => {
     fetchWeather(site), fetchIncidents(site), fetchOutages(site), fetchEarthquakes(site), fetchEnergy(site), fetchPermits(site),
   ]);
   const body: RealWorldResponse = {
-    buildingId, siteName: site.name, generatedAt: new Date().toISOString(),
+    buildingId, siteName: site.name, energyNote: site.energyNote, generatedAt: new Date().toISOString(),
     weather, incidents, outages, earthquakes, energy, permits,
   };
   return NextResponse.json(body, { headers: { 'Cache-Control': 'private, max-age=60' } });

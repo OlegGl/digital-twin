@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { verifyInboundToken } from '@/lib/integrations/secrets';
 import { SIMULATED_QUALITY } from '@/lib/integrations/store';
-import { CONNECTORS, CONNECTOR_KINDS, FEEDS, FEED_SOURCES, feedIntegrationId } from '@/lib/integrations/connectors';
+import { CONNECTORS, CONNECTOR_KINDS, FEEDS, FEED_BUILDING_IDS, FEED_SOURCES, feedIntegrationId } from '@/lib/integrations/connectors';
+import { getRealWorldSite } from '@/lib/realworld/site';
 import { INTEGRATIONS_DDL } from '@/lib/integrations/schema';
 import { NOW, SENSOR, SENSOR_2, demo, feedRow, iso, other, setup } from './integrations-helpers';
 
@@ -41,12 +42,17 @@ describe('schema', () => {
     }
   });
 
-  it('seeds the six public feeds of the demo tenant with stable ids', () => {
+  it('seeds the six public feeds of each real-world site of the demo tenant with stable ids', () => {
     const seeds = INTEGRATIONS_DDL.filter((s) => /^\s*INSERT INTO integrations/.test(s));
-    expect(seeds).toHaveLength(6);
-    for (const source of FEED_SOURCES) {
-      expect(seeds.some((s) => s.includes(`'${feedIntegrationId('2200-westlake', source)}'`) && s.includes(`'tenant-demo'`) && s.includes(`'public-feed'`))).toBe(true);
+    expect(seeds).toHaveLength(6 * FEED_BUILDING_IDS.length);
+    for (const buildingId of FEED_BUILDING_IDS) {
+      // Every building with feeds is a configured site, and the other way round.
+      expect(getRealWorldSite(buildingId)).not.toBeNull();
+      for (const source of FEED_SOURCES) {
+        expect(seeds.some((s) => s.includes(`'${feedIntegrationId(buildingId, source)}'`) && s.includes(`'${buildingId}'`) && s.includes(`'tenant-demo'`) && s.includes(`'public-feed'`))).toBe(true);
+      }
     }
+    expect([...FEED_BUILDING_IDS]).toEqual(['2200-westlake', 'newmark-tower']);
   });
 });
 

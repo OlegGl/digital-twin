@@ -28,6 +28,7 @@ export { generatedOccupancy, generatedOutdoorF, generatedSolar, seattleTime } fr
 export { buildInputs, overrideInputs, summariseOrigins, STEP_MINUTES } from './inputs';
 export type { BuildInputsArgs, OriginSummary } from './inputs';
 export { buildPlant, floorUse } from './plant';
+export { hasPlantModel } from './registry';
 export { simulate } from './simulate';
 export { compareWithReported, typicalYear, VALIDATION_TOLERANCE_PCT } from './validate';
 
