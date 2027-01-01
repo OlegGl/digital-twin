@@ -5,6 +5,8 @@ import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { SystemNode, SENSOR_COLORS, SENSOR_LABELS } from '@/types';
+import { MODEL_EXTENT, markerMaterials } from './sensorModels';
+import { nodeGeometry, nodeHitScale } from './nodeModels';
 
 interface Props {
   node: SystemNode;
@@ -13,71 +15,50 @@ interface Props {
   dim?: boolean;
 }
 
-const NODE_RADII: Record<string, number> = {
-  source: 3,
-  equipment: 2.8,
-  panel: 2.2,
-  meter: 2.2,
-  valve: 2,
-  junction: 1.6,
-  riser: 1.4,
-  terminal: 1.8,
-};
+// The click / hover target is a box round the model, so thin models are as easy to hit as bulky ones.
+const HIT_BOX = new THREE.BoxGeometry(MODEL_EXTENT, MODEL_EXTENT, MODEL_EXTENT);
+const HIT_MATERIAL = new THREE.MeshBasicMaterial({ visible: false });
+// The model itself never intercepts pointer events.
+const noRaycast = () => null;
 
+/** One piece of equipment on a system: the 3D model of its kind, in the colour of its system. */
 export default function SystemNode3D({ node, onClick, dim = false }: Props) {
   const [hovered, setHovered] = useState(false);
-  const meshRef = useRef<THREE.Mesh>(null);
+  const bodyRef = useRef<THREE.Group>(null);
   const color = SENSOR_COLORS[node.systemType];
-  const radius = NODE_RADII[node.nodeType] ?? 2;
+  // Shared by every node with the same colour and look — nothing is created per node.
+  const materials = markerMaterials(color, hovered ? 'hover' : dim ? 'dim' : 'normal');
 
   useFrame(() => {
-    if (!meshRef.current) return;
+    if (!bodyRef.current) return;
     const target = hovered ? 1.5 : 1;
-    const s = meshRef.current.scale.x;
-    meshRef.current.scale.setScalar(s + (target - s) * 0.15);
+    const s = bodyRef.current.scale.x;
+    bodyRef.current.scale.setScalar(s + (target - s) * 0.15);
   });
 
   return (
     <group position={[node.position.x, node.position.y, node.position.z]}>
-      {/* Glow sphere (outer) */}
-      <mesh>
-        <sphereGeometry args={[radius * 1.4, 12, 12]} />
-        <meshBasicMaterial
-          color={color}
-          transparent
-          opacity={hovered ? 0.2 : dim ? 0.03 : 0.08}
-          depthWrite={false}
+      <group ref={bodyRef}>
+        <mesh
+          geometry={HIT_BOX}
+          material={HIT_MATERIAL}
+          scale={nodeHitScale(node.nodeType)}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            setHovered(true);
+            document.body.style.cursor = 'pointer';
+          }}
+          onPointerOut={() => {
+            setHovered(false);
+            document.body.style.cursor = 'auto';
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClick(node);
+          }}
         />
-      </mesh>
-
-      {/* Core sphere (interactive) */}
-      <mesh
-        ref={meshRef}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          setHovered(true);
-          document.body.style.cursor = 'pointer';
-        }}
-        onPointerOut={() => {
-          setHovered(false);
-          document.body.style.cursor = 'auto';
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick(node);
-        }}
-      >
-        <sphereGeometry args={[radius, 16, 16]} />
-        <meshStandardMaterial
-          color={color}
-          emissive={color}
-          emissiveIntensity={hovered ? 0.9 : dim ? 0.15 : 0.5}
-          metalness={0.4}
-          roughness={0.3}
-          transparent={dim}
-          opacity={dim && !hovered ? 0.3 : 1}
-        />
-      </mesh>
+        <mesh geometry={nodeGeometry(node.nodeType)} material={materials} raycast={noRaycast} />
+      </group>
 
       {/* Hover tooltip */}
       {hovered && (

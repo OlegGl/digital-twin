@@ -15,20 +15,20 @@ import { SensorType } from '@/types';
 /** Largest dimension of any model. The click target is a box of this size. */
 export const MODEL_EXTENT = 6.5;
 
-type Tone = 'main' | 'dark' | 'light';
+export type Tone = 'main' | 'dark' | 'light';
 const TONES: Tone[] = ['main', 'dark', 'light'];
 /** Neutral accents: never a status colour, never the test-data violet. */
 const ACCENT_HEX: Record<Exclude<Tone, 'main'>, string> = { dark: '#1e2430', light: '#f1f5f9' };
 
-interface Part {
+export interface Part {
   tone: Tone;
   geometry: THREE.BufferGeometry;
 }
 
-const HALF_PI = Math.PI / 2;
+export const HALF_PI = Math.PI / 2;
 
 /** A primitive placed in the model: position, then optional rotation (radians) and scale. */
-function part(
+export function part(
   tone: Tone,
   geometry: THREE.BufferGeometry,
   position: [number, number, number] = [0, 0, 0],
@@ -44,12 +44,12 @@ function part(
   return { tone, geometry };
 }
 
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-const cyl = (rTop: number, rBottom: number, h: number, seg = 14) => new THREE.CylinderGeometry(rTop, rBottom, h, seg);
-const cone = (r: number, h: number, seg = 12) => new THREE.ConeGeometry(r, h, seg);
-const sphere = (r: number, w = 14, h = 10) => new THREE.SphereGeometry(r, w, h);
-const dome = (r: number) => new THREE.SphereGeometry(r, 14, 6, 0, Math.PI * 2, 0, HALF_PI);
-const torus = (r: number, tube: number) => new THREE.TorusGeometry(r, tube, 6, 16);
+export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+export const cyl = (rTop: number, rBottom: number, h: number, seg = 14) => new THREE.CylinderGeometry(rTop, rBottom, h, seg);
+export const cone = (r: number, h: number, seg = 12) => new THREE.ConeGeometry(r, h, seg);
+export const sphere = (r: number, w = 14, h = 10) => new THREE.SphereGeometry(r, w, h);
+export const dome = (r: number) => new THREE.SphereGeometry(r, 14, 6, 0, Math.PI * 2, 0, HALF_PI);
+export const torus = (r: number, tube: number) => new THREE.TorusGeometry(r, tube, 6, 16);
 
 /** HVAC — a fan unit: a drum housing on a plinth, rotor blades on both faces. */
 function hvac(): Part[] {
@@ -194,8 +194,8 @@ const BUILDERS: Record<SensorType, () => Part[]> = {
 /** Index of each tone in the material array of a marker mesh. */
 export const TONE_INDEX: Record<Tone, number> = { main: 0, dark: 1, light: 2 };
 
-function build(type: SensorType): THREE.BufferGeometry {
-  const parts = BUILDERS[type]();
+/** Merges a model's parts into one geometry with a draw group per tone used. */
+export function mergeParts(parts: Part[]): THREE.BufferGeometry {
   const byTone: THREE.BufferGeometry[] = [];
   const toneOf: Tone[] = [];
   for (const tone of TONES) {
@@ -227,7 +227,7 @@ const geometryCache = new Map<SensorType, THREE.BufferGeometry>();
 export function sensorGeometry(type: SensorType): THREE.BufferGeometry {
   let g = geometryCache.get(type);
   if (!g) {
-    g = build(type);
+    g = mergeParts(BUILDERS[type]());
     geometryCache.set(type, g);
   }
   return g;
@@ -238,8 +238,9 @@ export function sensorGeometry(type: SensorType): THREE.BufferGeometry {
  *  - `normal`    steady
  *  - `hover`     brighter
  *  - `prominent` brighter and drawn in the late pass (selected, or in alarm) — see SensorMarker for the depth handling
+ *  - `dim`       faint and see-through, as context behind something else
  */
-export type MarkerLook = 'normal' | 'hover' | 'prominent';
+export type MarkerLook = 'normal' | 'hover' | 'prominent' | 'dim';
 
 const materialCache = new Map<string, THREE.MeshStandardMaterial[]>();
 
@@ -252,6 +253,7 @@ export function markerMaterials(colour: string, look: MarkerLook): THREE.MeshSta
   let set = materialCache.get(key);
   if (!set) {
     const late = look === 'prominent';
+    const dim = look === 'dim';
     const standard = (hex: string, emissiveIntensity: number, metalness: number) =>
       new THREE.MeshStandardMaterial({
         color: hex,
@@ -259,13 +261,15 @@ export function markerMaterials(colour: string, look: MarkerLook): THREE.MeshSta
         emissiveIntensity,
         metalness,
         roughness: 0.3,
-        // Transparent only so that it is drawn in the late pass; the model stays opaque.
-        transparent: late,
+        // `prominent` is transparent only so that it is drawn in the late pass; the model stays opaque.
+        transparent: late || dim,
+        opacity: dim ? 0.3 : 1,
       });
+    const bright = look === 'hover' || look === 'prominent';
     set = [
-      standard(colour, look === 'normal' ? 0.3 : 0.8, 0.5),
+      standard(colour, dim ? 0.15 : bright ? 0.8 : 0.3, 0.5),
       standard(ACCENT_HEX.dark, 0.05, 0.3),
-      standard(ACCENT_HEX.light, look === 'normal' ? 0.25 : 0.45, 0.1),
+      standard(ACCENT_HEX.light, dim ? 0.1 : bright ? 0.45 : 0.25, 0.1),
     ];
     materialCache.set(key, set);
   }

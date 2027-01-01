@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { SensorType, SENSOR_COLORS } from '@/types';
 import type { BuildingConfig, SystemPipeConfig } from '@/lib/buildingSchema';
 import ConfigBuildingModel from '@/components/building/ConfigBuildingModel';
+import { markerMaterials } from '@/components/building/sensorModels';
+import { nodeGeometry } from '@/components/building/nodeModels';
 
 interface Props {
   config: BuildingConfig;
@@ -103,14 +105,12 @@ export default function BuildingPreviewScene({ config, wireframe, visibleSystems
 
       {/* MEP nodes */}
       {wireframe && visibleNodes.map((node) => (
-        <mesh key={node.id} position={[node.position.x, node.position.y, node.position.z]}>
-          <sphereGeometry args={[2, 8, 8]} />
-          <meshStandardMaterial
-            color={SENSOR_COLORS[node.systemType]}
-            emissive={SENSOR_COLORS[node.systemType]}
-            emissiveIntensity={0.5}
-          />
-        </mesh>
+        <mesh
+          key={node.id}
+          position={[node.position.x, node.position.y, node.position.z]}
+          geometry={nodeGeometry(node.nodeType)}
+          material={markerMaterials(SENSOR_COLORS[node.systemType], 'normal')}
+        />
       ))}
 
       {/* MEP pipes */}

@@ -4,6 +4,8 @@ import { useState, useEffect, type ReactNode } from 'react';
 import { OriginLegend } from '@/components/DataOrigin';
 import { SensorType, SENSOR_COLORS, SENSOR_LABELS } from '@/types';
 import SensorTypeIcon from './SensorTypeIcon';
+import NodeKindIcon, { NODE_KIND_LABELS } from './NodeKindIcon';
+import { NODE_KINDS } from './nodeModels';
 
 const allTypes = Object.values(SensorType);
 const mepTypes: SensorType[] = [SensorType.ELECTRICAL, SensorType.HVAC, SensorType.WATER, SensorType.GAS];
@@ -97,6 +99,20 @@ export default function Legend({ wireframeMode, visibleSystems, onToggleSystem, 
           >
             {types.every((t) => visibleSystems?.has(t)) ? 'Hide All' : 'Show All'}
           </button>
+        )}
+        {wireframeMode && (
+          // What each shape on the system lines is. The colour is the system's, as above.
+          <div data-testid="legend-equipment" className="mt-2 border-t border-gray-800 pt-2">
+            <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-gray-500">Equipment</div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+              {NODE_KINDS.map((k) => (
+                <div key={k} data-testid={`legend-node-${k}`} className="flex items-center gap-2">
+                  <NodeKindIcon kind={k} className="h-3.5 w-3.5 flex-shrink-0 text-gray-400" />
+                  <span className="text-xs text-gray-300">{NODE_KIND_LABELS[k]}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
         <div className="mt-2 space-y-1.5 border-t border-gray-800 pt-2">
           {site}
