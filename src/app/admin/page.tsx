@@ -19,7 +19,7 @@ export default async function AdminHome() {
         >
           <h2 className="text-base font-semibold text-gray-100">{s.title}</h2>
           <p className="mt-1.5 text-sm text-gray-400">{s.description}</p>
-          <p className="mt-4 text-xs font-medium uppercase tracking-wide text-gray-500">Coming soon</p>
+          <p className="mt-4 text-xs font-medium text-blue-400">Open →</p>
         </Link>
       ))}
     </div>

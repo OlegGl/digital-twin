@@ -29,6 +29,8 @@ export function isExempt({ method, pathname }: GateRequest): boolean {
   if (pathname === '/api/session') return true;
   // Machine-to-machine: gateways post readings with their API key, not a browser session.
   if (method.toUpperCase() === 'POST' && /^\/api\/ingest(\/|$)/.test(pathname)) return true;
+  // Machine-to-machine: a maintenance system reports work-order changes with its own token.
+  if (method.toUpperCase() === 'POST' && /^\/api\/workorders\/webhook\/[^/]+$/.test(pathname)) return true;
   // Framework assets, and the public images / fonts at the site root (never a page: pages are not files).
   if (pathname.startsWith('/_next/') || pathname === '/favicon.ico' || pathname === '/robots.txt') return true;
   if (/^\/[^/]+\.(svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf)$/i.test(pathname)) return true;

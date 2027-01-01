@@ -68,6 +68,9 @@ describe('request gate', () => {
     expect(isExempt({ method: 'post', pathname: '/api/ingest' })).toBe(true);
     expect(isExempt({ method: 'GET', pathname: '/api/ingest' })).toBe(false);
     expect(isExempt({ method: 'GET', pathname: '/api/ingest/status' })).toBe(false);
+    expect(isExempt({ method: 'POST', pathname: '/api/workorders/webhook/mock' })).toBe(true);
+    expect(isExempt({ method: 'GET', pathname: '/api/workorders/webhook/mock' })).toBe(false);
+    expect(isExempt({ method: 'POST', pathname: '/api/workorders' })).toBe(false);
     expect(isExempt({ method: 'POST', pathname: '/api/ingestion-other' })).toBe(false);
     expect(await decideGate({ method: 'GET', pathname: '/api/ingest/status' }, signedOut)).toEqual({ kind: 'unauthorized' });
   });
