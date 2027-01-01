@@ -2,6 +2,9 @@
  * DB query helpers — reconstruct BuildingConfig JSON from normalized tables.
  */
 import { sql } from './db';
+import { currentTenantScope, ownsBundledBuildings } from './auth/tenantContext';
+import { ensurePlatformSchema } from './platform/db';
+import { TenantMismatchError } from './platform/tenant';
 import type { BuildingConfig, BuildingIndexEntry } from './buildingSchema';
 import { findBundledSensor, findBundledSensorType, getBundledBuilding, isRetiredBuilding, listBundledBuildings } from './bundledBuildings';
 
@@ -26,38 +29,54 @@ export function ensureSchema(): Promise<void> {
   return schemaReady;
 }
 
+/**
+ * Tenant scoping. Every function below takes the tenant from its last argument,
+ * which defaults to the scope of the request being served (`guarded` sets it;
+ * outside of a request it is the demo tenant). A building of another tenant is
+ * reported exactly like one that does not exist. The bundled demo buildings
+ * belong to the demo tenant and to nobody else.
+ */
+type Scope = { tenantId: string };
+
+/** The buildings table gets its `tenant_id` column from the platform schema (applied once per instance). */
+const ensureTenantColumn = () => ensurePlatformSchema();
+
 // ─── List all buildings (index) ──────────────────────────────────────────────
-export async function listBuildings(): Promise<BuildingIndexEntry[]> {
+export async function listBuildings(scope: Scope = currentTenantScope()): Promise<BuildingIndexEntry[]> {
+  const bundledVisible = ownsBundledBuildings(scope);
   let rows: BuildingIndexEntry[];
   try {
-    rows = (await sql`SELECT id, name, address, type FROM buildings ORDER BY name`) as BuildingIndexEntry[];
+    await ensureTenantColumn();
+    rows = (await sql`SELECT id, name, address, type FROM buildings WHERE tenant_id = ${scope.tenantId} ORDER BY name`) as BuildingIndexEntry[];
   } catch (err) {
     // The bundled demos keep working while the database is unreachable.
-    const bundled = listBundledBuildings();
+    const bundled = bundledVisible ? listBundledBuildings() : [];
     if (bundled.length === 0) throw err;
     console.error('listBuildings: database unavailable, serving bundled buildings only:', err);
     rows = [];
   }
   rows = rows.filter((r) => !isRetiredBuilding(r.id));
   const inDb = new Set(rows.map((r) => r.id));
-  const bundled = listBundledBuildings().filter((b) => !inDb.has(b.id));
+  const bundled = bundledVisible ? listBundledBuildings().filter((b) => !inDb.has(b.id)) : [];
   return [...rows, ...bundled].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // ─── Get full building config by ID ──────────────────────────────────────────
-export async function getBuildingById(id: string): Promise<BuildingConfig | null> {
+export async function getBuildingById(id: string, scope: Scope = currentTenantScope()): Promise<BuildingConfig | null> {
   if (isRetiredBuilding(id)) return null;
+  const bundledFor = (buildingId: string) => (ownsBundledBuildings(scope) ? getBundledBuilding(buildingId) : null);
   let buildings, floors, sensors, nodes, pipes;
   try {
-    buildings = await sql`SELECT * FROM buildings WHERE id = ${id}`;
-    if (buildings.length === 0) return getBundledBuilding(id);
+    await ensureTenantColumn();
+    buildings = await sql`SELECT * FROM buildings WHERE id = ${id} AND tenant_id = ${scope.tenantId}`;
+    if (buildings.length === 0) return bundledFor(id);
     floors = await sql`SELECT * FROM floors WHERE building_id = ${id} ORDER BY sort_order`;
     sensors = await sql`SELECT * FROM sensors WHERE building_id = ${id}`;
     nodes = await sql`SELECT * FROM system_nodes WHERE building_id = ${id}`;
     pipes = await sql`SELECT * FROM system_pipes WHERE building_id = ${id}`;
   } catch (err) {
     // A bundled demo keeps working while the database is unreachable.
-    const bundled = getBundledBuilding(id);
+    const bundled = bundledFor(id);
     if (!bundled) throw err;
     console.error(`getBuildingById(${id}): database unavailable, serving the bundled copy:`, err);
     return bundled;
@@ -142,8 +161,15 @@ export async function getBuildingById(id: string): Promise<BuildingConfig | null
 }
 
 // ─── Save full building config (replace building and all children atomically) ─
-export async function saveBuildingConfig(config: BuildingConfig): Promise<void> {
+export async function saveBuildingConfig(config: BuildingConfig, scope: Scope = currentTenantScope()): Promise<void> {
   await ensureSchema();
+  await ensureTenantColumn();
+  // The id of a bundled demo building is the demo tenant's.
+  if (!ownsBundledBuildings(scope) && getBundledBuilding(config.id)) throw new TenantMismatchError('Building');
+  // Ids are unique across tenants (they are the key the readings hang off). One that another
+  // tenant already uses is refused here, before anything is deleted.
+  const taken = await sql`SELECT 1 FROM buildings WHERE id = ${config.id} AND tenant_id <> ${scope.tenantId} LIMIT 1`;
+  if (taken.length > 0) throw new TenantMismatchError('Building');
 
   const floorRows = config.floors.map((f, i) => ({
     id: f.id, number: f.number, name: f.name, type: f.type, height: f.height,
@@ -175,13 +201,13 @@ export async function saveBuildingConfig(config: BuildingConfig): Promise<void> 
   // transaction: a failed save can no longer leave the building half-written,
   // and large buildings no longer need hundreds of round trips.
   await sql.transaction([
-    sql`DELETE FROM buildings WHERE id = ${config.id}`,
+    sql`DELETE FROM buildings WHERE id = ${config.id} AND tenant_id = ${scope.tenantId}`,
     sql`
-      INSERT INTO buildings (id, name, address, type, default_view, created_at, updated_at, structures, site)
+      INSERT INTO buildings (id, name, address, type, default_view, created_at, updated_at, structures, site, tenant_id)
       VALUES (${config.id}, ${config.name}, ${config.address}, ${config.type},
               ${JSON.stringify(config.defaultView)}, ${config.createdAt}, ${config.updatedAt},
               ${config.structures ? JSON.stringify(config.structures) : null}::jsonb,
-              ${config.site ? JSON.stringify(config.site) : null}::jsonb)
+              ${config.site ? JSON.stringify(config.site) : null}::jsonb, ${scope.tenantId})
     `,
     sql`
       INSERT INTO floors (id, building_id, number, name, type, height, outline, sqft, sort_order, structure_id, elevation)
@@ -211,14 +237,20 @@ export async function saveBuildingConfig(config: BuildingConfig): Promise<void> 
 }
 
 // ─── Delete building ─────────────────────────────────────────────────────────
-export async function deleteBuilding(id: string): Promise<void> {
-  await sql`DELETE FROM buildings WHERE id = ${id}`;
+export async function deleteBuilding(id: string, scope: Scope = currentTenantScope()): Promise<void> {
+  await ensureTenantColumn();
+  await sql`DELETE FROM buildings WHERE id = ${id} AND tenant_id = ${scope.tenantId}`;
 }
 
 // ─── Find sensor type by ID ──────────────────────────────────────────────────
-export async function findSensorTypeById(sensorId: string): Promise<string | null> {
-  const rows = await sql`SELECT type FROM sensors WHERE id = ${sensorId} LIMIT 1`;
-  return rows.length > 0 ? (rows[0].type as string) : findBundledSensorType(sensorId);
+export async function findSensorTypeById(sensorId: string, scope: Scope = currentTenantScope()): Promise<string | null> {
+  await ensureTenantColumn();
+  // A sensor belongs to its building's tenant.
+  const rows = await sql`
+    SELECT s.type FROM sensors s JOIN buildings b ON b.id = s.building_id
+    WHERE s.id = ${sensorId} AND b.tenant_id = ${scope.tenantId} LIMIT 1`;
+  if (rows.length > 0) return rows[0].type as string;
+  return ownsBundledBuildings(scope) ? findBundledSensorType(sensorId) : null;
 }
 
 // ─── Find a sensor's telemetry-relevant configuration by ID ──────────────────
@@ -231,9 +263,13 @@ export interface SensorTelemetryMeta {
   alarm?: { low?: number; high?: number };
 }
 
-export async function findSensorMetaById(sensorId: string): Promise<SensorTelemetryMeta | null> {
-  // SELECT * so databases that predate the optional role / alarm columns still answer.
-  const rows = await sql`SELECT * FROM sensors WHERE id = ${sensorId} LIMIT 1`;
+export async function findSensorMetaById(sensorId: string, scope: Scope = currentTenantScope()): Promise<SensorTelemetryMeta | null> {
+  await ensureTenantColumn();
+  // SELECT s.* so databases that predate the optional role / alarm columns still answer.
+  // A sensor belongs to its building's tenant.
+  const rows = await sql`
+    SELECT s.* FROM sensors s JOIN buildings b ON b.id = s.building_id
+    WHERE s.id = ${sensorId} AND b.tenant_id = ${scope.tenantId} LIMIT 1`;
   if (rows.length > 0) {
     const r = rows[0];
     return {
@@ -245,7 +281,7 @@ export async function findSensorMetaById(sensorId: string): Promise<SensorTeleme
       ...(r.alarm ? { alarm: r.alarm as SensorTelemetryMeta['alarm'] } : {}),
     };
   }
-  const bundled = findBundledSensor(sensorId);
+  const bundled = ownsBundledBuildings(scope) ? findBundledSensor(sensorId) : undefined;
   if (!bundled) return null;
   return {
     type: bundled.type,

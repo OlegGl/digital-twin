@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { parseSimulation } from '@/lib/monitoring/scenarios';
+import { guarded } from '@/lib/auth/route';
+import { requestSimulation } from '@/lib/auth/simulation';
 import { monitoring } from '@/lib/monitoring/service';
-import { SIM_COOKIE } from '@/lib/monitoring/types';
 import { createPredictionService } from '@/lib/predict/service';
 
 const predictions = createPredictionService(monitoring);
@@ -14,12 +14,12 @@ const predictions = createPredictionService(monitoring);
  * created or changed. The requester's simulated faults (`dt_sim` cookie) are
  * applied exactly as for /api/alerts.
  */
-export async function GET(request: NextRequest) {
+export const GET = guarded('view', async (request: NextRequest) => {
   const buildingId = request.nextUrl.searchParams.get('buildingId');
   if (!buildingId) {
     return NextResponse.json({ error: 'Missing required param: buildingId' }, { status: 400 });
   }
-  const simulation = parseSimulation(request.cookies.get(SIM_COOKIE)?.value);
+  const { simulation } = await requestSimulation(request);
   const started = performance.now();
   try {
     const body = await predictions.getPredictions(buildingId, simulation, Date.now());
@@ -31,4 +31,4 @@ export async function GET(request: NextRequest) {
     console.error('GET /api/predictions failed:', err);
     return NextResponse.json({ error: 'Failed to evaluate early warnings' }, { status: 500 });
   }
-}
+});

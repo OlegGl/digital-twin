@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { currentSession, guarded } from '@/lib/auth/route';
+import { requestSimulation } from '@/lib/auth/simulation';
+import { recordAudit } from '@/lib/platform/server';
 import { AlertActionSchema } from '@/lib/monitoring/actionSchema';
-import { parseSimulation, parseSimulationHistory } from '@/lib/monitoring/scenarios';
 import { monitoring } from '@/lib/monitoring/service';
-import { SIM_COOKIE, SIM_HISTORY_COOKIE } from '@/lib/monitoring/types';
 
 // POST /api/alerts/actions  (AlertActionRequest) → { alert }
-export async function POST(request: NextRequest) {
+export const POST = guarded('alerts.act', async (request: NextRequest) => {
   let body: unknown;
   try {
     body = await request.json();
@@ -19,8 +20,7 @@ export async function POST(request: NextRequest) {
       { status: 400 },
     );
   }
-  const simulation = parseSimulation(request.cookies.get(SIM_COOKIE)?.value);
-  const history = parseSimulationHistory(request.cookies.get(SIM_HISTORY_COOKIE)?.value);
+  const { simulation, history } = await requestSimulation(request);
   try {
     const { note, ...rest } = parsed.data;
     const result = await monitoring.applyAction({ ...rest, ...(note ? { note } : {}) }, simulation, Date.now(), history);
@@ -35,9 +35,16 @@ export async function POST(request: NextRequest) {
     if (result.status === 'unavailable') {
       return NextResponse.json({ error: 'Alert history is unavailable — the action was not recorded' }, { status: 503 });
     }
+    await recordAudit({
+      session: currentSession(),
+      action: `alert.${rest.action}`,
+      target: { type: 'alert', id: rest.alertId },
+      buildingId: rest.buildingId,
+      detail: { enteredName: rest.actor, ...(note ? { note: note.slice(0, 200) } : {}) },
+    });
     return NextResponse.json({ alert: result.alert }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('POST /api/alerts/actions failed:', err);
     return NextResponse.json({ error: 'Failed to record action' }, { status: 500 });
   }
-}
+});

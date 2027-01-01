@@ -108,9 +108,11 @@ later as another way to create a `sessions` row (`users.auth_provider`,
 `users.external_subject` are already there) — `getSession` and its call sites
 do not change.
 
-Until team A delivers it, `getSession()` returns a built-in **demo administrator
-of the demo tenant** (`src/lib/platform/getSession.ts`, one place), so the app
-has no login wall and behaves as before.
+This is built: see [IDENTITY.md](IDENTITY.md) — the request gate, `guarded`
+for route handlers, the tenant scope, the demo personas, and how a unit test
+or an e2e spec gets a signed-in caller. `getSession()` answers with the
+built-in demo administrator only in a development or test process that has no
+database (the unit tests); everywhere else no valid session means `null`.
 
 ## 3. Permission matrix
 

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guarded, ownsBundledBuildings } from '@/lib/auth/route';
 import { getBundledBuilding } from '@/lib/bundledBuildings';
 import { getRealWorldSite } from '@/lib/realworld/site';
 import { UnknownNodeError, dependentsOf, listEquipment } from '@/lib/whatif';
@@ -11,13 +12,13 @@ export const dynamic = 'force-dynamic';
  *
  * Read-only: it looks at the building configuration and nothing else.
  */
-export async function GET(request: NextRequest) {
+export const GET = guarded('whatif.run', async (request: NextRequest) => {
   const params = request.nextUrl.searchParams;
   const buildingId = params.get('buildingId');
   if (!buildingId) {
     return NextResponse.json({ error: 'Missing required param: buildingId' }, { status: 400 });
   }
-  const building = getRealWorldSite(buildingId) ? getBundledBuilding(buildingId) : null;
+  const building = ownsBundledBuildings() && getRealWorldSite(buildingId) ? getBundledBuilding(buildingId) : null;
   if (!building) {
     return NextResponse.json({ error: 'No what-if model is configured for this building' }, { status: 404 });
   }
@@ -37,4 +38,4 @@ export async function GET(request: NextRequest) {
     if (err instanceof UnknownNodeError) return NextResponse.json({ error: err.message }, { status: 404 });
     throw err;
   }
-}
+});

@@ -6,6 +6,8 @@
  * quietly falling back to synthetic data.
  */
 import { sql } from '@/lib/db';
+import { currentTenantId } from '@/lib/auth/tenantContext';
+import { ensurePlatformSchema } from '@/lib/platform/db';
 import type { BuildingConfig } from '@/lib/buildingSchema';
 import { STEP_MS, WINDOW_MS, buildSeries, gridFloor, type BuildingSeries, type RealReadings } from './series';
 import type { SimulationState } from './types';
@@ -28,6 +30,13 @@ export function ensureRealSensorsTable(): Promise<void> {
   }
   return tableReady;
 }
+
+/**
+ * The table plus its `tenant_id` column (added by the platform schema): the
+ * list of sensors on real readings is kept per tenant, filtered by the tenant
+ * of the request being served.
+ */
+const ensureRealSensorsTenant = () => ensureRealSensorsTable().then(ensurePlatformSchema);
 
 /**
  * Real readings of a building's sensors in 5-minute buckets for the 48 h
@@ -79,8 +88,8 @@ function isMissingTable(err: unknown): boolean {
 /** Whether a sensor has ever delivered real readings. Failures mean "not known". */
 export async function isKnownRealSensor(sensorId: string): Promise<boolean> {
   try {
-    await ensureRealSensorsTable();
-    const rows = await sql`SELECT 1 FROM real_sensors WHERE sensor_id = ${sensorId} LIMIT 1`;
+    await ensureRealSensorsTenant();
+    const rows = await sql`SELECT 1 FROM real_sensors WHERE sensor_id = ${sensorId} AND tenant_id = ${currentTenantId()} LIMIT 1`;
     return rows.length > 0;
   } catch {
     return false;
@@ -90,8 +99,8 @@ export async function isKnownRealSensor(sensorId: string): Promise<boolean> {
 /** Sensors of the building that have delivered real readings at some point. Failures mean "none known". */
 async function knownRealSensors(buildingId: string): Promise<Set<string>> {
   try {
-    await ensureRealSensorsTable();
-    const rows = await sql`SELECT sensor_id FROM real_sensors WHERE building_id = ${buildingId}`;
+    await ensureRealSensorsTenant();
+    const rows = await sql`SELECT sensor_id FROM real_sensors WHERE building_id = ${buildingId} AND tenant_id = ${currentTenantId()}`;
     return new Set(rows.map((r) => r.sensor_id as string));
   } catch {
     return new Set();
@@ -101,10 +110,10 @@ async function knownRealSensors(buildingId: string): Promise<Set<string>> {
 async function rememberRealSensors(buildingId: string, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   try {
-    await ensureRealSensorsTable();
+    await ensureRealSensorsTenant();
     await sql`
-      INSERT INTO real_sensors (sensor_id, building_id)
-      SELECT x, ${buildingId} FROM jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) AS x
+      INSERT INTO real_sensors (sensor_id, building_id, tenant_id)
+      SELECT x, ${buildingId}, ${currentTenantId()} FROM jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb) AS x
       ON CONFLICT (sensor_id) DO NOTHING
     `;
   } catch (err) {

@@ -1,21 +1,22 @@
 /**
  * Resolving the caller's session. SERVER ONLY.
  *
- * ┌──────────────────────────────────────────────────────────────────────────┐
- * │ PLACEHOLDER — the one place to replace when sign-in is built (team A).   │
- * │ Today every request resolves to the built-in demo administrator of the   │
- * │ demo tenant, so the app behaves as it did before there were users.       │
- * │                                                                          │
- * │ The real version: read the `dt_session` cookie from `source`, hash the   │
- * │ token (sha-256), look it up in `sessions` (not revoked, not expired),    │
- * │ join `users` + `tenants`, return null when there is no valid session.    │
- * │ Passwords are hashed with node:crypto scrypt. A later single-sign-on     │
- * │ provider only adds another way to CREATE a row in `sessions`; this       │
- * │ function and its call sites do not change.                               │
- * └──────────────────────────────────────────────────────────────────────────┘
+ * `getSession` reads the `dt_session` cookie from `source`, and asks the
+ * identity module (`src/lib/auth`) for the session it stands for: the token is
+ * hashed (sha-256), looked up in `sessions` (not revoked, not expired), joined
+ * with `users` + `tenants`. No valid session → null.
+ *
+ * The one exception is a development or test process that has NO database
+ * (`authEnforced()` is false: the unit tests, `next dev` without `.env.local`).
+ * There is nowhere to keep users then, and the caller is the built-in demo
+ * administrator, as before sign-in existed. Production never does this.
+ *
+ * A later single-sign-on provider only adds another way to CREATE a row in
+ * `sessions`; this function and its call sites do not change.
  */
 import { ACTIONS, can } from './roles';
-import { NotSignedInError, type Session, type SessionInfo } from './session';
+import { auth, authEnforced } from '@/lib/auth';
+import { NotSignedInError, SESSION_COOKIE, type Session, type SessionInfo } from './session';
 import { DEMO_TENANT, DEMO_USER } from './tenant';
 
 /**
@@ -56,7 +57,7 @@ export function readCookie(source: SessionSource, name: string): string | null {
   return typeof hit === 'string' ? hit : hit.value;
 }
 
-/** The placeholder session: demo administrator, demo tenant. */
+/** The session used where sign-in is not enforced (no database, not production): demo administrator, demo tenant. */
 export function demoSession(now: number = Date.now()): Session {
   return {
     id: 'session-demo',
@@ -74,9 +75,11 @@ export function demoSession(now: number = Date.now()): Session {
  *   route handler:     const session = await getSession(request);
  *   server component:  const session = await getSession(await cookies());
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the placeholder ignores its source; the real one reads the cookie
 export async function getSession(source?: SessionSource): Promise<Session | null> {
-  return demoSession();
+  if (!authEnforced()) return demoSession();
+  const token = readCookie(source, SESSION_COOKIE);
+  if (!token) return null;
+  return auth().resolveSession(token);
 }
 
 /** The caller's session; throws `NotSignedInError` (401) when there is none. */

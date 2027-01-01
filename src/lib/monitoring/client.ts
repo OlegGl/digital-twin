@@ -289,6 +289,14 @@ export function writeSimulation(state: SimulationState): void {
   document.cookie = empty
     ? `${SIM_COOKIE}=; path=/; max-age=0; samesite=lax`
     : `${SIM_COOKIE}=${serializeSimulation(state)}; ${SIM_COOKIE_ATTRS}`;
+  // Tell the server which runs were started or stopped (permission check, audit trail, and so
+  // that roles without the simulator are shown these runs). The cookie above stays the source of truth.
+  void fetch('/api/simulator', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ simulation: state }),
+    keepalive: true,
+  }).catch(() => {});
   simListeners.forEach((l) => l());
   // Every API sees the new simulated world from the next request on; answers
   // to requests made in the old world must not be shown.

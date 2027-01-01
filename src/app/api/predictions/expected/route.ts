@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { parseSimulation } from '@/lib/monitoring/scenarios';
+import { guarded } from '@/lib/auth/route';
+import { requestSimulation } from '@/lib/auth/simulation';
 import { monitoring } from '@/lib/monitoring/service';
-import { SIM_COOKIE } from '@/lib/monitoring/types';
 import { createPredictionService } from '@/lib/predict/service';
 
 const predictions = createPredictionService(monitoring);
@@ -12,7 +12,7 @@ const MAX_RANGE_MS = 366 * 24 * 3_600_000;
  * → ExpectedSeriesResponse: the expected line and normal band of one sensor for
  * a chart, plus its early warning and the projected path to the limit when it has one.
  */
-export async function GET(request: NextRequest) {
+export const GET = guarded('view', async (request: NextRequest) => {
   const params = request.nextUrl.searchParams;
   const buildingId = params.get('buildingId');
   const sensorId = params.get('sensorId');
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
   if (!(Number.isFinite(interval) && interval > 0)) {
     return NextResponse.json({ error: 'interval must be a positive number of minutes' }, { status: 400 });
   }
-  const simulation = parseSimulation(request.cookies.get(SIM_COOKIE)?.value);
+  const { simulation } = await requestSimulation(request);
   try {
     const body = await predictions.getExpected(buildingId, sensorId, fromMs, toMs, interval * 60_000, simulation, Date.now());
     if (body === null) return NextResponse.json({ error: 'Building not found' }, { status: 404 });
@@ -42,4 +42,4 @@ export async function GET(request: NextRequest) {
     console.error('GET /api/predictions/expected failed:', err);
     return NextResponse.json({ error: 'Failed to compute the expected series' }, { status: 500 });
   }
-}
+});

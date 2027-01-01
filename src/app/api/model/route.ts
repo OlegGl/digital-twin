@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { guarded, ownsBundledBuildings } from '@/lib/auth/route';
 import { getBundledBuilding } from '@/lib/bundledBuildings';
 import { DEFAULT_MODEL_HOURS, MAX_MODEL_HOURS, runModel } from '@/lib/model';
 import { getRealWorldSite } from '@/lib/realworld/site';
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic';
  * Weather and yearly energy come through the cached public-source fetchers.
  * When weather does not answer, every input is generated and the response says so.
  */
-export async function GET(request: NextRequest) {
+export const GET = guarded('view', async (request: NextRequest) => {
   const params = request.nextUrl.searchParams;
   const buildingId = params.get('buildingId');
   if (!buildingId) {
@@ -25,7 +26,8 @@ export async function GET(request: NextRequest) {
   if (!Number.isInteger(hours) || hours < 1 || hours > MAX_MODEL_HOURS) {
     return NextResponse.json({ error: `hours must be a whole number from 1 to ${MAX_MODEL_HOURS}` }, { status: 400 });
   }
-  const site = getRealWorldSite(buildingId);
+  // Bundled buildings (the only ones with a behaviour model) belong to the demo tenant.
+  const site = ownsBundledBuildings() ? getRealWorldSite(buildingId) : null;
   const building = getBundledBuilding(buildingId);
   if (!site || !building) {
     return NextResponse.json({ error: 'No behaviour model is configured for this building' }, { status: 404 });
@@ -33,4 +35,4 @@ export async function GET(request: NextRequest) {
   const [weather, energy] = await Promise.all([fetchWeather(site), fetchEnergy(site)]);
   const body = runModel({ building, weather, energy, nowMs: Date.now(), hours });
   return NextResponse.json(body, { headers: { 'Cache-Control': 'private, max-age=60' } });
-}
+});
