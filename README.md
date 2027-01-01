@@ -18,9 +18,9 @@ Interactive 3D digital twin for mixed-use commercial buildings. Built with Next.
 - Active alerts, then system cards and charts with a time-range selector and per-sensor drill-down
 
 ### Simulation (`/whatif`)
-- Test a change or a failure on the plant model before it happens: presets (cold snap with boilers out, heat wave with half the heat rejection, more EV chargers, a sold-out weekend, a boiler lost tonight) or single controls
-- Findings in plain words, worst first, then baseline-against-scenario charts; the run lives in the URL, so it can be linked
-- Equipment mode: take one piece of equipment out of service and see what depends on it — also reached from the 3D view's equipment panel ("What if this fails?")
+- **Saved simulations**: each simulation is a saved configuration that can be run as often as needed — a window of time (from now, or from a date, for hours, days or up to a year) and any number of items: weather, equipment out of service, a utility supply lost, what a sensor reads, a control or setpoint. Six starter simulations are there from the first visit (cold snap with boilers out, heat wave with half the heat rejection, more EV chargers, a sold-out weekend, a boiler lost tonight)
+- **Create / edit** (`/whatif/new`, `/whatif/<id>/edit`): the items beside a 3D view of the building — click a piece of equipment or a sensor to add it; everything included is highlighted. Also reached from the 3D view's equipment panel ("What if this fails?")
+- **Run and results** (`/whatif/<id>`): every run is stored (the newest 20 are kept). Findings in plain words, worst first; baseline-against-scenario charts; the alarms a forced reading would raise (none is raised); what depends on lost equipment or utilities; a table of the data; export as CSV or JSON
 
 ### Alerts (`/alerts`)
 - Open / acknowledged / resolved tabs; each alert shows severity, location, current value against its limit
@@ -131,6 +131,8 @@ Of the ten fault scenarios this catches the slow ones: the chiller drift is anno
 The plant-level behaviour model is not used here: its electric demand is calibrated to the block's yearly energy report and the panel sensors to their own ratings, so the two are not on a common basis and their difference says nothing about a fault.
 
 ## Simulation
+
+Saved simulations (`src/lib/simulations/`, `/api/simulations/*`) are built on the what-if engine described here: several items with their own time spans, utility losses, forced sensor readings checked against the monitoring rules, windows of up to 366 days (results kept every 15 minutes up to 14 days, hourly up to 92 days, daily beyond), stored runs and export. The single-run engine below is still what `POST /api/whatif` answers.
 
 The behaviour model answers "what is the plant doing"; **Simulation** (`/whatif`, `src/lib/whatif/`, `POST /api/whatif`) answers "what would it do if…". A run is the model twice over the same hours — the baseline as things are, and a scenario with the changes — and the two compared. Both share the 12 hours of warm-up before now, so they start from the same loop temperature, and every change takes effect from now on (default: the next 48 hours).
 

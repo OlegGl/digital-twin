@@ -10,6 +10,11 @@ import { can, canOpenAdmin } from '@/lib/platform';
 import { useSession } from '@/lib/platform/client';
 import UserMenu from './auth/UserMenu';
 
+/** A section stays highlighted on its inner pages (/whatif/new, /whatif/<id>); '/' only on itself. */
+function isActive(pathname: string | null, href: string): boolean {
+  return pathname === href || (href !== '/' && !!pathname?.startsWith(`${href}/`));
+}
+
 export default function Nav() {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -49,7 +54,7 @@ export default function Nav() {
             key={l.href}
             href={l.href}
             className={`whitespace-nowrap px-2 lg:px-3 py-1.5 rounded text-sm font-medium transition-colors ${
-              pathname === l.href
+              isActive(pathname, l.href)
                 ? 'bg-blue-600/20 text-blue-400'
                 : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
             }`}
@@ -144,7 +149,7 @@ export default function Nav() {
                 href={l.href}
                 onClick={() => setMenuOpen(false)}
                 className={`block px-4 py-3 min-h-[44px] rounded-lg text-sm font-medium transition-colors ${
-                  pathname === l.href
+                  isActive(pathname, l.href)
                     ? 'bg-blue-600/20 text-blue-400'
                     : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
                 }`}
