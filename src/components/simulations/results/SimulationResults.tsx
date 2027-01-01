@@ -334,7 +334,7 @@ export default function SimulationResults({ id }: { id: string }) {
 
           {running && (
             <p data-testid="simres-running" role="status" className={`${PANEL} mb-4 animate-pulse`}>
-              Running the model: the baseline and the scenario, every 15 minutes over {simulation.windowLabel.toLowerCase().replace(/^from now, /, 'the next ')}. This usually takes a second or two; the run is stored when it is done.
+              Running the model: the baseline and the scenario, every 15 minutes over its window ({simulation.windowLabel}). This usually takes a second or two; the run is stored when it is done.
             </p>
           )}
           {noModel ? (
