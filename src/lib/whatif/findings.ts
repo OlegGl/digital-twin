@@ -30,14 +30,23 @@ const names = (list: string[]) => (list.length <= 1 ? list.join('') : `${list.sl
 
 const RANK: Record<FindingSeverity, number> = { problem: 0, watch: 1, info: 2 };
 
-type Context = Omit<WhatIfResponse, 'findings'>;
+/** The parts of a run the findings are worked out from — a `WhatIfResponse` without its findings fits. */
+export type FindingsContext = Pick<WhatIfResponse, 'comparison' | 'changes' | 'dependencies' | 'structures'>;
 
-function span(s: ShortfallSummary): string {
-  if (s.from === null || s.to === null) return '';
-  return s.from === s.to ? `at ${seattleClock(s.from)}` : `between ${seattleClock(s.from)} and ${seattleClock(s.to)}`;
+export interface FindingsOptions {
+  /** How an instant is written ("Thu 3 am"). Default `seattleClock`; a run longer than a week needs the date too. */
+  clock?: (ms: number) => string;
+  /** Whether the run changes anything. Default: whether `ctx.changes` has changes. */
+  changed?: boolean;
 }
 
-function driftText(affected: AffectedStructure[], mode: 'heating' | 'cooling'): { text: string; ids: string[] } {
+/** "between Thu 2 am and Thu 9 am" — when a shortfall happens. */
+export function shortfallSpan(s: ShortfallSummary, clock: (ms: number) => string): string {
+  if (s.from === null || s.to === null) return '';
+  return s.from === s.to ? `at ${clock(s.from)}` : `between ${clock(s.from)} and ${clock(s.to)}`;
+}
+
+export function driftText(affected: AffectedStructure[], mode: 'heating' | 'cooling'): { text: string; ids: string[] } {
   const mine = affected.filter((a) => a.mode === mode);
   if (mine.length === 0) return { text: '', ids: [] };
   const worst = [...mine].sort((x, y) => y.driftFPerHour - x.driftFPerHour)[0];
@@ -54,10 +63,11 @@ function driftText(affected: AffectedStructure[], mode: 'heating' | 'cooling'): 
 }
 
 /** The findings of a run, sorted problem → watch → info. */
-export function findingsOf(ctx: Context, plant: PlantParams, w: WhatIfAssumptionValues): WhatIfFinding[] {
+export function findingsOf(ctx: FindingsContext, plant: PlantParams, w: WhatIfAssumptionValues, options: FindingsOptions = {}): WhatIfFinding[] {
   const v = plant.values;
   const { baseline: base, scenario: scen, delta, affected, identical, horizonHours } = ctx.comparison;
-  const changed = hasChanges(ctx.changes);
+  const changed = options.changed ?? hasChanges(ctx.changes);
+  const clock = options.clock ?? seattleClock;
   const out: WhatIfFinding[] = [];
   const add = (severity: FindingSeverity, id: string, title: string, detail: string, structureIds?: string[]) =>
     out.push({ id, severity, title, detail, ...(structureIds && structureIds.length > 0 ? { structureIds } : {}) });
@@ -86,7 +96,7 @@ export function findingsOf(ctx: Context, plant: PlantParams, w: WhatIfAssumption
       'problem', 'unmet-heating',
       `Heating falls short by up to ${int(scen.unmetHeating.peakKbtuH)} kBtu/h`,
       `The loop falls to ${one(scen.loopMinF)} °F and reaches the ${v.loopTripLowF} °F at which heat pumps can no longer heat from it: ` +
-        `up to ${int(scen.unmetHeating.peakKbtuH)} kBtu/h (${int(scen.unmetHeating.peakSharePct)} % of the heating load) goes unmet for ${hours(scen.unmetHeating.hours)}, ${span(scen.unmetHeating)}, worst at ${seattleClock(scen.unmetHeating.peakAt!)}.` +
+        `up to ${int(scen.unmetHeating.peakKbtuH)} kBtu/h (${int(scen.unmetHeating.peakSharePct)} % of the heating load) goes unmet for ${hours(scen.unmetHeating.hours)}, ${shortfallSpan(scen.unmetHeating, clock)}, worst at ${clock(scen.unmetHeating.peakAt!)}.` +
         drift.text + alsoBaseline(base.unmetHeating.hours > 0),
       drift.ids,
     );
@@ -94,7 +104,7 @@ export function findingsOf(ctx: Context, plant: PlantParams, w: WhatIfAssumption
     add(
       'watch', 'loop-low',
       `Loop falls ${one(scen.maxBelowBandF)} °F below its ${v.loopLowF} °F setpoint`,
-      `The loop is below its ${band} band for ${hours(scen.hoursBelowBand)}, lowest ${one(scen.loopMinF)} °F at ${seattleClock(scen.loopMinAt)}. ` +
+      `The loop is below its ${band} band for ${hours(scen.hoursBelowBand)}, lowest ${one(scen.loopMinF)} °F at ${clock(scen.loopMinAt)}. ` +
         `That is still above the ${v.loopTripLowF} °F at which heat pumps stop heating, so no heating goes unmet.` + alsoBaseline(base.hoursBelowBand > 0),
     );
   }
@@ -104,7 +114,7 @@ export function findingsOf(ctx: Context, plant: PlantParams, w: WhatIfAssumption
       'problem', 'unmet-cooling',
       `Cooling falls short by up to ${int(scen.unmetCooling.peakKbtuH)} kBtu/h`,
       `The loop rises to ${one(scen.loopMaxF)} °F and reaches the ${v.loopTripHighF} °F above which heat pumps can no longer cool into it: ` +
-        `up to ${int(scen.unmetCooling.peakKbtuH)} kBtu/h (${int(scen.unmetCooling.peakSharePct)} % of the cooling load) goes unmet for ${hours(scen.unmetCooling.hours)}, ${span(scen.unmetCooling)}, worst at ${seattleClock(scen.unmetCooling.peakAt!)}.` +
+        `up to ${int(scen.unmetCooling.peakKbtuH)} kBtu/h (${int(scen.unmetCooling.peakSharePct)} % of the cooling load) goes unmet for ${hours(scen.unmetCooling.hours)}, ${shortfallSpan(scen.unmetCooling, clock)}, worst at ${clock(scen.unmetCooling.peakAt!)}.` +
         drift.text + alsoBaseline(base.unmetCooling.hours > 0),
       drift.ids,
     );
@@ -112,7 +122,7 @@ export function findingsOf(ctx: Context, plant: PlantParams, w: WhatIfAssumption
     add(
       'watch', 'loop-high',
       `Loop rises ${one(scen.maxAboveBandF)} °F above its ${v.loopHighF} °F setpoint`,
-      `The loop is above its ${band} band for ${hours(scen.hoursAboveBand)}, highest ${one(scen.loopMaxF)} °F at ${seattleClock(scen.loopMaxAt)}. ` +
+      `The loop is above its ${band} band for ${hours(scen.hoursAboveBand)}, highest ${one(scen.loopMaxF)} °F at ${clock(scen.loopMaxAt)}. ` +
         `That is still below the ${v.loopTripHighF} °F at which heat pumps stop cooling, so no cooling goes unmet.` + alsoBaseline(base.hoursAboveBand > 0),
     );
   }
@@ -182,7 +192,7 @@ export function findingsOf(ctx: Context, plant: PlantParams, w: WhatIfAssumption
       Math.abs(delta.peakKw) >= 1
         ? `Peak electric demand ${signed(delta.peakKw)} kW (${signed(delta.peakKwPct, one)} %)`
         : `Peak electric demand at ${int(servicePct)} % of the service`,
-      `Peak ${int(scen.peakKw)} kW at ${seattleClock(scen.peakKwAt)}, against ${int(base.peakKw)} kW in the baseline. ` +
+      `Peak ${int(scen.peakKw)} kW at ${clock(scen.peakKwAt)}, against ${int(base.peakKw)} kW in the baseline. ` +
         `That is ${int(servicePct)} % of an assumed ${int(w.serviceCapacityKw)} kW service (estimate)` +
         (servicePct > 100 ? ' — more than the service can carry.' : servicePct >= 90 ? ' — close to its limit.' : '.') +
         (biggest.length > 0 ? ` By structure (each at its own peak): ${names(biggest.map((s) => `${s.name} ${signed(s.d)} kW`))}.` : ''),
@@ -236,7 +246,8 @@ export function findingsOf(ctx: Context, plant: PlantParams, w: WhatIfAssumption
     .map(({ f }) => f);
 }
 
-function statusLine(s: RunSummary, band: string, boilerCount: number): string {
+/** A run in one line: the loop against its band, unmet load, boilers, peak demand. */
+export function statusLine(s: RunSummary, band: string, boilerCount: number): string {
   const loop = s.hoursOutsideBand === 0
     ? `the loop stays within its ${band} band (${one(s.loopMinF)}–${one(s.loopMaxF)} °F)`
     : `the loop is outside its ${band} band for ${hours(s.hoursOutsideBand)} (${one(s.loopMinF)}–${one(s.loopMaxF)} °F)`;

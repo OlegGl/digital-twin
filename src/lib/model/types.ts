@@ -100,6 +100,25 @@ export interface StepEquipment {
   heatRejectionAvailable?: number;
   /** DC fast chargers in the garage at this step. */
   evChargers?: number;
+  /**
+   * False: the gas supply is lost at this step — no boiler can fire and nothing
+   * else burns gas (hot water, cooking). Default true.
+   */
+  gasAvailable?: boolean;
+  /**
+   * False: the electricity supply is lost at this step and nothing electric runs —
+   * no lights or equipment in the spaces, no refrigeration, no chargers, no heat
+   * pumps (all heating and cooling goes unmet), no loop pumps, no heat-rejection
+   * fans and no boilers (their burners and pumps need power). The loop then keeps
+   * its temperature: the model has no heat loss from the loop itself. Default true.
+   */
+  electricityAvailable?: boolean;
+  /** Loop setpoints at this step (the boilers hold the low one, heat rejection the high one). Default: the assumptions. */
+  loopLowF?: number;
+  loopHighF?: number;
+  /** Indoor temperatures held at this step when heating and when cooling. Default: the assumptions. */
+  heatingSetpointF?: number;
+  coolingSetpointF?: number;
 }
 
 export interface StructureStep {
