@@ -162,7 +162,12 @@ export interface AlertActionRequest {
 
 // ─── Simulation (synthetic faults) ───────────────────────────────────────────
 
-export const SCENARIO_IDS = [
+/**
+ * How a simulated fault changes a point's readings — the ten behaviours of
+ * docs/MONITORING_SCENARIOS.md §4. A scenario is one behaviour on one point of
+ * one building; the ten scenarios of 2200 Westlake are named after theirs.
+ */
+export const FAULT_BEHAVIOURS = [
   'hvac-zone-overheat',
   'refrigeration-loss',
   'chiller-degradation',
@@ -174,10 +179,28 @@ export const SCENARIO_IDS = [
   'elevator-entrapment',
   'gas-leak',
 ] as const;
+export type FaultBehaviour = (typeof FAULT_BEHAVIOURS)[number];
+
+/** Scenarios of the other buildings: the same behaviours on their own points. */
+export const NEWMARK_SCENARIO_IDS = [
+  'nmk-store-overheat',
+  'nmk-freezer-warming',
+  'nmk-water-leak',
+  'nmk-panel-overload',
+  'nmk-power-loss',
+  'nmk-sensor-offline',
+  'nmk-sprinkler-flow',
+  'nmk-elevator-stopped',
+  'nmk-gas-leak',
+] as const;
+
+export const SCENARIO_IDS = [...FAULT_BEHAVIOURS, ...NEWMARK_SCENARIO_IDS] as const;
 export type ScenarioId = (typeof SCENARIO_IDS)[number];
 
 export interface ScenarioDefinition {
   id: ScenarioId;
+  /** What the fault does to the readings. */
+  behaviour: FaultBehaviour;
   name: string;
   description: string;
   buildingId: string;

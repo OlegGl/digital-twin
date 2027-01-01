@@ -437,7 +437,8 @@ const roads: [string, string, Pt[], number][] = [
   ['alley', 'Alley (News Lane)', [[12.4, -195.6], [-146.5, 63.8], [-211.8, 170.5]], 16],
 ];
 for (const [id, name, line, width] of roads) {
-  strip(line, width).forEach((q, i) => feat(`${id}-${i}`, name, 'road', q, -0.4, 0.5, i === 1 || (id === 'alley' && i === 0)));
+  // One label per street: on the stretch beside the block (the alley has two stretches, the others three).
+  strip(line, width).forEach((q, i) => feat(`${id}-${i}`, name, 'road', q, -0.4, 0.5, i === (id === 'alley' ? 0 : 1)));
 }
 feat('pike-entry', 'Pike St Entrance', 'canopy', [[-150, 160], [-108, 188], [-103, 180], [-145, 152]].map(([e, n]) => [e - 6, n + 9] as Pt), LEVEL + 14, 1);
 feat('union-entry', 'Union St Entrance', 'canopy', [[30, -146], [84, -112], [89, -120], [35, -154]], 14, 1);

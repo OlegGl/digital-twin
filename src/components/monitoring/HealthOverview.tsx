@@ -7,7 +7,7 @@ import { useAlertsNow, useSimulation, type UseAlerts } from '@/lib/monitoring/cl
 import { SilencedFaultRow, silencedFaults, silencedHeadline } from './Silenced';
 import type { Alert, Severity } from '@/lib/monitoring/types';
 import { AlertRow, MonitoringUnavailable, SeverityIcon } from './AlertBits';
-import { SIM_BUILDING_ID } from './SimulatorPanel';
+import { simulationAt } from '@/lib/monitoring/scenarios';
 import { SEVERITY_RANK, formatClock, isActive } from './format';
 import { SensorsOrigin } from '@/components/DataOrigin';
 
@@ -198,7 +198,7 @@ export default function HealthOverview({ building, alerts }: { building: Buildin
   const sorted = [...open].sort(
     (a, b) => Number(!isActive(a)) - Number(!isActive(b)) || SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity],
   );
-  const simActive = building.id === SIM_BUILDING_ID && Object.keys(sim.state).length > 0;
+  const simActive = Object.keys(simulationAt(sim.state, building.id)).length > 0;
 
   const panelCls: Record<Tone, string> = {
     critical: 'border-red-500/60 bg-red-500/[0.06]',

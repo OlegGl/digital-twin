@@ -17,13 +17,25 @@ function getSelectedId(): string | null {
   return _selectedId;
 }
 
+let _changes = 0;
+/**
+ * How many times a building has been chosen in this page. Code that asks the
+ * server something and then selects a building compares this before and after:
+ * any choice made meanwhile — even away and back again — wins over the answer.
+ */
+export function selectionChanges(): number {
+  return _changes;
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-function setSelectedId(id: string | null) {
+function setSelectedId(id: string | null, chosen = true) {
   _selectedId = id;
+  // A default the app fills in (nothing was selected yet) is not a choice.
+  if (chosen) _changes += 1;
   if (typeof window !== 'undefined') {
     if (id) {
       localStorage.setItem(STORAGE_KEY, id);
@@ -40,6 +52,11 @@ if (typeof window !== 'undefined') {
 }
 
 // ─── Hooks ───────────────────────────────────────────────────────────────────
+
+/** Fills in a building when none is selected yet. Unlike a choice, it does not stand in the way of a link's own building. */
+export function selectDefaultBuilding(id: string): void {
+  setSelectedId(id, false);
+}
 
 export function useSelectedBuildingId() {
   const id = useSyncExternalStore(subscribe, getSelectedId, () => null);

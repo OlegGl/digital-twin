@@ -14,7 +14,9 @@ import { usePredictions } from '@/lib/predict/client';
 import { OriginLegend, sensorOrigin } from '@/components/DataOrigin';
 import { useRealWorld } from '@/lib/realworld/client';
 import { AlertRow, MonitoringUnavailable, SeverityIcon } from '@/components/monitoring/AlertBits';
-import SimulatorPanel, { SIM_BUILDING_ID } from '@/components/monitoring/SimulatorPanel';
+import OtherLocations from '@/components/portfolio/OtherLocations';
+import SimulatorPanel from '@/components/monitoring/SimulatorPanel';
+import { runningAt, simulationAt } from '@/lib/monitoring/scenarios';
 import { useSession } from '@/lib/platform/client';
 import { DegradedBanner } from '@/components/monitoring/HealthOverview';
 import { SEVERITY_RANK, alertHref, formatClock, isActive } from '@/components/monitoring/format';
@@ -122,7 +124,9 @@ function AlertsPageInner() {
   const awaiting = alerts.open.length - present;
   const unack = alerts.open.filter((a) => a.workflow === 'new').length;
   const noData = !alerts.data;
-  const simActive = buildingId === SIM_BUILDING_ID && Object.keys(sim.state).length > 0;
+  // Only this building's simulated faults: a fault running at another location does not touch these alerts.
+  const simHere = runningAt(sim.state, buildingId);
+  const simActive = Object.keys(simulationAt(sim.state, buildingId)).length > 0;
 
   return (
     <div data-testid="alerts-page" className="h-full overflow-y-auto">
@@ -176,13 +180,15 @@ function AlertsPageInner() {
             </svg>
             Fault simulator
             <span className="rounded bg-violet-500/25 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider">Test data</span>
-            {sim.runningCount > 0 && (
-              <span className="rounded-full bg-violet-500 px-1.5 text-[11px] font-bold tabular-nums text-white" title="Simulated faults running">
-                {sim.runningCount}
+            {simHere > 0 && (
+              <span className="rounded-full bg-violet-500 px-1.5 text-[11px] font-bold tabular-nums text-white" title="Simulated faults running at this building">
+                {simHere}
               </span>
             )}
           </button>}
         </div>
+
+        <OtherLocations className={selectedAlertId ? 'max-lg:hidden' : ''} />
 
         {simOpen && canSimulate && (
           <SimulatorPanel
@@ -190,14 +196,14 @@ function AlertsPageInner() {
             building={building}
             now={clock}
             onClose={() => setSimOpen(false)}
-            onSwitchBuilding={() => setBuildingId(SIM_BUILDING_ID)}
+            onSwitchBuilding={(id) => setBuildingId(id)}
           />
         )}
 
         {simActive && !simOpen && (
           <p data-testid="simulation-active-note" className={`rounded-md border border-dashed border-violet-500/40 bg-violet-500/5 px-3 py-2 text-xs text-violet-200 ${selectedAlertId ? 'max-lg:hidden' : ''}`}>
             Synthetic fault simulation is in use
-            {sim.runningCount > 0 ? ` — ${sim.runningCount} simulated fault${sim.runningCount === 1 ? '' : 's'} running` : ' — all simulated faults are repaired'}.
+            {simHere > 0 ? ` — ${simHere} simulated fault${simHere === 1 ? '' : 's'} running` : ' — all simulated faults are repaired'}.
             Alerts on this page may come from test data.
           </p>
         )}

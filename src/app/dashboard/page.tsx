@@ -18,6 +18,7 @@ import { useRealWorld } from '@/lib/realworld/client';
 import { PlantModel } from '@/components/model/PlantModel';
 import { SensorFreshness } from '@/components/Freshness';
 import { useModel } from '@/lib/model/client';
+import OtherLocations from '@/components/portfolio/OtherLocations';
 import HealthOverview, { GroupGlyph, groupState, groupTileClass, silencedSensorIds } from '@/components/monitoring/HealthOverview';
 import SensorTrendChart from '@/components/monitoring/SensorTrendChart';
 import { headroom, limitSummary, sensorLimits } from '@/components/monitoring/sensorLimits';
@@ -481,6 +482,7 @@ export default function Dashboard() {
       </div>
 
       {/* Monitoring first: is anything wrong, where, how bad */}
+      <OtherLocations className="mb-4" />
       <HealthOverview building={building} alerts={alerts} />
 
       {/* Problems being worked: related alarms grouped, with who is on it */}

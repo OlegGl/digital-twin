@@ -118,6 +118,10 @@ Synthetic profiles must therefore stay inside the limits above:
 ## 4. Synthetic fault scenarios
 
 Scenarios inject a fault into the synthetic telemetry of one sensor of the **2200 Westlake** building.
+(Newmark Tower has nine scenarios of its own — `nmk-…`, `NEWMARK_SCENARIOS` in `src/lib/monitoring/scenarios.ts`:
+the same fault behaviours on its own points, without the chiller it does not have. They are additional and are
+held to the criteria of this section by `tests/newmark-scenarios.test.ts`; the ten below are unchanged, and a
+scenario only ever affects the building its point is in.)
 State is carried in the `dt_sim` cookie (`SimulationState`), so the server stays stateless and every
 API (`/api/telemetry`, `/api/alerts`) sees the same simulated world. Starting a scenario backdates
 the fault onset so it is detectable immediately; stopping it sets `endedAt` (the telemetry returns to

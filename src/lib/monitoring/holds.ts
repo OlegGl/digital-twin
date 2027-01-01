@@ -11,7 +11,7 @@ import { createTelemetrySampler } from '@/data/telemetry';
 import type { BuildingConfig } from '@/lib/buildingSchema';
 import type { BaselineHold } from './engine';
 import { RULES } from './rules';
-import { SCENARIOS } from './scenarios';
+import { ALL_SCENARIOS } from './scenarios';
 import { DAY_STEPS, STEP_MS } from './series';
 import type { SimulationState } from './types';
 
@@ -22,7 +22,7 @@ export function simulationHolds(
   realSensorIds: ReadonlySet<string> = new Set(),
 ): BaselineHold[] {
   const holds: BaselineHold[] = [];
-  for (const scenario of SCENARIOS) {
+  for (const scenario of ALL_SCENARIOS) {
     const run = simulation[scenario.id];
     if (!run || scenario.buildingId !== building.id || realSensorIds.has(scenario.sensorId)) continue;
     let sensor;

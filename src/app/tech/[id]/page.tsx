@@ -44,6 +44,18 @@ function localInputValue(ms: number): string {
   return d.toISOString().slice(0, 16);
 }
 
+/** Which building the job is at — the first thing to know when the jobs span several locations. */
+function Location({ buildingId }: { buildingId: string }) {
+  const building = useBuilding(buildingId);
+  if (!building) return null;
+  return (
+    <p data-testid="tech-location" className="mb-1 text-base font-medium text-sky-200">
+      {building.name}
+      {building.address && <span className="font-normal text-gray-400"> · {building.address}</span>}
+    </p>
+  );
+}
+
 function Readings({ job }: { job: NonNullable<TechJob['incident']> }) {
   const alerts = useAlerts(job.buildingId);
   const building = useBuilding(job.buildingId);
@@ -274,12 +286,15 @@ function JobPage() {
         <p className="whitespace-pre-wrap text-base leading-relaxed text-gray-100">{o.description || 'No description was given.'}</p>
       </Block>
 
-      {job.incident && (
-        <Block title="Where" testId="tech-where">
-          <p className="text-lg font-semibold text-white">{job.incident.where || 'See the description'}</p>
-          <Link href={incidentSceneHref(job.incident.id)} data-testid="tech-view-3d" className={`${plain} mt-3`}>See it in the 3D view</Link>
-        </Block>
-      )}
+      <Block title="Where" testId="tech-where">
+        <Location buildingId={o.buildingId} />
+        {job.incident && (
+          <>
+            <p className="text-lg font-semibold text-white">{job.incident.where || 'See the description'}</p>
+            <Link href={incidentSceneHref(job.incident.id)} data-testid="tech-view-3d" className={`${plain} mt-3`}>See it in the 3D view</Link>
+          </>
+        )}
+      </Block>
 
       {job.incident && <Readings job={job.incident} />}
 

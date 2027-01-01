@@ -6,14 +6,14 @@
 import { describe, expect, it } from 'vitest';
 import { generateTelemetry } from '@/data/telemetry';
 import { SCENARIOS, getScenario, startScenario, stopScenario } from '@/lib/monitoring/scenarios';
-import type { Alert, ScenarioId, SimulationState } from '@/lib/monitoring/types';
+import type { Alert, FaultBehaviour, SimulationState } from '@/lib/monitoring/types';
 import { DAY0, evaluate, findSensor, floorOnly, HOUR, MIN, TIMES_OF_DAY, westlake } from './helpers';
 
 // Also an off-grid wall clock, as the real server sees.
 const STARTS: Array<[string, number]> = [...TIMES_OF_DAY, ['11:07:43', 11 * HOUR + 7 * MIN + 43_000]];
 
 /** Detection latency table of §4 (minutes from fault onset). */
-const LATENCY: Record<ScenarioId, number> = {
+const LATENCY: Record<FaultBehaviour, number> = {
   'fire-alarm': 5,
   'power-loss': 15,
   'sensor-offline': 20,
@@ -103,13 +103,13 @@ for (const [label, offset] of STARTS) {
           else expect(typeof alert.currentValue).toBe('number');
         });
 
-        it(`is detected within ${LATENCY[scenario.id]} min of the fault onset`, () => {
+        it(`is detected within ${LATENCY[scenario.behaviour]} min of the fault onset`, () => {
           // Clock advances from the onset in 5-minute steps; the fault began exactly at `now`.
           const small = floorOnly(westlake, scenario.sensorId);
           const run: SimulationState = { [scenario.id]: { startedAt: now } };
           let detectedAfter: number | null = null;
           let first: Alert | undefined;
-          for (let minutes = 0; minutes <= LATENCY[scenario.id]; minutes += 5) {
+          for (let minutes = 0; minutes <= LATENCY[scenario.behaviour]; minutes += 5) {
             const alerts = evaluate(small, now + minutes * MIN, run);
             expect(alerts.length).toBeLessThanOrEqual(1);
             if (alerts.length === 1) {
@@ -127,7 +127,7 @@ for (const [label, offset] of STARTS) {
             expect(alerts).toHaveLength(1);
             return alerts[0];
           };
-          const bound = LATENCY[scenario.id];
+          const bound = LATENCY[scenario.behaviour];
           switch (scenario.id) {
             case 'fire-alarm':
             case 'power-loss':

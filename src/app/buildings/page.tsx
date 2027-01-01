@@ -2,15 +2,18 @@
 
 import { useState, useCallback, useRef, type DragEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { useBuildingIndex } from '@/lib/buildingStore';
+import { useBuildingIndex, useSelectedBuildingId } from '@/lib/buildingStore';
 import { createEmptyBuilding, slugify, generateId, type BuildingType } from '@/lib/buildingSchema';
 import { exportBuildingJSON, parseBuildingJSON, readFileAsText } from '@/lib/buildingIO';
 import BuildingCard from '@/components/buildings/BuildingCard';
+import { usePortfolio } from '@/lib/portfolio/client';
 import { useSession } from '@/lib/platform/client';
 
 export default function BuildingsPage() {
   const { index, loading, refresh } = useBuildingIndex();
   const router = useRouter();
+  const { data: portfolio } = usePortfolio();
+  const [, setSelectedId] = useSelectedBuildingId();
   const [creating, setCreating] = useState(false);
   // Creating, importing, editing and deleting need `buildings.edit`; the server checks again.
   const canEdit = useSession().can('buildings.edit');
@@ -266,7 +269,18 @@ export default function BuildingsPage() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {index.map((b) => (
-            <BuildingCard key={b.id} building={b} onDelete={handleDelete} onExport={handleExport} canEdit={canEdit} />
+            <BuildingCard
+              key={b.id}
+              building={b}
+              onDelete={handleDelete}
+              onExport={handleExport}
+              canEdit={canEdit}
+              status={portfolio?.locations.find((l) => l.buildingId === b.id) ?? null}
+              onOpen={(id) => {
+                setSelectedId(id);
+                router.push('/alerts');
+              }}
+            />
           ))}
         </div>
       )}

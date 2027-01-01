@@ -112,6 +112,7 @@ export function summarizeOrder(o: WorkOrder): WorkOrderSummary {
   const info = connectorInfo(o.externalSystem);
   return {
     id: o.id,
+    buildingId: o.buildingId,
     externalSystem: o.externalSystem,
     systemLabel: info.label,
     test: info.test,
