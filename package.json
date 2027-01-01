@@ -14,7 +14,8 @@
     "db:migrate:auth": "tsx scripts/migrate-auth.ts",
     "db:migrate": "tsx scripts/migrate-platform.ts",
     "db:team": "bash scripts/team-db.sh",
-    "generate:2200-westlake": "tsx scripts/generate-2200-westlake.ts"
+    "generate:2200-westlake": "tsx scripts/generate-2200-westlake.ts",
+    "generate:newmark-tower": "tsx scripts/generate-newmark-tower.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",

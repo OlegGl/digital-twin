@@ -207,7 +207,7 @@ export const FEEDS: Record<FeedSource, FeedDefinition> = {
 };
 
 /** Buildings whose public feeds are seeded as integrations of the demo tenant. */
-export const FEED_BUILDING_IDS = ['2200-westlake'] as const;
+export const FEED_BUILDING_IDS = ['2200-westlake', 'newmark-tower'] as const;
 
 /** The integration id of a building's public feed — stable, so seeding is idempotent. */
 export function feedIntegrationId(buildingId: string, source: FeedSource): string {

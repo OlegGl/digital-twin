@@ -7,9 +7,9 @@
 import { describe, expect, it } from 'vitest';
 import { createTelemetrySampler } from '@/data/telemetry';
 import { SensorType } from '@/types';
-import { cascade, DAY, DAY0, evaluate, HOUR, MIN, westlake } from './helpers';
+import { cascade, DAY, DAY0, evaluate, HOUR, MIN, newmark, westlake } from './helpers';
 
-const BUILDINGS = [westlake, cascade];
+const BUILDINGS = [westlake, newmark, cascade];
 
 // Times of day chosen to sit on, just before and just after the profile
 // transitions (opening hours, commute peaks, midnight), plus off-grid clocks.
@@ -24,6 +24,8 @@ describe('healthy baseline — no false alarms', () => {
     expect(westlake.id).toBe('2200-westlake');
     expect(cascade.id).toBe('cascade-commons');
     expect(westlake.floors.flatMap((f) => f.sensors)).toHaveLength(510);
+    expect(newmark.id).toBe('newmark-tower');
+    expect(newmark.floors.flatMap((f) => f.sensors)).toHaveLength(297);
   });
 
   for (const building of BUILDINGS) {

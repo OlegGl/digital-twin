@@ -11,8 +11,15 @@ export interface RealWorldSite {
   /** National Weather Service observation station and forecast grid point. */
   nwsStation: string;
   nwsGrid: string;
-  /** Seattle Office of Sustainability & Environment benchmarking id. */
-  oseBuildingId: string;
+  /**
+   * Seattle Office of Sustainability & Environment benchmarking records that
+   * together cover the site. Most sites have one; a site whose parts report
+   * separately (a tower and the store under it) lists each, and their years are
+   * added up.
+   */
+  energyRecords: Array<{ oseBuildingId: string; label: string }>;
+  /** What a reader should know before reading the reported energy of this site. */
+  energyNote: string;
   /** Street addresses of the block, and the structure of the twin each belongs to. */
   addresses: Array<{ street: string; structureId: string | null; structureName: string }>;
 }
@@ -25,7 +32,9 @@ const SITES: RealWorldSite[] = [
     longitude: -122.3383,
     nwsStation: 'KBFI',
     nwsGrid: 'SEW/125,69',
-    oseBuildingId: '657',
+    energyRecords: [{ oseBuildingId: '657', label: 'Whole block' }],
+    energyNote:
+      'One yearly report covers the whole block; there is no split by tower. Reported electricity roughly halves between 2019 and 2021 while the score jumps, which looks like a change in which meters are reported rather than a real saving — read the totals with that in mind.',
     addresses: [
       { street: '2125 Terry Ave', structureId: 'aria', structureName: '1 Hotel Seattle' },
       { street: '2121 Terry Ave', structureId: 'aria', structureName: 'Aria residences' },
@@ -34,6 +43,24 @@ const SITES: RealWorldSite[] = [
       { street: '2210 Westlake Ave', structureId: 'wfm', structureName: 'Whole Foods Market' },
       { street: '2200 Westlake Ave', structureId: 'rtl', structureName: 'Retail & block' },
       { street: '2202 Westlake Ave', structureId: 'rtl', structureName: 'Retail' },
+    ],
+  },
+  {
+    buildingId: 'newmark-tower',
+    name: 'Newmark Tower',
+    latitude: 47.6086,
+    longitude: -122.3386,
+    nwsStation: 'KBFI',
+    nwsGrid: 'SEW/124,68',
+    energyRecords: [
+      { oseBuildingId: '26984', label: 'Newmark Tower (homes)' },
+      { oseBuildingId: '34348', label: 'Target store (Pike Plaza)' },
+    ],
+    energyNote:
+      'The tower and the store report separately; the figures here are the two reports added together, so there is no combined ENERGY STAR score. The tower reports no gas from 2018 on and about half the electricity of the years before, which looks like a change in what is reported rather than a real saving. The store opened in 2012, and its first reported years are low.',
+    addresses: [
+      { street: '1415 2nd Ave', structureId: 'nmk', structureName: 'Newmark Tower' },
+      { street: '1401 2nd Ave', structureId: 'tgt', structureName: 'Target' },
     ],
   },
 ];

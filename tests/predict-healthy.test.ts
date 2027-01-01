@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildSeries } from '@/lib/monitoring/series';
 import { expectedModelFor, isPredictable, predictBuilding } from '@/lib/predict';
-import { DAY, DAY0, HOUR, MIN, cascade, westlake } from './helpers';
+import { DAY, DAY0, HOUR, MIN, cascade, newmark, westlake } from './helpers';
 
 describe('healthy telemetry raises no early warning', () => {
   it('2200 Westlake: all 510 sensors, 7 days, every 47 minutes (217 evaluations) → zero', () => {
@@ -35,6 +35,19 @@ describe('healthy telemetry raises no early warning', () => {
       const now = DAY0 + 2 * DAY + m * MIN;
       for (const p of predictBuilding(westlake, buildSeries(westlake, now)).predictions) found.push(p.summary);
     }
+    expect(found).toEqual([]);
+  });
+
+  it('Newmark Tower: all its analog points, 7 days, every 53 minutes → zero', () => {
+    const found: string[] = [];
+    let evaluated = 0;
+    for (let m = 0; m < 7 * 24 * 60; m += 53) {
+      const now = DAY0 + m * MIN + 41_000;
+      const result = predictBuilding(newmark, buildSeries(newmark, now));
+      evaluated = result.evaluated;
+      for (const p of result.predictions) found.push(`${new Date(now).toISOString()} ${p.summary}`);
+    }
+    expect(evaluated).toBeGreaterThan(100);
     expect(found).toEqual([]);
   });
 

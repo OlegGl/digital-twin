@@ -7,6 +7,7 @@
  */
 import { ownsBundledBuildings } from '@/lib/auth/tenantContext';
 import { getBundledBuilding } from '@/lib/bundledBuildings';
+import { hasPlantModel } from '@/lib/model/registry';
 import { getRealWorldSite } from '@/lib/realworld/site';
 import { fetchWeather } from '@/lib/realworld/sources';
 import { pgSimulationStore } from './pgStore';
@@ -14,7 +15,7 @@ import { createSimulationService, type SimulationService } from './service';
 
 const pgService = createSimulationService({
   store: pgSimulationStore,
-  getBuilding: (tenantId, buildingId) => (ownsBundledBuildings({ tenantId }) && getRealWorldSite(buildingId) ? getBundledBuilding(buildingId) : null),
+  getBuilding: (tenantId, buildingId) => (ownsBundledBuildings({ tenantId }) && hasPlantModel(buildingId) ? getBundledBuilding(buildingId) : null),
   getWeather: async (buildingId) => {
     const site = getRealWorldSite(buildingId);
     return site ? fetchWeather(site) : null;

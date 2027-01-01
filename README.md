@@ -53,6 +53,42 @@ unnamed. Sensors, ratings and sizes are plausible demo data, not as-built record
 "Chilled Water Supply" point exist only for the chiller-degradation demo scenario. Regenerate with
 `npm run generate:2200-westlake` (`scripts/generate-2200-westlake.ts`).
 
+**Newmark Tower** (bundled) — the half block on the west side of 2nd Ave between Union St and Pike St in
+downtown Seattle (1991):
+
+| Structure | What it is |
+|---|---|
+| Newmark Tower | 1415 2nd Ave — 24 storeys: an amenity level with the pool and spa, then twenty floors of all-electric homes numbered 5–25 |
+| Target | 1401 2nd Ave — three-level store (103,000 sq ft, the city's "Pike Plaza"), opened 2012, with a CVS Pharmacy and a grocery department |
+| Parking Garage | Two levels below grade (45,590 sq ft), with residents' Tesla Wall Connectors |
+
+28 levels, 297 sensors, 49 MEP nodes. **Assumption: the tower, the store and the garage are treated as one
+property under one management** — in reality the condominium association and the retail owner are separate
+parties, and the city keeps a separate energy record for each. Footprints come from OpenStreetMap; floor
+areas, storeys and the year built from the city's energy benchmarking records. Installed systems follow City
+of Seattle permit records: the store's four rooftop units with VAV boxes, its refrigeration equipment with
+temperature sensors, its 2012 fire alarm, the Mitsubishi Electric parking and freight elevators and four
+escalators; the tower's electric baseboards with ductless heat pumps added home by home, its pool
+dehumidification unit and pool / spa boiler, Otis elevators (two modernised in 2013), the EST3-to-EST4 fire
+alarm migration of 2026; the garage's six EV panels and Tesla Wall Connectors. Not from any record, and demo
+data only: every sensor, rating and size, which department sits on which store level, ten homes to a floor
+(inferred from unit numbers), which level holds the amenities, the fuel of the pool boiler and the generator.
+Regenerate with `npm run generate:newmark-tower` (`scripts/generate-newmark-tower.ts`); both generators share
+`scripts/twin-kit.ts`.
+
+What each bundled building has:
+
+| | 2200 Westlake | Newmark Tower |
+|---|---|---|
+| 3D twin, sensors, systems, generated telemetry, alert rules, early warnings | yes | yes |
+| Real-world data (weather, fire dispatch, outages, earthquakes, reported energy, permits) | yes | yes |
+| Behaviour model, simulations, energy comparison | yes | no — see below |
+| Fault simulator scenarios | yes | no |
+
+The behaviour model describes one kind of plant — heat pumps on a shared condenser loop with gas boilers —
+which Newmark Tower does not have, so the model is not run on it (`src/lib/model/registry.ts`): a building
+has a model only when it is listed there, whether or not it has real-world data.
+
 ## Tech Stack
 
 - **Next.js 16** (App Router, Turbopack)
@@ -70,20 +106,20 @@ water) hold their setpoint, electrical load is a fraction of the panel rating, a
 
 ## Real-world data
 
-Real data about the 2200 Westlake block (`GET /api/realworld?buildingId=…`) is shown inside the views it bears on, not on a page of its own: a row of **Site conditions** tiles on the dashboard (each opens its full detail in place), a line of real context in every system drill-down, sensor panel and alert, and an "Around this structure" block in the 3D view's floating window. All of it comes from public sources that need no key and no access to the building; requests carry only the block's public addresses and coordinates.
+Real data about each bundled building's site (`GET /api/realworld?buildingId=…`) is shown inside the views it bears on, not on a page of its own: a row of **Site conditions** tiles on the dashboard (each opens its full detail in place), a line of real context in every system drill-down, sensor panel and alert, and an "Around this structure" block in the 3D view's floating window. All of it comes from public sources that need no key and no access to the building; requests carry only the block's public addresses and coordinates.
 
 Every figure carries one of two small marks (`src/components/DataOrigin.tsx`): a **green plug** for real data and a **violet flask** for test data — generated sensor readings and simulated faults. Violet is used for nothing else. A sensor turns green on its own once the building feeds it real readings through `POST /api/ingest`.
 
 | What | Source |
 |---|---|
-| Outdoor temperature, humidity, wind, forecast, weather alerts | National Weather Service (`api.weather.gov`, station KBFI) |
+| Outdoor temperature, humidity, wind, forecast, weather alerts | National Weather Service (`api.weather.gov`, station KBFI, each site's own forecast grid point) |
 | Fire alarms, elevator rescues, gas odors and fires dispatched to the block | Seattle Fire real-time 911 calls (`kzjm-xkqj`). Medical responses are never requested or shown. |
 | Power outages within a mile | The feed behind Seattle City Light's outage map — undocumented, may change |
 | Earthquakes within 150 km | U.S. Geological Survey |
-| Electricity, gas, ENERGY STAR score per year, 2015 onward | Seattle Building Energy Benchmarking (`teqw-tu6e`, building 657 — one record for the whole block) |
+| Electricity, gas, ENERGY STAR score per year, 2015 onward | Seattle Building Energy Benchmarking (`teqw-tu6e`): building 657 for 2200 Westlake — one record for the whole block; buildings 26984 (tower) and 34348 (store) for Newmark Tower, added together year by year, with each record listed under the totals and no combined score |
 | Elevator, boiler, refrigeration, mechanical, sprinkler and electrical work | Seattle SDCI permits (`c87v-5hwh`, `c4tj-daue`) |
 
-Each source is cached in memory for a few minutes and fails on its own: one that does not answer is shown as unavailable, never replaced with invented values. The sources and addresses are configured in `src/lib/realworld/site.ts`.
+Each source is cached in memory for a few minutes and fails on its own: one that does not answer is shown as unavailable, never replaced with invented values. The sources and addresses of each site are configured in `src/lib/realworld/site.ts`; every request is about that site's own addresses and coordinates.
 
 ## Behaviour model
 
@@ -195,7 +231,7 @@ DATABASE_URL=postgres://postgres:postgres@db.localtest.me:5439/main
 NEON_LOCAL_PROXY=db.localtest.me:4444
 INGEST_API_KEY=dev-key
 EOF
-npm run db:seed      # tables (2200 Westlake is bundled; seeding stores an editable copy)
+npm run db:seed      # tables (the demo buildings are bundled; seeding stores an editable copy of each)
 npm run dev
 ```
 

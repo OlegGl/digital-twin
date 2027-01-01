@@ -56,7 +56,7 @@ vi.mock('@/lib/realworld/sources', () => ({
   fetchWeather: async () => ({ status: 'unavailable', source: ENERGY_SOURCE, error: 'offline in tests' }),
   fetchEnergy: async () => ({
     status: 'ok', source: ENERGY_SOURCE, fetchedAt: new Date(0).toISOString(),
-    data: { recordName: '2200 Westlake', floorAreaSqFt: 688000, years: [{ year: 2025, electricityKwh: 4456359, gasTherms: 159582, siteEui: 60.3, energyStarScore: 96, ghgTons: 923.61 }] },
+    data: { recordName: '2200 Westlake', floorAreaSqFt: 688000, records: [], years: [{ year: 2025, electricityKwh: 4456359, gasTherms: 159582, siteEui: 60.3, energyStarScore: 96, ghgTons: 923.61 }] },
   }),
 }));
 

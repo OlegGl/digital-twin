@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { guarded, ownsBundledBuildings } from '@/lib/auth/route';
 import { z } from 'zod';
 import { getBundledBuilding } from '@/lib/bundledBuildings';
+import { hasPlantModel } from '@/lib/model/registry';
 import { getRealWorldSite } from '@/lib/realworld/site';
 import { fetchWeather } from '@/lib/realworld/sources';
 import { DEFAULT_WHATIF_HOURS, MAX_WHATIF_HOURS, UnknownNodeError, WhatIfChangesSchema, WhatIfInputError, runWhatIf } from '@/lib/whatif';
@@ -43,7 +44,7 @@ export const POST = guarded('whatif.run', async (request: NextRequest) => {
   }
   const { buildingId, changes, hours } = parsed.data;
   // Bundled buildings (the only ones with a behaviour model) belong to the demo tenant.
-  const site = ownsBundledBuildings() ? getRealWorldSite(buildingId) : null;
+  const site = ownsBundledBuildings() && hasPlantModel(buildingId) ? getRealWorldSite(buildingId) : null;
   const building = getBundledBuilding(buildingId);
   if (!site || !building) {
     return NextResponse.json({ error: 'No behaviour model is configured for this building' }, { status: 404 });

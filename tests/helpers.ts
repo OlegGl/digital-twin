@@ -15,6 +15,7 @@ export function loadBuilding(file: string, dir = path.join(__dirname, '..', 'pub
 }
 
 export const westlake = loadBuilding('2200-westlake.json');
+export const newmark = loadBuilding('newmark-tower.json');
 // No longer shipped with the app; kept as a fixture so the engine is still checked on a second building.
 export const cascade = loadBuilding('cascade-commons.json', path.join(__dirname, 'fixtures'));
 

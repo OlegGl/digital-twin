@@ -90,11 +90,28 @@ export interface EnergyYear {
   ghgTons: number | null;
 }
 
+export interface EnergyRecord {
+  oseBuildingId: string;
+  /** What the record covers, in the twin's words. */
+  label: string;
+  /** The name the city files it under. */
+  name: string;
+  floorAreaSqFt: number | null;
+  /** Oldest first. */
+  years: EnergyYear[];
+}
+
 export interface EnergyData {
   recordName: string;
-  /** Oldest first. One record covers the whole block. */
+  /**
+   * Oldest first, for the whole site: where the site has several records, the
+   * sum of those that reported that year. Intensity is total energy over the
+   * floor area that reported; a score exists only for a single record.
+   */
   years: EnergyYear[];
   floorAreaSqFt: number | null;
+  /** The city's records behind the totals — one for most sites. */
+  records: EnergyRecord[];
 }
 
 export interface Permit {
@@ -116,6 +133,8 @@ export interface PermitData {
 export interface RealWorldResponse {
   buildingId: string;
   siteName: string;
+  /** What a reader should know before reading this site's reported energy. */
+  energyNote: string;
   generatedAt: string;
   weather: SourceResult<WeatherData>;
   incidents: SourceResult<IncidentData>;

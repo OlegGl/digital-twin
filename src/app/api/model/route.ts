@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { guarded, ownsBundledBuildings } from '@/lib/auth/route';
 import { getBundledBuilding } from '@/lib/bundledBuildings';
-import { DEFAULT_MODEL_HOURS, MAX_MODEL_HOURS, runModel } from '@/lib/model';
+import { DEFAULT_MODEL_HOURS, MAX_MODEL_HOURS, hasPlantModel, runModel } from '@/lib/model';
 import { getRealWorldSite } from '@/lib/realworld/site';
 import { fetchEnergy, fetchWeather } from '@/lib/realworld/sources';
 
@@ -27,7 +27,7 @@ export const GET = guarded('view', async (request: NextRequest) => {
     return NextResponse.json({ error: `hours must be a whole number from 1 to ${MAX_MODEL_HOURS}` }, { status: 400 });
   }
   // Bundled buildings (the only ones with a behaviour model) belong to the demo tenant.
-  const site = ownsBundledBuildings() ? getRealWorldSite(buildingId) : null;
+  const site = ownsBundledBuildings() && hasPlantModel(buildingId) ? getRealWorldSite(buildingId) : null;
   const building = getBundledBuilding(buildingId);
   if (!site || !building) {
     return NextResponse.json({ error: 'No behaviour model is configured for this building' }, { status: 404 });

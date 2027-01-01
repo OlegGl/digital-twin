@@ -27,6 +27,7 @@ const ok = <T,>(data: T): SourceResult<T> => ({ status: 'ok', source: SOURCE, fe
 const REPORTED: EnergyData = {
   recordName: '2200 WESTLAKE',
   floorAreaSqFt: 516407,
+  records: [],
   years: [
     { year: 2024, electricityKwh: 4740025, gasTherms: 152907, siteEui: null, energyStarScore: 95, ghgTons: null },
     { year: 2025, electricityKwh: 4456359, gasTherms: 159582, siteEui: 60.3, energyStarScore: 96, ghgTons: 923.61 },
