@@ -9,6 +9,7 @@ Interactive 3D digital twin for mixed-use commercial buildings. Built with Next.
 ### 3D View (`/`)
 - Interactive 3D model with orbit controls; every building is drawn from its own data (floor outlines, elevations, structures)
 - Each sensor is a small 3D model of its type (fan unit, lightning bolt, smoke detector, drop, elevator car, camera, bulb, gas cylinder) in its system colour; sensors in alarm turn amber / red, pulse and are listed in an open-alerts overlay
+- In the X-Ray systems view each piece of equipment is a 3D model of what it is (supply tank, machine on a skid, cabinet, dial meter, valve, tee junction, riser, outlet) in its system colour, with a key in the legend
 - X-Ray mode shows the MEP systems (electrical, HVAC, water, gas)
 - `/?sensor=<id>` opens a sensor directly and points the camera at it
 
