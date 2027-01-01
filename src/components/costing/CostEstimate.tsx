@@ -5,7 +5,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { OriginIcon } from '@/components/DataOrigin';
 import { COST_GROUP_LABEL, type CostEstimate as Estimate, type CostGroup, type CostLine, type CostTerm, type Rate } from '@/lib/costing/types';
 import { originMark, type ValueOrigin } from '@/lib/platform';
-import { formatCompactAmount, formatCompactMoney, formatCompactRange, formatPercent, formatTerm } from './format';
+import { formatCompactAmount, formatCompactMoney, formatCompactRange, formatPercent, formatTerm, plainSavingRange } from './format';
 
 /**
  * The marks of a figure: the violet flask as soon as one input is a demo
@@ -162,6 +162,7 @@ export default function CostEstimate({ estimate, label, canEdit = false, default
   const [open, setOpen] = useState(defaultOpen);
   const panelId = useId();
   const headline = label ?? estimate.headline;
+  const plain = estimate.kind === 'prediction' ? plainSavingRange(estimate.money) : null;
   const button = (
     <button
       type="button"
@@ -204,6 +205,12 @@ export default function CostEstimate({ estimate, label, canEdit = false, default
           <span data-testid="cost-range" className="font-semibold tabular-nums text-gray-100">{formatCompactMoney(estimate.money)}</span>
           <EstimateMarks origins={estimate.origins} />
           {button}
+        </p>
+      )}
+      {/* A saving that may turn out negative is honest but hard to read: the same numbers, in words. */}
+      {plain && (
+        <p data-testid="cost-plain" className="mt-1 text-xs leading-relaxed text-gray-400">
+          {plain}
         </p>
       )}
 

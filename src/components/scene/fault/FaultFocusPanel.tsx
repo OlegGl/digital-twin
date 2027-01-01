@@ -14,7 +14,7 @@ import { formatMoney } from '@/lib/platform';
 import { Freshness } from '@/components/Freshness';
 import { sensorFreshnessInput } from '@/lib/integrations/sensorFreshness';
 import { useSession } from '@/lib/platform/client';
-import { DEFAULT_OPERATOR, OPERATOR_KEY, postAlertAction, useStoredString, type UseAlerts } from '@/lib/monitoring/client';
+import { postAlertAction, useOperatorName, type UseAlerts } from '@/lib/monitoring/client';
 import type { Alert, Severity } from '@/lib/monitoring/types';
 import type { Prediction } from '@/lib/predict/types';
 import { useExpected } from '@/lib/predict/client';
@@ -22,6 +22,7 @@ import { predictionParts } from '@/lib/predict/text';
 import {
   BASIS_LABEL,
   ROLE_LABEL,
+  ROLE_MEANING,
   panelActions,
   summariseFocus,
   type FaultFocus,
@@ -100,7 +101,7 @@ const WORK_ORDER_LABEL: Record<string, string> = {
 const INCIDENT_LABEL: Record<string, string> = {
   open: 'Open',
   investigating: 'Investigating',
-  dispatched: 'Dispatched',
+  dispatched: 'Work order sent',
   in_progress: 'In progress',
   resolved: 'Resolved',
   closed: 'Closed',
@@ -160,7 +161,8 @@ export default function FaultFocusPanel({
   const [showLimits, setShowLimits] = useState(false);
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [storedActor] = useStoredString(OPERATOR_KEY);
+  // The same name the alert detail's "Your name" box records: what this user typed, else their display name.
+  const { actor } = useOperatorName();
 
   const items = useMemo(() => focusItems(focus), [focus]);
   const lines = useMemo(() => summariseFocus(focus), [focus]);
@@ -195,7 +197,6 @@ export default function FaultFocusPanel({
     setPending(true);
     setActionError(null);
     try {
-      const actor = (session && !session.demo ? session.user.name : storedActor?.trim()) || session?.user.name || DEFAULT_OPERATOR;
       await postAlertAction({ buildingId: alert.buildingId, alertId: alert.id, action: 'acknowledge', actor });
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'The action could not be saved');
@@ -263,7 +264,7 @@ export default function FaultFocusPanel({
           type="button"
           data-testid="focus-item-go"
           onClick={() => onGo({ kind: item.kind, id: item.id })}
-          title={`${reason}. Click to look at it.`}
+          title={`${ROLE_LABEL[role]} — ${reason}. Click to look at it.`}
           className="flex min-w-0 flex-1 items-start gap-2 rounded-l-md px-2 py-1.5 text-left hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         >
           <span aria-hidden="true" className="mt-0.5 w-3 flex-shrink-0 text-center text-[11px]" style={{ color: colour }}>{ROLE_STYLE[role].glyph}</span>
@@ -461,7 +462,7 @@ export default function FaultFocusPanel({
               const shown = open ? g.items : g.items.slice(0, GROUP_PREVIEW);
               return (
                 <div key={g.role} className="mb-2 last:mb-0" data-testid="focus-group" data-role={g.role}>
-                  <div className={`${SECTION} mb-1`}>
+                  <div className={`${SECTION} mb-1`} title={ROLE_MEANING[g.role]}>
                     {ROLE_LABEL[g.role]} <span className="font-normal tabular-nums text-gray-600">· {g.items.length}</span>
                   </div>
                   <ul className="space-y-1">{shown.map(row)}</ul>

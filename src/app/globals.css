@@ -11,6 +11,29 @@ body {
   margin: 0;
 }
 
+/*
+ * The app shell: top bar + page, together exactly the visible viewport.
+ * `dvh` follows a phone's address bar; `vh` is the fallback for browsers without it.
+ * The document itself never scrolls — pages scroll inside <main>.
+ */
+html {
+  height: 100%;
+  overflow: hidden;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.app-shell > nav {
+  flex: none;
+}
+
 /* Scrollbar styling */
 ::-webkit-scrollbar {
   width: 6px;

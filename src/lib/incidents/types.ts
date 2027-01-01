@@ -3,7 +3,7 @@
  * the UI. The platform contract (`Incident`, statuses, transitions) is in
  * `src/lib/platform/incidents.ts`; this adds what the feature itself needs.
  */
-import type { Incident, IncidentSeverity, IncidentStatus, Money, WorkOrder, WorkOrderPriority, WorkOrderStatus } from '@/lib/platform';
+import type { Incident, IncidentSeverity, IncidentStatus, Money, WorkOrder, WorkOrderFollowUp, WorkOrderPriority, WorkOrderStatus } from '@/lib/platform';
 import type { CostEstimate } from '@/lib/costing/types';
 import type { AlertCondition, AlertWorkflow, FaultType } from '@/lib/monitoring/types';
 
@@ -127,6 +127,8 @@ export interface WorkOrderSummary {
   updatedAt: string;
   completedAt: string | null;
   syncedAt: string | null;
+  /** "Needs another look": the readings were still out of limits after the fix (see `WorkOrderFollowUpSchema`). */
+  followUp?: WorkOrderFollowUp | null;
 }
 
 /**

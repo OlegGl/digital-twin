@@ -39,6 +39,13 @@ Team A's part of the platform layer ([PLATFORM.md](PLATFORM.md)). Code: `src/lib
 | `GET/POST /api/users`, `PATCH/POST /api/users/[id]` | user administration — `users.manage` |
 | `GET /api/audit?action=&search=&from=&to=&before=&limit=` | the audit trail — `audit.view` |
 | `POST /api/simulator` `{ simulation }` | registers started / stopped test faults — `simulator.run` |
+| `DELETE /api/simulator` | "Reset all": removes the simulated incidents of this browser's runs and their test work orders — `simulator.run` |
+
+`/login` opened **while signed in** shows who is signed in, with *Continue* (on to
+`next`) and *Sign out / switch account*; the demo persona buttons then read
+"Switch to demo …" and switch directly (the current session is revoked on the
+server, then the chosen persona is signed in). Demo sessions also get a *Switch
+demo account* entry in the account menu.
 
 Environment: nothing new is required. `AUTH_DEMO_SIGNIN=off` switches the demo
 personas' one-click sign-in off (the buttons disappear, the endpoint answers `404`).
@@ -148,7 +155,10 @@ The simulator's state lives in a browser cookie (`dt_sim`). Starting and
 stopping a fault needs `simulator.run`: the simulator reports each change to
 `POST /api/simulator`, which records the run and writes the audit trail. For a
 role **without** the permission the server ignores every run in the cookie
-that was not registered that way. So a technician sees the test faults an
+that was not registered that way — on `/api/alerts` and equally on the incident,
+work order, cost and fault-focus routes (`filterSimulation`; those routes run
+their work inside `runWithSession`, so the monitoring service and the building
+lookup underneath are bound to the caller's organisation). So a technician sees the test faults an
 administrator started in the same browser (sign out, sign in as the
 technician), and cannot create their own by editing the cookie.
 
@@ -158,7 +168,12 @@ technician), and cannot create their own by editing the cookie.
 `session.login_failed`, `session.login_blocked`, `user.create`, `user.update`,
 `user.role_change`, `user.disable`, `user.enable`, `user.password_reset`,
 `user.password_change`, `user.sessions_revoke`, `alert.acknowledge|note|resolve|reopen`,
-`building.create|update|delete`, `simulator.start`, `simulator.stop`.
+`building.create|update|delete`, `simulator.start`, `simulator.stop`,
+`simulator.test_data_clear` ("Reset all" removing simulated incidents and their test
+work orders), `simulator.test_data_purge` (the same, by retention).
+An alert action also stores the acting user's id (`alert_actions.actor_user_id`)
+beside the name typed in "Your name"; that box defaults to the signed-in user's
+display name, and a name typed there is remembered per user.
 A failed sign-in on an address that belongs to nobody is stored under the
 tenant id `system`, which no organisation can read. Passwords and tokens are
 never written.

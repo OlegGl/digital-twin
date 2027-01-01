@@ -43,6 +43,8 @@ export interface NewAction {
   alertId: string;
   action: AlertActionType;
   actor: string;
+  /** The signed-in user who did it (`User.id`), beside the name they typed; absent for the system and for callers without a session. */
+  actorUserId?: string | null;
   note?: string;
   /** Workflow of the alert after this action (kept on the record). */
   workflow: AlertWorkflow;

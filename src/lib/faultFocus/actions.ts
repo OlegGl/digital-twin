@@ -6,6 +6,7 @@
 import type { Action } from '@/lib/platform';
 import { alertHref } from '@/components/monitoring/format';
 import type { FocusIncident } from './incident';
+import { TRACE_ACTION_LABEL } from './text';
 import type { FocusSubject } from './types';
 
 type Can = (action: Action) => boolean;
@@ -122,8 +123,8 @@ export function menuActions(ctx: MenuContext): MenuAction[] {
   const out: MenuAction[] = [{ id: 'focus', label: 'Focus on this' }];
   const equipment = item.kind === 'node' ? item.id : ctx.equipmentId ?? null;
   if (equipment) {
-    out.push({ id: 'feeds', label: item.kind === 'node' ? 'Show what it feeds' : 'Show what its equipment feeds' });
-    out.push({ id: 'fed-by', label: 'Show what feeds it' });
+    out.push({ id: 'feeds', label: item.kind === 'node' ? TRACE_ACTION_LABEL.feeds : TRACE_ACTION_LABEL.feedsOfEquipment });
+    out.push({ id: 'fed-by', label: TRACE_ACTION_LABEL.fedBy });
   }
   out.push({ id: 'related', label: 'Show related points' });
   if (item.kind === 'sensor') out.push({ id: 'trend', label: 'Open trend' });

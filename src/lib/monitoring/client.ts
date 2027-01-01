@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { BuildingConfig } from '@/lib/buildingSchema';
+import { useSession } from '@/lib/platform/client';
 import {
   addToSimulationHistory,
   parseSimulation,
@@ -356,6 +357,9 @@ export function useSimulation(): UseSimulation {
   const reset = useCallback(() => {
     rememberRuns(Object.values(readSimulation()).map((run) => run?.runId));
     writeSimulation({});
+    // "Reset all" also clears the test data these runs left behind: their simulated incidents and the
+    // test work orders raised for them (the server takes the runs from this browser's simulator cookies).
+    void fetch('/api/simulator', { method: 'DELETE', keepalive: true }).catch(() => {});
   }, []);
   return { state, runningCount, start, startRecent, stop, reset };
 }
@@ -440,7 +444,41 @@ export function useStoredString(key: string): [string | null, (value: string) =>
 }
 
 export const OPERATOR_KEY = 'dt-operator-name';
+/** Which signed-in user typed the remembered name (`User.id`), so it is not offered to the next person on this browser. */
+export const OPERATOR_OWNER_KEY = 'dt-operator-name-user';
 export const DEFAULT_OPERATOR = 'Operator';
+
+/**
+ * Pure: what the "Your name" box shows and what is recorded with an action.
+ * A name the person typed (and that is remembered for them) wins; with none,
+ * it is the signed-in user's display name; "Operator" only when nobody is known.
+ * A name remembered for ANOTHER signed-in user is ignored; one remembered
+ * before owners were recorded (no owner) is kept.
+ */
+export function operatorName(
+  stored: string | null,
+  storedOwner: string | null,
+  user: { id: string; name: string } | null,
+): { value: string; actor: string } {
+  const mine = stored !== null && (storedOwner === null || !user || storedOwner === user.id) ? stored : null;
+  const fallback = user?.name.trim() || DEFAULT_OPERATOR;
+  const value = mine ?? user?.name ?? '';
+  return { value, actor: value.trim() || fallback };
+}
+
+/** The name recorded with alert actions: see `operatorName`. `setName` remembers what was typed, for this user. */
+export function useOperatorName(): { value: string; actor: string; placeholder: string; setName: (name: string) => void } {
+  const { session } = useSession();
+  const [stored, setStored] = useStoredString(OPERATOR_KEY);
+  const [owner, setOwner] = useStoredString(OPERATOR_OWNER_KEY);
+  const user = session ? { id: session.user.id, name: session.user.name } : null;
+  const userId = user?.id ?? null;
+  const setName = (name: string) => {
+    setStored(name);
+    if (userId) setOwner(userId);
+  };
+  return { ...operatorName(stored, owner, user), placeholder: user?.name || DEFAULT_OPERATOR, setName };
+}
 
 // ─── Building config (cached per id) ─────────────────────────────────────────
 

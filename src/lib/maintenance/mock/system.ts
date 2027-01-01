@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import {
   WORK_ORDER_TRANSITIONS,
+  canReopenWorkOrder,
   type NewWorkOrder,
   type WorkOrderAttachment,
   type WorkOrderPriority,
@@ -53,6 +54,8 @@ export interface MockOrder {
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+  /** Who made the latest change (display name) — reported to the twin with every update. */
+  lastActor?: string | null;
 }
 
 export interface MockStore {
@@ -60,6 +63,8 @@ export interface MockStore {
   save(order: MockOrder): Promise<void>;
   get(id: string): Promise<MockOrder | null>;
   list(customerRef: string): Promise<MockOrder[]>;
+  /** Deletes the given orders of one customer; returns how many were there. */
+  remove(customerRef: string, ids: string[]): Promise<number>;
 }
 
 export class MemoryMockStore implements MockStore {
@@ -76,6 +81,11 @@ export class MemoryMockStore implements MockStore {
   }
   async list(customerRef: string) {
     return [...this.orders.values()].filter((o) => o.customerRef === customerRef).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((o) => structuredClone(o));
+  }
+  async remove(customerRef: string, ids: string[]) {
+    let n = 0;
+    for (const id of ids) if (this.orders.get(id)?.customerRef === customerRef && this.orders.delete(id)) n++;
+    return n;
   }
 }
 
@@ -98,6 +108,8 @@ export const MockActionSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('hours'), hours: z.number().positive().max(24), actor: z.string().min(1).max(80) }),
   z.object({ type: z.literal('parts'), parts: z.string().trim().min(1).max(500), actor: z.string().min(1).max(80) }),
+  /** A completed job is taken up again (completed → in progress) — the only action a finished job accepts. */
+  z.object({ type: z.literal('reopen'), reason: z.string().trim().min(1).max(500), actor: z.string().min(1).max(80) }),
 ]);
 export type MockAction = z.infer<typeof MockActionSchema>;
 
@@ -127,6 +139,7 @@ export function toUpdate(o: MockOrder): WorkOrderUpdate {
     notes: o.notes.map((n) => ({ externalId: n.id, author: n.author, body: n.body, createdAt: n.createdAt })),
     attachments: o.attachments,
     updatedAt: o.updatedAt,
+    ...(o.lastActor ? { changedBy: o.lastActor } : {}),
   };
 }
 
@@ -184,6 +197,7 @@ export function createMockMaintenance(deps: MockMaintenanceDeps) {
         createdAt: at,
         updatedAt: at,
         completedAt: null,
+        lastActor: input.requestedBy,
       };
       await deps.store.insert(order);
       return order;
@@ -191,11 +205,17 @@ export function createMockMaintenance(deps: MockMaintenanceDeps) {
 
     get: (id: string) => deps.store.get(id),
     list: (customerRef: string) => deps.store.list(customerRef),
+    /** Deletes orders of one customer (clearing test jobs). Nothing is reported to the twin: the caller removes its mirror. */
+    remove: (customerRef: string, ids: string[]) => (ids.length > 0 ? deps.store.remove(customerRef, ids) : Promise.resolve(0)),
 
     async act(id: string, action: MockAction): Promise<MockOrder> {
       const order = await deps.store.get(id);
       if (!order) throw new MockMaintenanceError('Work order not found', 404);
-      if (order.status === 'completed' || order.status === 'cancelled') {
+      if (action.type === 'reopen') {
+        if (!canReopenWorkOrder(order.status)) {
+          throw new MockMaintenanceError(`Only a completed work order can be reopened — this one is ${STATUS_WORDS[order.status]}`, 409);
+        }
+      } else if (order.status === 'completed' || order.status === 'cancelled') {
         throw new MockMaintenanceError(`This work order is ${STATUS_WORDS[order.status]} and can no longer be changed`, 409);
       }
       const at = stamp();
@@ -245,8 +265,14 @@ export function createMockMaintenance(deps: MockMaintenanceDeps) {
           // The twin's work order has no parts field: it travels as a note.
           order.notes.push(note(`Parts used: ${action.parts}`));
           break;
+        case 'reopen':
+          order.status = 'in_progress';
+          order.completedAt = null;
+          order.notes.push(note(`Reopened: ${action.reason}`));
+          break;
       }
       order.updatedAt = at;
+      order.lastActor = action.actor;
       return changed(order);
     },
   };

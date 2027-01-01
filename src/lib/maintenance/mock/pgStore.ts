@@ -56,4 +56,12 @@ export const pgMockStore: MockStore = {
     `) as Record<string, unknown>[];
     return rows.map(body);
   },
+  async remove(customerRef, ids) {
+    if (ids.length === 0) return 0;
+    const sql = await db();
+    const rows = (await sql`
+      DELETE FROM mock_maintenance_orders WHERE customer_ref = ${customerRef} AND id = ANY(${ids}) RETURNING id
+    `) as Record<string, unknown>[];
+    return rows.length;
+  },
 };

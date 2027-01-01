@@ -37,6 +37,22 @@ export function formatCompactMoney(m: Pick<Money, 'low' | 'expected' | 'high'>):
   return span === expected ? span : `${span} (expected ${expected})`;
 }
 
+/**
+ * A saving range whose low end is negative, said in plain words — the numbers
+ * stay as they are next to it. Null when the range needs no explanation.
+ *
+ *   −$27k – $111k (expected $6.4k)
+ *   → "Acting now could cost up to $27k more than waiting, or save up to $111k; expected saving $6.4k."
+ */
+export function plainSavingRange(m: Pick<Money, 'low' | 'expected' | 'high'>): string | null {
+  if (!(m.low <= -0.005)) return null;
+  const abs = (v: number) => formatCompactAmount(Math.abs(v));
+  const expected = m.expected >= 0 ? `expected saving ${abs(m.expected)}` : `expected extra cost ${abs(m.expected)}`;
+  if (m.high > 0) return `Acting now could cost up to ${abs(m.low)} more than waiting, or save up to ${abs(m.high)}; ${expected}.`;
+  const span = abs(m.high) === abs(m.low) ? abs(m.low) : `${abs(m.high)} – ${abs(m.low)}`;
+  return `Acting now is estimated to cost ${span} more than waiting; ${expected}.`;
+}
+
 /** A plain number with no more digits than it needs. */
 export function formatNumber(v: number): string {
   const a = Math.abs(v);

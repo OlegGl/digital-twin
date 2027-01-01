@@ -10,6 +10,11 @@
  *   reporting", not two.
  * - A generated (test) sensor: its samples sit on the 5-minute grid, so its
  *   "age" is the time since the last grid sample.
+ * - A generated sensor that is NOT reporting (the simulated "sensor offline"
+ *   fault): the time of the last sample it actually delivered, with the same
+ *   thresholds as the offline rule for generated telemetry (three missed
+ *   5-minute samples) — so the value reads LATE, then STALE at the moment the
+ *   "sensor offline" alert is raised, instead of "updated a moment ago".
  */
 import type { Freshness, FreshnessStatus, ValueOrigin } from '@/lib/platform';
 import { LATE_AFTER_INTERVALS, STALE_AFTER_INTERVALS, ageSeconds, formatAge } from '@/lib/platform/freshness';
@@ -19,6 +24,8 @@ import type { BuildingSeries } from '@/lib/monitoring/series';
 const STEP_MS = 5 * 60_000;
 const WINDOW_HOURS = 48;
 const gridFloor = (t: number) => Math.floor(t / STEP_MS) * STEP_MS;
+/** `RULES.offline.warnGapSteps` (src/lib/monitoring/rules.ts): a generated sensor is offline at its third missed sample — 15 min after its last one. */
+const GENERATED_OFFLINE_STEPS = 3;
 
 export interface SensorFreshnessEntry {
   /** Time of the last stored reading (ISO); null when there is none in the last 48 h. */
@@ -27,20 +34,43 @@ export interface SensorFreshnessEntry {
   expectedCadenceSeconds: number;
   /** Silence after which the sensor counts as not reporting (the "sensor offline" rule's own threshold), in seconds. */
   staleAfterSeconds: number;
+  /** True for a sensor on generated telemetry that is not delivering samples (a simulated offline sensor): test data. */
+  generated?: boolean;
 }
 
-/** Per sensor on stored readings: last reading and cadence. Sensors on generated telemetry have no entry. */
+/**
+ * Per sensor: last reading and cadence — for every sensor on stored readings,
+ * and for a generated sensor that has stopped delivering samples. A generated
+ * sensor that is reporting has no entry (its age is its last grid sample).
+ */
 export function sensorFreshnessOf(series: BuildingSeries, now: number): Record<string, SensorFreshnessEntry> {
   const out: Record<string, SensorFreshnessEntry> = {};
-  if (!series.reporting) return out;
-  // The gap of the newest grid sample is measured to the end of its bucket, capped at "now".
-  const measuredAt = Math.min(series.start + series.count * series.step, now);
-  for (const [id, r] of series.reporting) {
-    const gap = r.gapMs[series.count - 1];
+  if (series.reporting) {
+    // The gap of the newest grid sample is measured to the end of its bucket, capped at "now".
+    const measuredAt = Math.min(series.start + series.count * series.step, now);
+    for (const [id, r] of series.reporting) {
+      const gap = r.gapMs[series.count - 1];
+      out[id] = {
+        lastSampleAt: Number.isFinite(gap) ? new Date(measuredAt - gap).toISOString() : null,
+        expectedCadenceSeconds: Math.round(r.cadenceMs / 1000),
+        staleAfterSeconds: Math.round(r.offlineAfterMs / 1000),
+      };
+    }
+  }
+  // Generated sensors with no sample now: what the engine's offline rule looks at (`NaN` = a missed sample).
+  const last = series.count - 1;
+  for (const [id, values] of series.values) {
+    if (series.reporting?.has(id)) continue;
+    const live = series.live?.values.get(id);
+    // Reporting right now (the live reading, or — on the grid instant itself — the newest grid sample).
+    if (live !== undefined ? !Number.isNaN(live) : !Number.isNaN(values[last])) continue;
+    let i = last;
+    while (i >= 0 && Number.isNaN(values[i])) i--;
     out[id] = {
-      lastSampleAt: Number.isFinite(gap) ? new Date(measuredAt - gap).toISOString() : null,
-      expectedCadenceSeconds: Math.round(r.cadenceMs / 1000),
-      staleAfterSeconds: Math.round(r.offlineAfterMs / 1000),
+      lastSampleAt: i >= 0 ? new Date(series.start + i * series.step).toISOString() : null,
+      expectedCadenceSeconds: series.step / 1000,
+      staleAfterSeconds: (GENERATED_OFFLINE_STEPS * series.step) / 1000,
+      generated: true,
     };
   }
   return out;
@@ -72,7 +102,7 @@ export function sensorFreshnessInput(data: SensorFreshnessSource, sensorId: stri
       observedAt: stored.lastSampleAt,
       expectedCadenceSeconds: stored.expectedCadenceSeconds,
       staleAfterSeconds: stored.staleAfterSeconds,
-      origin: data.testSensorIds?.includes(sensorId) ? 'generated' : 'real',
+      origin: stored.generated || data.testSensorIds?.includes(sensorId) ? 'generated' : 'real',
       missingLabel: NO_READING_LABEL,
       staleWhenMissing: true,
     };

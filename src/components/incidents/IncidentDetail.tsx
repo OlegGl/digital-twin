@@ -152,7 +152,7 @@ export default function IncidentDetail({ incident, alerts, now, refreshKey, onBa
         {incident.verification && <div className="mt-3"><VerificationLine verification={incident.verification} block /></div>}
         {incident.readOnly && (
           <p role="status" className="mt-3 rounded-md border border-orange-500/40 bg-orange-500/10 px-3 py-2 text-xs text-orange-100">
-            Incidents cannot be saved right now, so this one cannot be edited or dispatched. It is a live grouping of the current alarms.
+            Incidents cannot be saved right now, so this one cannot be edited and no work order can be sent. It is a live grouping of the current alarms.
           </p>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
@@ -201,6 +201,24 @@ export default function IncidentDetail({ incident, alerts, now, refreshKey, onBa
             <div><dt className="text-gray-500">Priority</dt><dd className="text-gray-200">{PRIORITY_LABEL[order.priority]}</dd></div>
             <div><dt className="text-gray-500">Labour</dt><dd className="text-gray-200">{order.labourHours != null ? `${order.labourHours} h` : '–'}</dd></div>
           </dl>
+          {order.followUp && order.followUp.state !== 'cleared' && !(order.followUp.state === 'reopened' && order.status === 'completed') && (
+            <p data-testid="incident-follow-up" data-state={order.followUp.state} role="status" className="mt-3 flex items-start gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+              <svg className="mt-0.5 h-4 w-4 flex-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3 2.5 20h19L12 3Z" />
+                <path d="M12 10v4.5M12 17.5v.2" />
+              </svg>
+              <span>
+                <span className="font-semibold">
+                  {order.followUp.state === 'needs-another-look'
+                    ? `Needs another look — sent back to ${order.assignee?.name ?? 'the technician'}`
+                    : `Needs another look — reopened${order.followUp.reopenedBy ? ` by ${order.followUp.reopenedBy}` : ''}`}
+                </span>
+                <span className="block text-xs text-amber-100/80">
+                  {order.followUp.reading ?? 'Readings still out of limits after the fix'} · as read {formatDateTime(order.followUp.at)}
+                </span>
+              </span>
+            </p>
+          )}
           {order.latestNotes.length > 0 && (
             <ul data-testid="incident-workorder-notes" className="mt-3 space-y-1.5 border-t border-gray-800 pt-2">
               {order.latestNotes.map((n) => (
@@ -266,7 +284,7 @@ export default function IncidentDetail({ incident, alerts, now, refreshKey, onBa
           </ul>
           {dependents.length > 0 && (
             <>
-              <p className="mb-1 mt-3 text-xs text-gray-400">Fed from the probable cause, per the twin’s drawing:</p>
+              <p className="mb-1 mt-3 text-xs text-gray-400">Fed by the probable cause, per the twin’s drawing:</p>
               <ul className="space-y-1 text-sm">
                 {dependents.map((e) => (
                   <li key={e.id} data-equipment-id={e.id} className="text-gray-200">

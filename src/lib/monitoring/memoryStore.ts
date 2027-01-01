@@ -75,6 +75,7 @@ export class MemoryStore implements MonitoringStore {
       alertId: input.alertId,
       action: input.action,
       actor: input.actor,
+      ...(input.actorUserId ? { actorUserId: input.actorUserId } : {}),
       ...(input.note ? { note: input.note } : {}),
       createdAt,
       scope: input.scope,

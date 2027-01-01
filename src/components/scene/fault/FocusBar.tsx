@@ -5,8 +5,8 @@
  * it: step along the chain, and "show everything". It replaces the systems
  * legend while a problem is in focus.
  */
-import type { FaultFocus, FocusRole } from '@/lib/faultFocus';
-import { ROLE_MEANING } from '@/lib/faultFocus';
+import type { FaultFocus } from '@/lib/faultFocus';
+import { ROLE_LABEL, ROLE_MEANING } from '@/lib/faultFocus';
 import { LINK_STYLE, ROLE_STYLE } from './focusStyle';
 
 interface Props {
@@ -22,15 +22,6 @@ interface Props {
   labelsShown: number | null;
   compact?: boolean;
 }
-
-const KEY_TEXT: Record<FocusRole, string> = {
-  cause: 'Cause',
-  subject: 'Traced',
-  affected: 'Affected',
-  downstream: 'Depends on it',
-  upstream: 'Feeds it',
-  evidence: 'Evidence',
-};
 
 function LineSample({ dashed, hex }: { dashed: boolean; hex: string }) {
   return (
@@ -57,11 +48,11 @@ export default function FocusBar({ focus, causeColour, showAll, onToggleShowAll,
       {!compact && (
         <ul data-testid="focus-key" aria-label="Key to the marks" className="mb-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-gray-300">
           {roles.map((r) => (
-            <li key={r} className="flex items-center gap-1.5" title={ROLE_MEANING[r]}>
+            <li key={r} data-role={r} className="flex items-center gap-1.5" title={ROLE_MEANING[r]}>
               <span aria-hidden="true" className="w-3 text-center" style={{ color: r === 'cause' || r === 'affected' ? causeColour : ROLE_STYLE[r].hex }}>
                 {ROLE_STYLE[r].glyph}
               </span>
-              <span className="whitespace-nowrap">{KEY_TEXT[r]}</span>
+              <span className="whitespace-nowrap">{ROLE_LABEL[r]}</span>
               {(r === 'upstream' || r === 'downstream') && focus.links.some((l) => l.role === r) && (
                 <LineSample dashed={LINK_STYLE[r].dashed} hex={LINK_STYLE[r].hex} />
               )}

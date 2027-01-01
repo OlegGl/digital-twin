@@ -354,7 +354,9 @@ export function createMonitoringService(deps: ServiceDeps) {
     }
     response.latestValues = entry.latest ?? (entry.latest = latestValues(series));
     response.realSensorIds = [...series.realSensorIds];
-    if (series.reporting) response.sensorFreshness = sensorFreshnessOf(series, now);
+    // Sensors on stored readings, and generated sensors that have stopped delivering samples (a simulated offline sensor).
+    const freshness = sensorFreshnessOf(series, now);
+    if (series.reporting || Object.keys(freshness).length > 0) response.sensorFreshness = freshness;
     if (degraded) response.degraded = DEGRADED_MESSAGE;
     return { building, response, scopeOf, storedIdOf, actionsOf, historyScopes, degraded, evaluationMs };
   }
@@ -443,6 +445,8 @@ export function createMonitoringService(deps: ServiceDeps) {
       simulation: SimulationState,
       now: number,
       history: string[] = [],
+      /** The signed-in user behind the request; stored beside the typed `actor` name. */
+      by: { userId?: string | null } = {},
     ): Promise<ActionResult> {
       const result = await evaluate(request.buildingId, simulation, now, history);
       if (!result) return { status: 'building-not-found' };
@@ -472,6 +476,7 @@ export function createMonitoringService(deps: ServiceDeps) {
           alertId: result.storedIdOf.get(alert.id) ?? alert.id,
           action: request.action,
           actor: request.actor,
+          ...(by.userId ? { actorUserId: by.userId } : {}),
           ...(request.note ? { note: request.note } : {}),
           workflow: next,
         });

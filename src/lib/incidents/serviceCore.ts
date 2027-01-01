@@ -18,6 +18,7 @@ import type { CostBook, CostEstimate } from '@/lib/costing/types';
 import { relatedNodes } from '@/lib/monitoring/related';
 import { SHARED_SCOPE, alertScope, readableScopes, simulationFor } from '@/lib/monitoring/scope';
 import type { MonitoringService } from '@/lib/monitoring/serviceCore';
+import { SIMULATED_RETENTION_MS } from '@/lib/monitoring/store';
 import type { Alert, SimulationState } from '@/lib/monitoring/types';
 import type { PredictionService } from '@/lib/predict/service';
 import type { Prediction } from '@/lib/predict/types';
@@ -52,7 +53,7 @@ import type {
   WorkOrderSummary,
 } from './types';
 
-export const INCIDENTS_DEGRADED = 'Incidents cannot be saved right now — this is a live grouping of the current alarms. Editing and dispatching are unavailable.';
+export const INCIDENTS_DEGRADED = 'Incidents cannot be saved right now — this is a live grouping of the current alarms. Editing and sending work orders are unavailable.';
 
 export const IncidentPatchSchema = z
   .object({
@@ -80,8 +81,14 @@ export interface IncidentServiceDeps {
   audit: AuditRecorder;
   /** The tenant's cost book (tariffs and assumptions). Without it incidents carry no dollar estimate. */
   costBook?: (tenantId: string, buildingId: string) => Promise<CostBook>;
+  /** Maintenance systems whose work orders are test data (the stand-in). Only their orders are removed with simulated incidents. */
+  testSystems?: readonly string[];
   log?: (message: string, err?: unknown) => void;
 }
+
+/** Old simulated incidents are looked for at most this often per server instance and tenant. */
+export const PURGE_INTERVAL_MS = 3_600_000;
+export const STILL_OUT_REASON = 'readings still out of limits after the fix';
 
 /** The stored estimate of an incident whose fault is still on is refreshed at most this often. */
 export const COST_REFRESH_MS = 5 * 60_000;
@@ -122,7 +129,14 @@ export function summarizeOrder(o: WorkOrder): WorkOrderSummary {
     updatedAt: o.updatedAt,
     completedAt: o.completedAt ?? null,
     syncedAt: o.syncedAt ?? null,
+    followUp: o.followUp ?? null,
   };
+}
+
+/** The reading that is still out of limits, in words: "Walk-in Freezer 1: 14.2 °F — above 0 °F". */
+export function readingText(alert: Pick<Alert, 'sensorName' | 'currentValue' | 'unit' | 'threshold'>): string {
+  const value = alert.currentValue == null ? 'no data' : `${Math.round(alert.currentValue * 10) / 10} ${alert.unit}`.trim();
+  return `${alert.sensorName}: ${value}${alert.threshold?.label ? ` — ${alert.threshold.label}` : ''}`;
 }
 
 function verificationOf(r: IncidentRecord, order: WorkOrder | undefined, now: number): IncidentVerification | null {
@@ -138,6 +152,10 @@ function verificationOf(r: IncidentRecord, order: WorkOrder | undefined, now: nu
     return now - since < VERIFY_GRACE_MS
       ? { state: 'verifying', at: order.completedAt ?? order.updatedAt, text: 'Fixed — verifying: waiting for the readings to return inside limits' }
       : { state: 'still-out-of-limits', at: order.completedAt ?? order.updatedAt, text: 'Still out of limits after the fix' };
+  }
+  // Reopened for another look and the fault is still in the readings: it is still the same finding.
+  if (present && order.followUp?.state === 'reopened') {
+    return { state: 'still-out-of-limits', at: order.followUp.completedAt, text: 'Still out of limits after the fix' };
   }
   if (!present && r.detail.members.length > 0) {
     return { state: 'readings-normal', at: new Date(now).toISOString(), text: 'Readings are back inside limits — waiting for the work order to be completed' };
@@ -161,22 +179,81 @@ export function createIncidentService(deps: IncidentServiceDeps) {
   };
   // A building's configuration changes rarely; alarms are evaluated every few seconds.
   const buildings = new Map<string, { at: number; value: BuildingConfig }>();
-  async function buildingOf(id: string): Promise<BuildingConfig | null> {
-    const hit = buildings.get(id);
+  // Kept per tenant: a building id of one organisation must never answer for another.
+  async function buildingOf(tenantId: string, id: string): Promise<BuildingConfig | null> {
+    const key = `${tenantId}|${id}`;
+    const hit = buildings.get(key);
     if (hit && Date.now() - hit.at < 60_000) return hit.value;
     const value = await deps.getBuilding(id);
     if (value) {
       if (buildings.size > 20) buildings.clear();
-      buildings.set(id, { at: Date.now(), value });
+      buildings.set(key, { at: Date.now(), value });
     }
     return value;
+  }
+
+  /**
+   * "Still out of limits after the fix" goes back to the technician. For every
+   * incident of THIS requester's view (so never one whose simulation they
+   * cannot see): a job completed longer ago than the verification period while
+   * an alarm is still present is marked "needs another look" — the job itself
+   * stays completed until its technician reopens it — and a mark that is no
+   * longer true (the alarms cleared) is withdrawn.
+   */
+  async function followUp(records: IncidentRecord[], orders: Map<string, WorkOrder>, alerts: Map<string, Alert>, now: number) {
+    for (const r of records) {
+      const order = r.workOrderId ? orders.get(r.workOrderId) : undefined;
+      if (!order) continue;
+      const present = r.detail.members.filter((m) => m.condition === 'active');
+      try {
+        if (order.status === 'completed' && order.completedAt && isIncidentOpen(r.status) && present.length > 0) {
+          if (now - Date.parse(order.completedAt) < VERIFY_GRACE_MS) continue;
+          if (order.followUp && order.followUp.completedAt === order.completedAt) continue;
+          const primary = present.find((m) => m.alertId === r.detail.primaryAlertId) ?? present[0];
+          const alert = alerts.get(primary.alertId);
+          orders.set(order.id, await deps.workOrders.flagFollowUp(order, { reason: STILL_OUT_REASON, reading: alert ? readingText(alert) : primary.sensorName }));
+        } else if (order.followUp?.state === 'needs-another-look' && (present.length === 0 || !isIncidentOpen(r.status))) {
+          orders.set(order.id, await deps.workOrders.clearFollowUp(order));
+        }
+      } catch (err) {
+        log('incidents: could not update the "needs another look" mark', err);
+      }
+    }
+  }
+
+  const lastPurge = new Map<string, number>();
+  /**
+   * Simulated incidents (and the test work orders raised for them) are kept as
+   * long as simulated alarms are (`SIMULATED_RETENTION_MS`), then removed —
+   * lazily, on a request, because nothing runs between requests.
+   */
+  async function purgeExpired(tenantId: string, now: number): Promise<{ incidents: number; workOrders: number }> {
+    const cutoff = new Date(now - SIMULATED_RETENTION_MS).toISOString();
+    const removed = await deps.store.deleteSimulatedIncidents({ tenantId, updatedBefore: cutoff }, deps.testSystems ?? []);
+    await deps.workOrders.removeFromTestSystems(removed.workOrders);
+    if (removed.incidentIds.length > 0) {
+      await deps.audit({
+        tenantId,
+        actorLabel: 'Twin (test-data retention)',
+        action: 'simulator.test_data_purge',
+        target: { type: 'simulation', id: null },
+        detail: { incidents: removed.incidentIds.length, workOrders: removed.workOrders.length, olderThan: cutoff, what: 'simulated incidents and their test work orders' },
+      });
+    }
+    return { incidents: removed.incidentIds.length, workOrders: removed.workOrders.length };
+  }
+  function purgeSometimes(tenantId: string, now: number) {
+    const wall = Date.now();
+    if (wall - (lastPurge.get(tenantId) ?? 0) < PURGE_INTERVAL_MS) return;
+    lastPurge.set(tenantId, wall);
+    purgeExpired(tenantId, now).catch((err) => log('incidents: purge of old simulated incidents failed', err));
   }
 
   /** Alarms → incidents for one building, as this requester may see them. */
   async function load(session: Session, buildingId: string, ctx: RequestContext): Promise<Loaded | null> {
     const [result, building] = await Promise.all([
       deps.monitoring.getAlerts(buildingId, ctx.simulation, ctx.now, ctx.history ?? []),
-      buildingOf(buildingId),
+      buildingOf(session.tenantId, buildingId),
     ]);
     if (!result || !building) return null;
     const simulation = simulationFor(buildingId, ctx.simulation);
@@ -248,7 +325,9 @@ export function createIncidentService(deps: IncidentServiceDeps) {
         records.push(...outcome.incidents);
       }
       if (events.length > 0) await deps.store.addEvents(events);
+      await followUp(records, orders, base.alerts, ctx.now);
       await costIncidents(records, true);
+      purgeSometimes(tenantId, ctx.now);
       return { ...base, records, orders, degraded: false };
     } catch (err) {
       log('incidents: store unavailable, serving a computed grouping', err);
@@ -569,11 +648,35 @@ export function createIncidentService(deps: IncidentServiceDeps) {
       return toDetail(record, loaded, s, ctx.now);
     },
 
+    purgeExpired,
+
+    /**
+     * The simulator's "Reset all": removes the simulated incidents of the given
+     * simulator runs (the requester's own — the route takes them from the
+     * requester's simulator cookies) and the TEST work orders raised for them,
+     * in the mirror and in the stand-in maintenance system. Nothing that comes
+     * from real alarms can match: see `HandoffStore.deleteSimulatedIncidents`.
+     */
+    async removeSimulated(session: Session | null, runIds: string[]): Promise<{ incidents: number; workOrders: number }> {
+      const s = requirePermission(session, 'simulator.run');
+      const scopes = [...new Set(runIds.filter((id) => id !== SHARED_SCOPE))];
+      if (scopes.length === 0) return { incidents: 0, workOrders: 0 };
+      const removed = await deps.store.deleteSimulatedIncidents({ tenantId: s.tenantId, scopes }, deps.testSystems ?? []);
+      await deps.workOrders.removeFromTestSystems(removed.workOrders);
+      await deps.audit({
+        session: s,
+        action: 'simulator.test_data_clear',
+        target: { type: 'simulation', id: null },
+        detail: { runs: scopes.length, incidents: removed.incidentIds.length, workOrders: removed.workOrders.length, what: 'simulated incidents and their test work orders', sessionId: s.id },
+      });
+      return { incidents: removed.incidentIds.length, workOrders: removed.workOrders.length };
+    },
+
     /** `POST /api/incidents` — a proactive incident from an early warning on one point. */
     async openFromPrediction(session: Session | null, buildingId: string, sensorId: string, ctx: RequestContext): Promise<IncidentDetailView> {
       const s = requirePermission(session, 'incidents.manage');
       if (!deps.predictions) throw new ConflictError('Early warnings are not available');
-      const [predicted, building] = await Promise.all([deps.predictions.getPredictions(buildingId, ctx.simulation, ctx.now), buildingOf(buildingId)]);
+      const [predicted, building] = await Promise.all([deps.predictions.getPredictions(buildingId, ctx.simulation, ctx.now), buildingOf(s.tenantId, buildingId)]);
       if (!predicted || !building) throw new NotFoundError('Building');
       const p: Prediction | undefined = predicted.predictions.find((x) => x.sensorId === sensorId);
       if (!p) throw new BadRequestError('There is no early warning on this point right now');

@@ -81,6 +81,10 @@ export function createMockConnector(mock: MockMaintenance, token: () => string =
       return toUpdate(order);
     },
 
+    async reopenWorkOrder(externalId: string, input: { actor: string; reason: string }) {
+      return toUpdate(await mock.act(externalId, { type: 'reopen', reason: input.reason, actor: input.actor }));
+    },
+
     async parseWebhook(request: Request) {
       if (!tokenMatches(request.headers.get(WEBHOOK_TOKEN_HEADER), token())) return null;
       let body: unknown;

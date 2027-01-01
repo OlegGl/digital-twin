@@ -41,7 +41,7 @@ export default function DispatchForm({ incident, onDone }: { incident: IncidentD
   return (
     <form data-testid="incident-dispatch" onSubmit={submit} className="space-y-3 rounded-lg border border-gray-800 bg-[#111118] p-4">
       <div>
-        <h3 className="text-sm font-semibold text-white">Dispatch a work order</h3>
+        <h3 className="text-sm font-semibold text-white">Send work order</h3>
         <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-400">
           Goes to {system.label}
           {system.test && (

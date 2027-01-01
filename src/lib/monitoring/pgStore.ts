@@ -73,6 +73,11 @@ export const ensureMonitoringTables = once(async () => {
     )
   `;
   await sql`ALTER TABLE alert_actions ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT ''`;
+  // Who really did it: the signed-in user's id beside the name typed into "Your name". Nullable, so a
+  // catalogue-only change; existing rows and the system's own re-raise keep NULL. (Applied here, with
+  // this store's other columns, rather than through `createSchemaEnsurer`: this store also runs on the
+  // injected client of tests/auth-tenant.test.ts, where the platform's ensurer has no database.)
+  await sql`ALTER TABLE alert_actions ADD COLUMN IF NOT EXISTS actor_user_id TEXT`;
   await sql`ALTER TABLE alerts ADD COLUMN IF NOT EXISTS peak DOUBLE PRECISION`;
   await sql`ALTER TABLE alerts ADD COLUMN IF NOT EXISTS trough DOUBLE PRECISION`;
   await sql`CREATE INDEX IF NOT EXISTS idx_alert_actions_scope ON alert_actions (building_id, scope, created_at)`;
@@ -89,6 +94,7 @@ function toAction(r: Record<string, unknown>): StoredAction {
     alertId: r.alert_id as string,
     action: r.action as AlertActionType,
     actor: r.actor as string,
+    ...(r.actor_user_id ? { actorUserId: r.actor_user_id as string } : {}),
     ...(r.note ? { note: r.note as string } : {}),
     createdAt: iso(r.created_at),
     scope,
@@ -199,10 +205,10 @@ export const pgStore: MonitoringStore = {
     const tenantId = currentTenantId();
     const [inserted] = await sql.transaction([
       sql`
-        INSERT INTO alert_actions (id, building_id, alert_id, action, actor, note, scope, tenant_id)
+        INSERT INTO alert_actions (id, building_id, alert_id, action, actor, note, scope, tenant_id, actor_user_id)
         VALUES (${randomUUID()}, ${input.buildingId}, ${input.alertId}, ${input.action}, ${input.actor},
-                ${input.note ?? null}, ${input.scope}, ${tenantId})
-        RETURNING id, alert_id, action, actor, note, scope, created_at
+                ${input.note ?? null}, ${input.scope}, ${tenantId}, ${input.actorUserId ?? null})
+        RETURNING id, alert_id, action, actor, note, scope, created_at, actor_user_id
       `,
       sql`
         UPDATE alerts SET workflow = ${input.workflow}, updated_at = now()
@@ -221,9 +227,9 @@ export const pgStore: MonitoringStore = {
     const [, inserted] = await sql.transaction([
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
       sql`
-        INSERT INTO alert_actions (id, building_id, alert_id, action, actor, note, scope, tenant_id)
+        INSERT INTO alert_actions (id, building_id, alert_id, action, actor, note, scope, tenant_id, actor_user_id)
         SELECT ${randomUUID()}, ${input.buildingId}, ${input.alertId}, ${input.action}, ${input.actor},
-               ${input.note ?? null}, ${input.scope}, ${tenantId}
+               ${input.note ?? null}, ${input.scope}, ${tenantId}, ${input.actorUserId ?? null}
         WHERE NOT EXISTS (
           SELECT 1 FROM alert_actions
           WHERE building_id = ${input.buildingId} AND scope = ${input.scope} AND alert_id = ${input.alertId}
@@ -231,7 +237,7 @@ export const pgStore: MonitoringStore = {
             -- the given time is cut to milliseconds, the stored one is finer
             AND created_at >= ${since}::timestamptz + interval '1 millisecond'
         )
-        RETURNING id, alert_id, action, actor, note, scope, created_at
+        RETURNING id, alert_id, action, actor, note, scope, created_at, actor_user_id
       `,
     ]);
     const row = (inserted as Record<string, unknown>[])[0];

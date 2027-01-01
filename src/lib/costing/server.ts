@@ -6,6 +6,8 @@
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import type { BuildingConfig } from '@/lib/buildingSchema';
+import { filterSimulation, type RequestSimulation } from '@/lib/auth/simulation';
+import { runWithSession } from '@/lib/auth/tenantContext';
 import { getBundledBuilding } from '@/lib/bundledBuildings';
 import { runModel } from '@/lib/model';
 import { parseSimulation, parseSimulationHistory } from '@/lib/monitoring/scenarios';
@@ -59,10 +61,24 @@ interface BuildingAlerts {
   realSensorIds: string[];
 }
 
-/** The building and its alerts exactly as the requester sees them (their simulated faults included). */
-async function buildingAlerts(buildingId: string, request: NextRequest, now: number): Promise<BuildingAlerts | null> {
-  const simulation = parseSimulation(request.cookies.get(SIM_COOKIE)?.value);
-  const history = parseSimulationHistory(request.cookies.get(SIM_HISTORY_COOKIE)?.value);
+/**
+ * The simulator state to apply for `session`: the `dt_sim` cookies, limited to
+ * the runs this role may see (a role without `simulator.run` is shown only the
+ * runs someone with it registered — `src/lib/auth/simulation.ts`).
+ */
+function simulationOf(session: Session, request: NextRequest): Promise<RequestSimulation> {
+  return filterSimulation(session, {
+    simulation: parseSimulation(request.cookies.get(SIM_COOKIE)?.value),
+    history: parseSimulationHistory(request.cookies.get(SIM_HISTORY_COOKIE)?.value),
+  });
+}
+
+/**
+ * The building and its alerts exactly as the requester sees them (their simulated faults included).
+ * Must run inside `runWithSession`: `monitoring` and the building lookup read the current tenant.
+ */
+async function buildingAlerts(session: Session, buildingId: string, request: NextRequest, now: number): Promise<BuildingAlerts | null> {
+  const { simulation, history } = await simulationOf(session, request);
   const [result, view] = await Promise.all([
     monitoring.getAlerts(buildingId, simulation, now, history),
     monitoring.peek(buildingId, simulation, now),
@@ -73,8 +89,16 @@ async function buildingAlerts(buildingId: string, request: NextRequest, now: num
 
 const notFound = (what: string) => new CostingError(`${what} not found`, 404, 'not-found');
 
-/** One estimate for the signed-in tenant. Throws `CostingError` (400 / 404). */
-export async function estimateFor(session: Session, body: EstimateRequest, request: NextRequest, now = Date.now()): Promise<EstimateResponse> {
+/**
+ * One estimate for the signed-in tenant. Throws `CostingError` (400 / 404).
+ * Everything runs with `session`'s tenant as the current scope, so a building
+ * or an alert of another organisation is "not found".
+ */
+export function estimateFor(session: Session, body: EstimateRequest, request: NextRequest, now = Date.now()): Promise<EstimateResponse> {
+  return runWithSession(session, () => estimateInScope(session, body, request, now));
+}
+
+async function estimateInScope(session: Session, body: EstimateRequest, request: NextRequest, now: number): Promise<EstimateResponse> {
   const book = await costing.book(session.tenantId, body.buildingId);
   const done = (estimate: CostEstimate): EstimateResponse => ({
     buildingId: body.buildingId, generatedAt: new Date(now).toISOString(), estimate, ...(book.degraded ? { degraded: book.degraded } : {}),
@@ -95,7 +119,7 @@ export async function estimateFor(session: Session, body: EstimateRequest, reque
   }
 
   if (body.kind === 'prediction') {
-    const simulation = parseSimulation(request.cookies.get(SIM_COOKIE)?.value);
+    const { simulation } = await simulationOf(session, request);
     const view = await monitoring.peek(body.buildingId, simulation, now);
     if (!view) throw notFound('Building');
     const { predictions } = predictBuilding(view.building, view.series, { now, exclude: view.alertSensorIds });
@@ -104,7 +128,7 @@ export async function estimateFor(session: Session, body: EstimateRequest, reque
     return done(estimatePredictionCost(prediction, { book, building: view.building, now }));
   }
 
-  const loaded = await buildingAlerts(body.buildingId, request, now);
+  const loaded = await buildingAlerts(session, body.buildingId, request, now);
   if (!loaded) throw notFound('Building');
   if (body.kind === 'alert') {
     const alert = loaded.alerts.find((a) => a.id === body.alertId);
@@ -119,9 +143,13 @@ export async function estimateFor(session: Session, body: EstimateRequest, reque
   ));
 }
 
-/** GET /api/costs/summary */
-export async function summaryFor(session: Session, buildingId: string, days: number, request: NextRequest, now = Date.now()): Promise<CostSummary> {
-  const [book, loaded] = await Promise.all([costing.book(session.tenantId, buildingId), buildingAlerts(buildingId, request, now)]);
+/** GET /api/costs/summary — in `session`'s tenant scope, like `estimateFor`. */
+export function summaryFor(session: Session, buildingId: string, days: number, request: NextRequest, now = Date.now()): Promise<CostSummary> {
+  return runWithSession(session, () => summaryInScope(session, buildingId, days, request, now));
+}
+
+async function summaryInScope(session: Session, buildingId: string, days: number, request: NextRequest, now: number): Promise<CostSummary> {
+  const [book, loaded] = await Promise.all([costing.book(session.tenantId, buildingId), buildingAlerts(session, buildingId, request, now)]);
   if (!loaded) throw notFound('Building');
 
   // The energy comparison needs a behaviour model and the reported year; without either it is left out.

@@ -2,6 +2,7 @@
  * "What is affected", in plain words and short: one line per role, names when
  * there are few, counts when there are many. Pure.
  */
+import { ROLE_LABEL } from './text';
 import type { FaultFocus, FocusBasis, FocusRole } from './types';
 
 export interface SummaryLine {
@@ -13,25 +14,6 @@ export interface SummaryLine {
   /** How the line is known; 'mixed' when its items differ. */
   basis: FocusBasis | 'mixed';
 }
-
-export const ROLE_LABEL: Record<FocusRole, string> = {
-  cause: 'Cause',
-  subject: 'Tracing',
-  affected: 'Affected',
-  downstream: 'Feeds',
-  upstream: 'Fed by',
-  evidence: 'Evidence',
-};
-
-/** The longer wording, for the on-screen key and tooltips. */
-export const ROLE_MEANING: Record<FocusRole, string> = {
-  cause: 'Where the fault is, or its probable cause',
-  subject: 'The equipment being traced',
-  affected: 'In alarm, or named as affected',
-  downstream: 'Depends on it (it feeds these)',
-  upstream: 'Feeds it (upstream)',
-  evidence: 'Worth reading beside the fault',
-};
 
 export const BASIS_LABEL: Record<FocusBasis, string> = {
   measured: 'measured',
