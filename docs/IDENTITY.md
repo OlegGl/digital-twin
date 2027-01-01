@@ -139,7 +139,7 @@ Their sessions carry `demo: true`.
 | 3D view, Dashboard, Alerts, Buildings list | ✓ | ✓ | ✓ |
 | My work (assigned work orders — the incidents feature) | – | – | ✓ |
 | Acknowledge / note / resolve alerts | ✓ | ✓ | ✓ |
-| What if (nav entry, page, "What if this fails?" link) | ✓ | ✓ | – ("No access") |
+| Simulation (nav entry, page, "What if this fails?" link) | ✓ | ✓ | – ("No access") |
 | Fault simulator (button on Alerts) | ✓ | – | – |
 | Building editor, New / Import / Edit / Delete | ✓ | – | – ("No access") |
 | Admin (nav entry and area) | ✓ | – | – ("Administrators only") |

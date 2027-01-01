@@ -96,8 +96,8 @@ test('a linked run opens as it was shared, and equipment mode lists what depends
   // The nav has the page between Dashboard and Buildings.
   const nav = page.getByRole('navigation').getByRole('link').filter({ visible: true });
   const labels = (await nav.allTextContents()).map((t) => t.trim());
-  expect(labels.indexOf('What if')).toBe(labels.indexOf('Dashboard') + 1);
-  expect(labels.indexOf('Buildings')).toBe(labels.indexOf('What if') + 1);
+  expect(labels.indexOf('Simulation')).toBe(labels.indexOf('Dashboard') + 1);
+  expect(labels.indexOf('Buildings')).toBe(labels.indexOf('Simulation') + 1);
 
   expect(errors, errors.join('\n')).toEqual([]);
 });

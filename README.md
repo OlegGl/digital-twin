@@ -16,7 +16,7 @@ Interactive 3D digital twin for mixed-use commercial buildings. Built with Next.
 - Health header: critical / warning counts, sensors online, per-structure status
 - Active alerts, then system cards and charts with a time-range selector and per-sensor drill-down
 
-### What if (`/whatif`)
+### Simulation (`/whatif`)
 - Test a change or a failure on the plant model before it happens: presets (cold snap with boilers out, heat wave with half the heat rejection, more EV chargers, a sold-out weekend, a boiler lost tonight) or single controls
 - Findings in plain words, worst first, then baseline-against-scenario charts; the run lives in the URL, so it can be linked
 - Equipment mode: take one piece of equipment out of service and see what depends on it — also reached from the 3D view's equipment panel ("What if this fails?")
@@ -129,9 +129,9 @@ Of the ten fault scenarios this catches the slow ones: the chiller drift is anno
 
 The plant-level behaviour model is not used here: its electric demand is calibrated to the block's yearly energy report and the panel sensors to their own ratings, so the two are not on a common basis and their difference says nothing about a fault.
 
-## What if
+## Simulation
 
-The behaviour model answers "what is the plant doing"; **What if** (`/whatif`, `src/lib/whatif/`, `POST /api/whatif`) answers "what would it do if…". A run is the model twice over the same hours — the baseline as things are, and a scenario with the changes — and the two compared. Both share the 12 hours of warm-up before now, so they start from the same loop temperature, and every change takes effect from now on (default: the next 48 hours).
+The behaviour model answers "what is the plant doing"; **Simulation** (`/whatif`, `src/lib/whatif/`, `POST /api/whatif`) answers "what would it do if…". A run is the model twice over the same hours — the baseline as things are, and a scenario with the changes — and the two compared. Both share the 12 hours of warm-up before now, so they start from the same loop temperature, and every change takes effect from now on (default: the next 48 hours).
 
 **What can be changed.**
 
@@ -254,7 +254,7 @@ changed value becomes *configured*, or *real* when its published source is given
 |---|---|---|
 | Alert | Cost so far, and what the next hour and day add | Energy and water wasted (reading over expected × duration × tariff), business impact (downtime, spoilage, water damage × the floor area the point watches and how that space is used), and the call-out. Parts are not counted. |
 | Early warning | Expected saving from acting now | (chance of failure × what the failure would cost) − (planned call-out + planned parts). The low end can be negative. |
-| What if | Scenario minus baseline | Energy, billed demand and gas at the cost book's tariffs, plus the impact of unmet heating or cooling. The what-if module's own rough `costUsd` is unchanged. |
+| Simulation | Scenario minus baseline | Energy, billed demand and gas at the cost book's tariffs, plus the impact of unmet heating or cooling. The what-if module's own rough `costUsd` is unchanged. |
 | Dashboard "Money" | Cost of faults, avoided cost, reported minus modelled energy | See below. |
 
 Insurance credits, environmental credits and a carbon price are listed as

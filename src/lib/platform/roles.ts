@@ -66,7 +66,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   'costs.edit': 'Edit tariffs and cost assumptions',
   'users.manage': 'Manage users',
   'financials.view': 'View financial figures',
-  'whatif.run': 'Run "what if" analyses',
+  'whatif.run': 'Run simulations',
   'simulator.run': 'Run the fault simulator',
   'audit.view': 'View the audit trail',
 };

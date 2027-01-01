@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import WhatIf from '@/components/whatif/WhatIf';
 
 export const metadata: Metadata = {
-  title: 'What if — Digital Twin',
+  title: 'Simulation — Digital Twin',
   description: 'Test a change or a failure on the model of the building before it happens.',
 };
 

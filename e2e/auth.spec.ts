@@ -200,7 +200,7 @@ test.describe('demo Technician', () => {
 test.describe('demo Property manager', () => {
   test('sees the dashboards and What if — no Admin, no simulator, no building editor', async ({ page }) => {
     await demoSignIn(page, 'manager');
-    await expect.poll(() => navLabels(page)).toEqual(['3D View', 'Dashboard', 'What if', 'Buildings']);
+    await expect.poll(() => navLabels(page)).toEqual(['3D View', 'Dashboard', 'Simulation', 'Buildings']);
 
     await page.goto('/dashboard');
     await expect(page).toHaveURL(/\/dashboard$/);
@@ -239,7 +239,7 @@ test.describe('demo Property manager', () => {
 test.describe('demo Admin', () => {
   test('sees everything: Admin, What if, the simulator, the building editor', async ({ page }) => {
     await demoSignIn(page, 'admin');
-    await expect.poll(() => navLabels(page)).toEqual(['3D View', 'Dashboard', 'What if', 'Buildings', 'Admin']);
+    await expect.poll(() => navLabels(page)).toEqual(['3D View', 'Dashboard', 'Simulation', 'Buildings', 'Admin']);
     await page.goto('/alerts');
     await expect(page.getByTestId('simulator-toggle')).toBeVisible();
     await page.goto('/buildings');
@@ -300,7 +300,7 @@ test.describe('demo Admin', () => {
     await theirs.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(theirs.getByTestId('user-menu')).toBeVisible();
     // operator: the simulator and What if, but no Admin
-    await expect.poll(() => navLabels(theirs)).toEqual(['3D View', 'Dashboard', 'What if', 'Buildings']);
+    await expect.poll(() => navLabels(theirs)).toEqual(['3D View', 'Dashboard', 'Simulation', 'Buildings']);
     expect((await theirs.request.get('/api/users')).status()).toBe(403);
     expect((await theirs.request.post('/api/simulator', { data: { simulation: {} } })).status()).toBe(200);
 

@@ -510,16 +510,16 @@ export default function WhatIf() {
   return (
     <div data-testid="whatif-page" data-loading={state.loading} className="mx-auto h-full max-w-7xl overflow-y-auto p-4 md:p-6" style={{ minHeight: 0 }}>
       <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <h1 className="text-lg font-semibold text-white">What if</h1>
+        <h1 className="text-lg font-semibold text-white">Simulation</h1>
         <p className="text-xs text-gray-500">Test a change or a failure on the model before it happens, and read what it would do.</p>
         <OriginLegend className="ml-auto" />
       </div>
 
       {!buildingId ? (
-        <p className="rounded-lg border border-gray-800 bg-[#111118] p-4 text-sm text-gray-400">Select a building to run a what-if.</p>
+        <p className="rounded-lg border border-gray-800 bg-[#111118] p-4 text-sm text-gray-400">Select a building to run a simulation.</p>
       ) : state.unsupported ? (
         <p data-testid="whatif-unsupported" className="rounded-lg border border-gray-800 bg-[#111118] p-4 text-sm text-gray-400">
-          What-if runs need a behaviour model of the plant, and this building has none. Select 2200 Westlake to try one.
+          Simulations need a behaviour model of the plant, and this building has none. Select 2200 Westlake to try one.
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">

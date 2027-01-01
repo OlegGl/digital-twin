@@ -10,7 +10,7 @@ import type { EstimateKind, Rate } from '@/lib/costing/types';
 const FEED_LABEL: Record<EstimateKind, string> = {
   fault: 'cost of a fault',
   prediction: 'early warnings',
-  whatif: 'what-if',
+  whatif: 'simulation',
   summary: 'money summary',
 };
 
