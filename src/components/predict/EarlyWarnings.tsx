@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import FaultFocusLink from '@/components/scene/fault/FaultFocusLink';
 import { OriginIcon } from '@/components/DataOrigin';
 import PredictionCost from '@/components/costing/PredictionCost';
 import { formatAgo, placeParts, sensorHref } from '@/components/monitoring/format';
@@ -109,7 +110,8 @@ export default function EarlyWarnings({ state, variant = 'full', now, className 
           const parts = predictionParts(p);
           const began = formatAgo(p.startedAt, now);
           return (
-            <li key={p.sensorId}>
+            <li key={p.sensorId} className="relative">
+              <FaultFocusLink subject={{ kind: 'warning', id: p.sensorId }} variant="corner" testId="early-warning-3d" />
               <Link
                 href={sensorHref(p.sensorId)}
                 data-testid="early-warning"

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { Suspense, useState, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { Sensor, SensorType, SystemNode } from '@/types';
@@ -24,6 +24,15 @@ import { sensorOrigin } from '@/components/DataOrigin';
 import SceneBreadcrumb, { type Crumb } from '@/components/scene/SceneBreadcrumb';
 import { buildSceneIndex, groupHealth, writeSelection, type SceneSelection } from '@/components/scene/sceneNav';
 import type { GroupState } from '@/components/monitoring/HealthOverview';
+import { usePredictions } from '@/lib/predict/client';
+import { useSession } from '@/lib/platform/client';
+import { applyFocus, equipmentOfSensor, focusKey, focusSentence, menuActions, parseFocus, ROLE_LABEL, type FocusSubject, type MenuActionId } from '@/lib/faultFocus';
+import { useFaultFocus } from '@/components/scene/fault/useFaultFocus';
+import FaultFocusPanel from '@/components/scene/fault/FaultFocusPanel';
+import FaultContextMenu from '@/components/scene/fault/FaultContextMenu';
+import FocusBar from '@/components/scene/fault/FocusBar';
+import FocusChip from '@/components/scene/fault/FocusChip';
+import { ROLE_STYLE, SEVERITY_HEX, itemKey, type ItemRef } from '@/components/scene/fault/focusStyle';
 
 const BuildingScene = dynamic(() => import('@/components/building/BuildingScene'), {
   ssr: false,
@@ -89,6 +98,26 @@ function HomeInner() {
   );
   // null = automatic: folded while a point's own panel is open.
   const [windowFolded, setWindowFolded] = useState<boolean | null>(null);
+  // ── Fault focus: one problem, and only what is relevant to it ─────────────
+  // `/?alert=`, `/?warning=`, `/?incident=`, `/?node=&focus=1`, `/?sensor=&focus=1` (src/lib/faultFocus/url.ts).
+  // A stack, so "show what it feeds" from inside a fault can be stepped back out of with Esc.
+  const urlSubject = parseFocus(searchParams);
+  const urlKey = focusKey(urlSubject);
+  const [focusStack, setFocusStack] = useState<FocusSubject[]>(() => (urlSubject ? [urlSubject] : []));
+  const focusSubject = focusStack[focusStack.length - 1] ?? null;
+  // A navigation to this page with another subject in the address (a link from an alert, the back button).
+  const [seenUrlKey, setSeenUrlKey] = useState(urlKey);
+  if (urlKey !== seenUrlKey) {
+    setSeenUrlKey(urlKey);
+    if (urlKey !== focusKey(focusSubject)) setFocusStack(urlSubject ? [urlSubject] : []);
+  }
+  const [focusShowAll, setFocusShowAll] = useState(false);
+  const [focusStep, setFocusStep] = useState<{ key: string; item: ItemRef | null; nonce: number }>({ key: '', item: null, nonce: 0 });
+  const [focusMenu, setFocusMenu] = useState<{ item: ItemRef; at: { x: number; y: number } } | null>(null);
+  const [focusPanelFolded, setFocusPanelFolded] = useState<boolean | null>(null);
+  const [trendSensor, setTrendSensor] = useState<{ key: string; id: string } | null>(null);
+  const [labelsShown, setLabelsShown] = useState<number | null>(null);
+  const lastPointer = useRef({ x: 0, y: 0 });
   const [showKeys, setShowKeys] = useState(false);
   const [selectedNode, setSelectedNode] = useState<SystemNode | null>(null);
   const [showConfig, setShowConfig] = useState(false);
@@ -102,6 +131,8 @@ function HomeInner() {
   const alerts = useAlerts(selectedId);
   const realWorld = useRealWorld(selectedId);
   const model = useModel(selectedId);
+  const predictions = usePredictions(focusSubject ? selectedId : null, alerts.data?.generatedAt ?? '');
+  const { can } = useSession();
   const sensorStatus = alerts.data?.sensorStatus;
   const alertSensorCount = sensorStatus ? Object.keys(sensorStatus).length : 0;
 
@@ -173,7 +204,70 @@ function HomeInner() {
     },
     [navigate, sceneIndex, floorId],
   );
-  const focusAlert = useCallback((alert: Alert) => showPoint(alert.sensorId), [showPoint]);
+
+  // ── Fault focus ───────────────────────────────────────────────────────────
+  const resolvedFocus = useFaultFocus(focusSubject, buildingConfig, alerts, predictions);
+  const faultFocus = resolvedFocus?.state === 'ready' ? resolvedFocus.focus : null;
+  const inFocus = !!focusSubject;
+  const focusKeyNow = resolvedFocus?.key ?? '';
+  const currentItem = focusStep.key === focusKeyNow ? focusStep.item : null;
+
+  /** The address follows the focus; the point selection underneath is kept for the way back. */
+  const writeFocus = useCallback(
+    (subject: FocusSubject | null) => {
+      const url = new URL(window.location.href);
+      applyFocus(url.searchParams, subject);
+      if (subject?.kind !== 'point') {
+        if (selectedSensorId) url.searchParams.set('sensor', selectedSensorId);
+        else url.searchParams.delete('sensor');
+      }
+      const next = `${url.pathname}${url.search}`;
+      if (next !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(null, '', next);
+    },
+    [selectedSensorId],
+  );
+  const setFocusTo = useCallback(
+    (stack: FocusSubject[]) => {
+      setFocusStack(stack);
+      setFocusMenu(null);
+      setSelectedNode(null);
+      if (stack.length === 0) setFocusShowAll(false);
+      writeFocus(stack[stack.length - 1] ?? null);
+    },
+    [writeFocus],
+  );
+  /** Put a problem in focus (from the alerts overlay, a link, a context menu). */
+  const enterFocus = useCallback((subject: FocusSubject) => setFocusTo([subject]), [setFocusTo]);
+  /** Re-run the focus from inside it ("show what it feeds"): Esc comes back here. */
+  const pushFocus = useCallback(
+    (subject: FocusSubject) => {
+      if (focusKey(subject) === focusKey(focusSubject)) return;
+      setFocusTo([...focusStack, subject]);
+    },
+    [focusStack, focusSubject, setFocusTo],
+  );
+  /** Esc: one level back — out of a trace into the fault it came from, then out to where the operator was. */
+  const leaveFocus = useCallback(() => setFocusTo(focusStack.slice(0, -1)), [focusStack, setFocusTo]);
+  const closeFocus = useCallback(() => setFocusTo([]), [setFocusTo]);
+  const focusAlert = useCallback((alert: Alert) => enterFocus({ kind: 'alert', id: alert.id }), [enterFocus]);
+
+  const goToItem = useCallback(
+    (item: ItemRef) => setFocusStep((prev) => ({ key: focusKeyNow, item, nonce: prev.nonce + 1 })),
+    [focusKeyNow],
+  );
+  const stepFocus = useCallback(
+    (delta: number) => {
+      const steps = faultFocus?.steps ?? [];
+      if (steps.length === 0) return;
+      const at = currentItem ? steps.findIndex((st) => st.kind === currentItem.kind && st.id === currentItem.id) : -1;
+      const next = at < 0 ? (delta > 0 ? 0 : steps.length - 1) : (at + delta + steps.length) % steps.length;
+      goToItem({ kind: steps[next].kind, id: steps[next].id });
+    },
+    [faultFocus, currentItem, goToItem],
+  );
+  const openFocusMenu = useCallback((item: ItemRef, at?: { x: number; y: number }) => {
+    setFocusMenu({ item, at: at ?? { ...lastPointer.current } });
+  }, []);
 
   const goSite = useCallback(() => {
     navigate({ structureId: null, floorId: null, sensorId: null }, (nonce) => ({ kind: 'home', nonce }));
@@ -217,6 +311,19 @@ function HomeInner() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+      if (inFocus) {
+        // Fault focus has its own keys: Esc back out, `,` and `.` along the chain.
+        if (e.key === 'Escape') {
+          if (focusMenu) setFocusMenu(null);
+          else if (showConfig) setShowConfig(false);
+          else leaveFocus();
+        } else if (showConfig) return;
+        else if (e.key === ',') stepFocus(-1);
+        else if (e.key === '.') stepFocus(1);
+        else return;
+        e.preventDefault();
+        return;
+      }
       if (e.key === 'Escape') {
         if (showConfig) setShowConfig(false);
         else if (selectedNode) setSelectedNode(null);
@@ -235,7 +342,7 @@ function HomeInner() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [goUp, goSite, goStructure, stepFloor, sceneIndex, showConfig, selectedNode]);
+  }, [goUp, goSite, goStructure, stepFloor, sceneIndex, showConfig, selectedNode, inFocus, focusMenu, leaveFocus, stepFocus]);
 
   const structureHealth = useMemo(() => {
     const map = new Map<string, GroupState>();
@@ -295,20 +402,62 @@ function HomeInner() {
   );
 
   // One floating window beside (never under) the point's panel; on small screens the panel takes its place.
-  const windowShown = !!focusedEntry && !(selectedSensor && (isPhone || isNarrow)) && !(selectedNode && wireframeMode);
+  // In fault focus the focus panel takes the place of both.
+  const sensorPanelShown = !!selectedSensor && !inFocus;
+  const windowShown = !inFocus && !!focusedEntry && !(selectedSensor && (isPhone || isNarrow)) && !(selectedNode && wireframeMode);
   const windowCollapsed = windowFolded ?? !!selectedSensor;
-  const rightPanelPx = selectedSensor
-    ? SENSOR_PANEL_PX
-    : windowShown && !windowCollapsed && !isPhone
+  // On a phone the sheet starts folded: the scene is the point of the exercise.
+  const focusPanelCollapsed = focusPanelFolded ?? false;
+  const focusPanelShown = !!faultFocus && !!resolvedFocus;
+  const rightPanelPx = inFocus
+    ? focusPanelShown && !focusPanelCollapsed && !isPhone
       ? WINDOW_PX + GAP_PX
-      : 0;
+      : 0
+    : selectedSensor
+      ? SENSOR_PANEL_PX
+      : windowShown && !windowCollapsed && !isPhone
+        ? WINDOW_PX + GAP_PX
+        : 0;
   const scenePanel: 'right' | 'bottom' | null = isPhone
-    ? selectedSensor || (windowShown && !windowCollapsed)
+    ? (inFocus ? focusPanelShown && !focusPanelCollapsed : selectedSensor || (windowShown && !windowCollapsed))
       ? 'bottom'
       : null
     : rightPanelPx
       ? 'right'
       : null;
+
+  // The context menu of one mark, label or list row.
+  const menuItem = focusMenu?.item ?? null;
+  const menuSensor = menuItem?.kind === 'sensor' ? sensors.find((sn) => sn.id === menuItem.id) ?? null : null;
+  const menuNode = menuItem?.kind === 'node' ? buildingConfig?.systems.flatMap((sy) => sy.nodes).find((n) => n.id === menuItem.id) ?? null : null;
+  const menuInSet = menuItem
+    ? menuItem.kind === 'sensor'
+      ? faultFocus?.sensors.find((sn) => sn.id === menuItem.id)
+      : faultFocus?.nodes.find((n) => n.id === menuItem.id)
+    : undefined;
+  const menuEquipment =
+    menuItem?.kind === 'sensor' && buildingConfig
+      ? faultFocus?.ties.find((t) => t.sensorId === menuItem.id)?.nodeId ?? equipmentOfSensor(buildingConfig, menuItem.id)
+      : null;
+  const realIncident = resolvedFocus?.incident && !resolvedFocus.incident.derived ? resolvedFocus.incident : null;
+  const onMenuAction = (id: MenuActionId) => {
+    if (!menuItem) return;
+    const equipment = menuItem.kind === 'node' ? menuItem.id : menuEquipment;
+    if (id === 'focus') {
+      // In the set: look at it. Outside it ("show everything"): put it in focus — as its own fault when it has one.
+      const ownAlert = menuItem.kind === 'sensor' ? alerts.open.find((a) => a.sensorId === menuItem.id) : undefined;
+      if (menuInSet) goToItem(menuItem);
+      else if (ownAlert) pushFocus({ kind: 'alert', id: ownAlert.id });
+      else pushFocus(menuItem.kind === 'node' ? { kind: 'node', id: menuItem.id, trace: 'both' } : { kind: 'point', id: menuItem.id });
+    } else if (id === 'feeds' && equipment) pushFocus({ kind: 'node', id: equipment, trace: 'feeds' });
+    else if (id === 'fed-by' && equipment) pushFocus({ kind: 'node', id: equipment, trace: 'fedby' });
+    else if (id === 'related') pushFocus(menuItem.kind === 'node' ? { kind: 'node', id: menuItem.id, trace: 'both' } : { kind: 'point', id: menuItem.id });
+    else if (id === 'trend' && menuItem.kind === 'sensor') {
+      setTrendSensor({ key: focusKeyNow, id: menuItem.id });
+      setFocusPanelFolded(false);
+    }
+  };
+  const causeColour = resolvedFocus?.severity ? SEVERITY_HEX[resolvedFocus.severity] : ROLE_STYLE.subject.hex;
 
   const crumbs: Crumb[] = [
     { key: 'site', label: buildingConfig?.name ?? 'Site', title: 'Whole site (0)', onClick: goSite },
@@ -331,6 +480,9 @@ function HomeInner() {
       data-focus-structure={structureId ?? ''}
       data-focus-floor={floorId ?? ''}
       data-monitoring={alerts.data ? 'ok' : alerts.error ? 'unavailable' : 'loading'}
+      onPointerDownCapture={(e) => {
+        lastPointer.current = { x: e.clientX, y: e.clientY };
+      }}
       className="relative w-full h-full overflow-hidden"
     >
       {!buildingConfig ? (
@@ -362,25 +514,120 @@ function HomeInner() {
         structureHealth={structureHealth}
         latestValues={alerts.data?.latestValues}
         onFaultFocus={showPoint}
-        onSensorSelect={selectSensor}
+        onSensorSelect={inFocus ? (sensor) => openFocusMenu({ kind: 'sensor', id: sensor.id }) : selectSensor}
+        fault={
+          faultFocus && resolvedFocus
+            ? {
+                focus: faultFocus,
+                key: focusKeyNow,
+                severity: resolvedFocus.severity,
+                showAll: focusShowAll,
+                current: currentItem,
+                stepNonce: focusStep.key === focusKeyNow ? focusStep.nonce : 0,
+                maxLabels: isPhone ? 3 : 6,
+                topInset: isPhone ? 56 : 0,
+                onMenu: openFocusMenu,
+                onGo: goToItem,
+                onLabelsShown: setLabelsShown,
+              }
+            : null
+        }
         wireframeMode={wireframeMode}
         visibleSystems={visibleSystems}
         onNodeSelect={handleNodeSelect}
         buildingConfig={buildingConfig}
         sensorStatus={sensorStatus}
-        selectedSensorId={selectedSensor?.id ?? null}
+        selectedSensorId={inFocus ? null : selectedSensor?.id ?? null}
         focus={focus}
       />
       )}
 
-      {buildingConfig && (
-        <SceneBreadcrumb
-          crumbs={crumbs}
-          className={selectedSensor && !isPhone ? 'max-w-[calc(100vw-26rem)]' : 'max-w-[calc(100vw-9.5rem)]'}
+      {buildingConfig && inFocus && resolvedFocus && (
+        <FocusChip
+          subject={resolvedFocus.subject}
+          state={resolvedFocus.state}
+          title={faultFocus?.title ?? (resolvedFocus.state === 'loading' ? 'Loading…' : 'Not found')}
+          sentence={faultFocus ? focusSentence(faultFocus) : resolvedFocus.message ?? ''}
+          relevantCount={faultFocus?.relevantCount ?? 0}
+          depth={focusStack.length}
+          siteName={buildingConfig.name}
+          message={resolvedFocus.message}
+          shownAs={faultFocus?.subject.kind}
+          onBack={leaveFocus}
+          onClose={closeFocus}
         />
       )}
 
-      <SceneAlertsOverlay alerts={alerts} selectedSensorId={selectedSensor?.id ?? null} onSelect={focusAlert} />
+      {buildingConfig && !inFocus && (
+        <SceneBreadcrumb
+          crumbs={crumbs}
+          className={sensorPanelShown && !isPhone ? 'max-w-[calc(100vw-26rem)]' : 'max-w-[calc(100vw-9.5rem)]'}
+        />
+      )}
+
+      {/* On a phone in fault focus the row belongs to the focus bar; the alert count stays in the navigation. */}
+      {!(inFocus && isPhone) && <SceneAlertsOverlay
+        alerts={alerts}
+        selectedSensorId={inFocus ? resolvedFocus?.alert?.sensorId ?? null : selectedSensor?.id ?? null}
+        onSelect={focusAlert}
+        compact={inFocus}
+      />}
+
+      {faultFocus && resolvedFocus && buildingConfig && (
+        <>
+          <FaultFocusPanel
+            focus={faultFocus}
+            subject={resolvedFocus.subject}
+            building={buildingConfig}
+            alerts={alerts}
+            alert={resolvedFocus.alert}
+            prediction={resolvedFocus.prediction}
+            incident={resolvedFocus.incident}
+            incidentsAvailable={resolvedFocus.incidentsAvailable}
+            cost={resolvedFocus.cost}
+            severity={resolvedFocus.severity}
+            current={currentItem}
+            trendSensorId={trendSensor?.key === focusKeyNow ? trendSensor.id : null}
+            onGo={goToItem}
+            onMenu={openFocusMenu}
+            onClose={closeFocus}
+            collapsed={focusPanelCollapsed}
+            onToggleCollapsed={() => setFocusPanelFolded(!focusPanelCollapsed)}
+            layout={isPhone ? 'sheet' : 'card'}
+          />
+          <FocusBar
+            focus={faultFocus}
+            causeColour={causeColour}
+            showAll={focusShowAll}
+            onToggleShowAll={() => setFocusShowAll((v) => !v)}
+            stepIndex={currentItem ? faultFocus.steps.findIndex((st) => st.kind === currentItem.kind && st.id === currentItem.id) + 1 : 0}
+            onStep={stepFocus}
+            labelsShown={labelsShown}
+            compact={isPhone}
+          />
+        </>
+      )}
+
+      {focusMenu && menuItem && (menuSensor || menuNode) && (
+        <FaultContextMenu
+          key={`${itemKey(menuItem)}|${focusMenu.at.x}|${focusMenu.at.y}`}
+          at={focusMenu.at}
+          title={menuSensor?.name ?? menuNode?.name ?? ''}
+          subtitle={menuInSet ? `${ROLE_LABEL[menuInSet.role]} · ${menuInSet.reason}` : 'Not part of this problem'}
+          glyph={menuInSet ? ROLE_STYLE[menuInSet.role].glyph : undefined}
+          colour={menuInSet && (menuInSet.role === 'cause' || menuInSet.role === 'affected') ? causeColour : menuInSet ? ROLE_STYLE[menuInSet.role].hex : undefined}
+          actions={menuActions({
+            can,
+            item: menuItem,
+            equipmentId: menuEquipment,
+            alertId: menuItem.kind === 'sensor' ? alerts.open.find((a) => a.sensorId === menuItem.id)?.id ?? null : null,
+            incidentId: realIncident?.id ?? null,
+            incidentsAvailable: resolvedFocus?.incidentsAvailable ?? false,
+          })}
+          onAction={onMenuAction}
+          onClose={() => setFocusMenu(null)}
+        />
+      )}
 
       {windowShown && focusedEntry && (
         <ContextWindow
@@ -401,7 +648,7 @@ function HomeInner() {
       )}
 
       {/* Shortcuts: one quiet line, spelled out on demand */}
-      {buildingConfig && sceneIndex.structures.length > 0 && (
+      {buildingConfig && sceneIndex.structures.length > 0 && !inFocus && (
         <div className="absolute bottom-4 left-[19rem] z-10 hidden text-[10px] text-gray-500 lg:block" data-testid="scene-keys" data-hud="keys">
           <button
             type="button"
@@ -425,7 +672,7 @@ function HomeInner() {
         </div>
       )}
 
-      <Legend
+      {!faultFocus && <Legend
         wireframeMode={wireframeMode}
         visibleSystems={visibleSystems}
         onToggleSystem={toggleSystem}
@@ -435,9 +682,9 @@ function HomeInner() {
             ? 'Open a structure to see its points'
             : undefined
         }
-      />
+      />}
 
-      {selectedSensor && (
+      {sensorPanelShown && selectedSensor && (
         <SensorPanel
           sensor={selectedSensor}
           onClose={() => selectSensor(null)}
@@ -454,11 +701,11 @@ function HomeInner() {
         />
       )}
 
-      {selectedNode && wireframeMode && !selectedSensor && (
+      {selectedNode && wireframeMode && !selectedSensor && !inFocus && (
         <SystemNodePanel node={selectedNode} onClose={() => setSelectedNode(null)} />
       )}
 
-      <button
+      {!inFocus && <button
         onClick={toggleWireframe}
         data-hud="xray"
         className={`absolute top-4 right-16 z-20 min-w-[44px] min-h-[44px] px-3 flex items-center gap-2 rounded-lg border transition-all ${
@@ -473,7 +720,7 @@ function HomeInner() {
           <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
         </svg>
         <span className="text-xs font-medium hidden sm:inline">X-Ray</span>
-      </button>
+      </button>}
 
       <button
         onClick={() => setShowConfig(!showConfig)}

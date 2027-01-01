@@ -18,10 +18,13 @@ export default function SceneAlertsOverlay({
   alerts,
   selectedSensorId,
   onSelect,
+  compact = false,
 }: {
   alerts: UseAlerts;
   selectedSensorId: string | null;
   onSelect: (alert: Alert) => void;
+  /** Folded to its title row until opened (fault focus: one problem is on screen, the list waits). */
+  compact?: boolean;
 }) {
   const quiet = silencedFaults(alerts.data, alerts.open);
   // null = follow the screen size (open on desktop, collapsed on a phone).
@@ -89,7 +92,7 @@ export default function SceneAlertsOverlay({
     );
   }
 
-  const listCls = expanded === null ? 'hidden sm:block' : expanded ? 'block' : 'hidden';
+  const listCls = expanded === null ? (compact ? 'hidden' : 'hidden sm:block') : expanded ? 'block' : 'hidden';
 
   return (
     <div
@@ -99,7 +102,7 @@ export default function SceneAlertsOverlay({
     >
       <button
         type="button"
-        onClick={() => setExpanded((v) => (v === null ? window.innerWidth < 640 : !v))}
+        onClick={() => setExpanded((v) => (v === null ? compact || window.innerWidth < 640 : !v))}
         aria-expanded={expanded ?? undefined}
         className="flex min-h-[40px] w-full items-center gap-2 px-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
       >
@@ -129,7 +132,7 @@ export default function SceneAlertsOverlay({
                   data-severity={a.severity}
                   onClick={() => onSelect(a)}
                   aria-pressed={current}
-                  title="Show this point in the 3D view"
+                  title="Show this fault in the 3D view"
                   className={`flex w-full items-start gap-2 rounded-md border px-2 py-1.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
                     current ? 'border-blue-500/70 bg-blue-500/10' : 'border-transparent hover:bg-white/5'
                   }`}

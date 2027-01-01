@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import type { MouseEvent } from 'react';
+import FaultFocusLink from '@/components/scene/fault/FaultFocusLink';
 import type { Alert, AlertCondition, AlertWorkflow, Severity } from '@/lib/monitoring/types';
 import {
   SEVERITY_META,
@@ -137,6 +138,8 @@ export function AlertRow({ alert, now, selected = false, onSelect, compact = fal
   const resolved = alert.workflow === 'resolved';
 
   return (
+    // The wrapper only anchors the "view in 3D" corner link: a link cannot sit inside the row's own link.
+    <div className="relative">
     <Link
       href={alertHref(alert.id)}
       onClick={handleClick}
@@ -173,7 +176,7 @@ export function AlertRow({ alert, now, selected = false, onSelect, compact = fal
         <span className="mt-1 block text-sm font-medium leading-snug text-white">{alert.title}</span>
         <span className="mt-0.5 block truncate text-xs text-gray-400" title={alertLocation(alert)}>{alertLocation(alert)}</span>
         <span className="mt-0.5 block truncate text-xs text-gray-500" title={alert.summary}>{alert.summary}</span>
-        <span className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs ${compact ? 'mt-1' : 'mt-1'}`}>
+        <span className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 pr-7 text-xs ${compact ? 'mt-1' : 'mt-1'}`}>
           <span className="font-medium tabular-nums text-gray-200">{valueVsLimit(alert, now)}</span>
           <span className="text-gray-500" title={new Date(alert.startedAt).toLocaleString()}>
             Started {formatAgo(alert.startedAt, now) || formatClock(alert.startedAt)}
@@ -190,6 +193,8 @@ export function AlertRow({ alert, now, selected = false, onSelect, compact = fal
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
       </svg>
     </Link>
+    {!resolved && <FaultFocusLink subject={{ kind: 'alert', id: alert.id }} variant="corner" testId="alert-row-3d" />}
+    </div>
   );
 }
 

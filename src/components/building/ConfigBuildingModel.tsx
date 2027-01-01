@@ -75,12 +75,19 @@ export type FloorMode = 'normal' | 'open' | 'cut' | 'ghost' | 'hidden';
 /** A click that was not the end of a camera drag. */
 const isTap = (e: { delta: number }) => e.delta <= 4;
 const PICK_VOLUME = { pickVolume: true };
+const NO_RAYCAST = () => null;
 
-function FloorVolume({ placed, structure, wireframe, mode = 'normal', onPick }: {
+function FloorVolume({ placed, structure, wireframe, mode = 'normal', emphasis, onPick }: {
   placed: PlacedFloor;
   structure?: StructureConfig;
   wireframe: boolean;
   mode?: FloorMode;
+  /**
+   * Fault focus (x-ray only): `core` floors hold the problem and are drawn
+   * bright with a tinted plate; `involved` floors hold something relevant;
+   * `ghost` floors are only there to place the others.
+   */
+  emphasis?: 'core' | 'involved' | 'ghost';
   /** Called when the volume itself is clicked (not a point inside it). */
   onPick?: () => void;
 }) {
@@ -103,6 +110,23 @@ function FloorVolume({ placed, structure, wireframe, mode = 'normal', onPick }: 
     : undefined;
 
   if (mode === 'hidden') return null;
+
+  if (wireframe && emphasis) {
+    const core = emphasis === 'core';
+    return (
+      <group position={[0, base, 0]} rotation={ROT}>
+        {/* Only the floors that hold the problem get a tinted volume: fifty see-through volumes are costly and say nothing. */}
+        {core && (
+          <mesh geometry={full.geometry} raycast={NO_RAYCAST}>
+            <meshBasicMaterial color="#9fc6ee" transparent opacity={0.07} side={THREE.DoubleSide} depthWrite={false} />
+          </mesh>
+        )}
+        <lineSegments geometry={full.edges}>
+          <lineBasicMaterial color={core ? '#cfe6ff' : '#4a6a8a'} transparent opacity={core ? 0.75 : emphasis === 'involved' ? 0.3 : 0.09} />
+        </lineSegments>
+      </group>
+    );
+  }
 
   if (wireframe || mode === 'ghost') {
     const ghost = mode === 'ghost';
@@ -266,6 +290,8 @@ interface Props {
   onStructurePick?: (structureId: string) => void;
   /** Replaces the plain name label of a structure (interactive world markers). */
   renderStructureLabel?: (structure: StructureConfig) => ReactNode;
+  /** Fault focus: floors that hold the problem (`core`) or something relevant (`involved`); every other floor is ghosted. X-ray only. */
+  floorEmphasis?: ReadonlyMap<string, 'core' | 'involved'>;
 }
 
 export default function ConfigBuildingModel({
@@ -278,6 +304,7 @@ export default function ConfigBuildingModel({
   ghostSite = false,
   onStructurePick,
   renderStructureLabel,
+  floorEmphasis,
 }: Props) {
   const placed = useMemo(() => placeFloors(config), [config]);
   const structures = useMemo(
@@ -303,6 +330,7 @@ export default function ConfigBuildingModel({
           placed={p}
           structure={p.floor.structureId ? structures.get(p.floor.structureId) : undefined}
           wireframe={wireframe}
+          emphasis={floorEmphasis ? floorEmphasis.get(p.floor.id) ?? 'ghost' : undefined}
           mode={
             !focusStructureId
               ? 'normal'

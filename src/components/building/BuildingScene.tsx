@@ -17,6 +17,36 @@ import StructureMarker from '@/components/scene/StructureMarker';
 import { FaultIndicators, FaultTracker, type FaultPoint } from '@/components/scene/OffscreenFaults';
 import type { SceneIndex } from '@/components/scene/sceneNav';
 import type { GroupState } from '@/components/monitoring/HealthOverview';
+import type { FaultFocus } from '@/lib/faultFocus';
+import { ROLE_LABEL } from '@/lib/faultFocus';
+import type { Severity } from '@/lib/monitoring/types';
+import { formatValue } from '@/components/monitoring/format';
+import FaultFocusLayer from '@/components/scene/fault/FaultFocusLayer';
+import FocusCamera from '@/components/scene/fault/FocusCamera';
+import { FocusLabelLayer, FocusLabelTracker, type FocusLabel } from '@/components/scene/fault/FocusLabels';
+import { ROLE_STYLE, focusBounds, focusItems, itemColour, itemKey, itemName, itemPosition, itemRole, labelPriority, type ItemRef } from '@/components/scene/fault/focusStyle';
+
+/** Fault focus: the scene shows one problem and only what is relevant to it. */
+export interface FaultScene {
+  focus: FaultFocus;
+  /** Changes when another subject is put in focus (re-frames the camera). */
+  key: string;
+  severity: Severity | null;
+  /** Also draw everything else, faintly. */
+  showAll: boolean;
+  /** The item the camera last stepped to; `stepNonce` repeats a move. */
+  current: ItemRef | null;
+  stepNonce: number;
+  /** At most this many labels in the scene. */
+  maxLabels: number;
+  /** Extra px of HUD under the breadcrumb row (the focus bar on a phone): the view is centred below it. */
+  topInset?: number;
+  /** A mark or label was activated: open its context menu at that screen point. */
+  onMenu: (item: ItemRef, at: { x: number; y: number }) => void;
+  /** An off-screen arrow was clicked: go to that item. */
+  onGo: (item: ItemRef) => void;
+  onLabelsShown?: (shown: number) => void;
+}
 
 /** Where the camera should go. Change `nonce` to repeat a move. */
 export type CameraGoal =
@@ -55,6 +85,8 @@ interface Props {
   latestValues?: Record<string, number | null>;
   /** An off-screen fault indicator was clicked. */
   onFaultFocus?: (sensorId: string) => void;
+  /** Fault focus (see src/lib/faultFocus). While set, it decides what is drawn and where the camera looks. */
+  fault?: FaultScene | null;
 }
 
 /** Sensors further than this from the façade are "deep inside" and get a leader to the roof. */
@@ -65,13 +97,13 @@ const SHEET_PEEK = 0.42;
 const NAV_PX = 56;
 
 /** Shifts the projection so the orbit target sits in the middle of the uncovered part of the canvas. */
-function ViewOffset({ panel, panelWidth }: { panel: 'right' | 'bottom' | null; panelWidth: number }) {
+function ViewOffset({ panel, panelWidth, top = 0 }: { panel: 'right' | 'bottom' | null; panelWidth: number; /** px of HUD at the top of the canvas (fault focus on a phone). */ top?: number }) {
   const size = useThree((s) => s.size);
   const get = useThree((s) => s.get);
   useEffect(() => {
     const camera = get().camera as THREE.PerspectiveCamera;
     const dx = panel === 'right' ? Math.min(panelWidth, size.width * 0.6) / 2 : 0;
-    const dy = panel === 'bottom' ? Math.min(size.height * 0.7, (size.height + NAV_PX) * SHEET_PEEK) / 2 : 0;
+    const dy = (panel === 'bottom' ? Math.min(size.height * 0.7, (size.height + NAV_PX) * SHEET_PEEK) / 2 : 0) - top / 2;
     if (dx || dy) camera.setViewOffset(size.width, size.height, dx, dy, size.width, size.height);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
@@ -80,7 +112,7 @@ function ViewOffset({ panel, panelWidth }: { panel: 'right' | 'bottom' | null; p
       camera.clearViewOffset();
       camera.updateProjectionMatrix();
     };
-  }, [panel, panelWidth, size.width, size.height, get]);
+  }, [panel, panelWidth, top, size.width, size.height, get]);
   return null;
 }
 
@@ -99,6 +131,7 @@ function CameraFocus({
   distance,
   minPitch = 0.4,
   position,
+  disabled = false,
 }: {
   x: number;
   y: number;
@@ -110,13 +143,24 @@ function CameraFocus({
   minPitch?: number;
   /** An exact camera position instead of "the current direction, at `distance`". */
   position?: [number, number, number];
+  /** Another camera (fault focus) has the view: this goal is not acted on, now or when it is released. */
+  disabled?: boolean;
 }) {
   const controls = useThree((s) => s.controls);
   const get = useThree((s) => s.get);
   const anim = useRef<{ target: THREE.Vector3; position: THREE.Vector3 } | null>(null);
+  const handled = useRef<string | null>(null);
 
   useEffect(() => {
     if (!controls) return;
+    const goalKey = `${x}|${y}|${z}|${nonce}|${distance}`;
+    if (disabled) {
+      handled.current = goalKey;
+      anim.current = null;
+      return;
+    }
+    if (handled.current === goalKey) return;
+    handled.current = goalKey;
     const { camera } = get();
     const orbit = controls as unknown as { target: THREE.Vector3 };
     const target = new THREE.Vector3(x, y, z);
@@ -139,7 +183,7 @@ function CameraFocus({
     return () => events.removeEventListener('start', cancel);
     // `position` is read when the move starts; its identity is not a reason to restart.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [controls, get, x, y, z, nonce, distance, minPitch]);
+  }, [controls, get, x, y, z, nonce, distance, minPitch, disabled]);
 
   useFrame((state, dt) => {
     const a = anim.current;
@@ -173,8 +217,21 @@ export default function BuildingScene({
   structureHealth = NO_HEALTH,
   latestValues,
   onFaultFocus,
+  fault = null,
 }: Props) {
   const indicatorRefs = useRef(new Map<string, HTMLButtonElement>());
+  const labelRefs = useRef(new Map<string, HTMLButtonElement>());
+  // Fault focus is an x-ray of its own: only the relevant set, unless "show everything" is on.
+  const inFault = !!fault && fault.focus.found;
+  const xray = wireframeMode || inFault;
+  const faultItems = useMemo(() => (fault && fault.focus.found ? focusItems(fault.focus) : []), [fault]);
+  const relevantSensorIds = useMemo(() => new Set(fault && fault.focus.found ? fault.focus.sensors.map((sn) => sn.id) : []), [fault]);
+  const relevantNodeIds = useMemo(() => new Set(fault && fault.focus.found ? fault.focus.nodes.map((n) => n.id) : []), [fault]);
+  const faultBounds = useMemo(() => (fault && fault.focus.found ? focusBounds(fault.focus) : null), [fault]);
+  const floorEmphasis = useMemo(() => {
+    if (!fault || !fault.focus.found) return undefined;
+    return new Map(fault.focus.floors.map((f) => [f.id, f.core ? ('core' as const) : ('involved' as const)]));
+  }, [fault]);
   // Convert BuildingConfig sensors to the Sensor[] format expected by existing components
   const allSensors: Sensor[] = useMemo(() => sensorsFromConfig(buildingConfig), [buildingConfig]);
 
@@ -266,7 +323,7 @@ export default function BuildingScene({
   const focused = dataDriven ? sceneIndex.byId.get(focusStructureId ?? '') ?? null : null;
   const focusedFloor = focused && focusFloorId ? focused.floors.find((f) => f.floor.id === focusFloorId) ?? null : null;
   const layered = dataDriven && sceneIndex.structures.length > 0;
-  const groundHidden = dataDriven && (wireframeMode || !!focused?.belowGrade);
+  const groundHidden = dataDriven && (xray || !!focused?.belowGrade);
   const isProminent = (sensor: Sensor) => !!sensorStatus[sensor.id] || sensor.id === selectedSensorId;
   const inFocus = (sensor: Sensor) => {
     if (!focused) return false;
@@ -275,6 +332,12 @@ export default function BuildingScene({
     return !focusedFloor || place.floorId === focusedFloor.floor.id;
   };
   const shownSensors = allSensors.filter((sensor) => {
+    if (inFault) {
+      // The relevant points are drawn by the focus layer; the rest only with "show everything".
+      // …and of the rest, "show everything" adds only what else is in alarm: the quiet points stay out of the way.
+      if (relevantSensorIds.has(sensor.id) || !fault?.showAll) return false;
+      return !!sensorStatus[sensor.id];
+    }
     if (isProminent(sensor)) return true;
     if (wireframeMode) {
       // X-ray adds the points the normal view cannot show (below grade, inside parking / plant levels).
@@ -284,17 +347,59 @@ export default function BuildingScene({
     return layered ? inFocus(sensor) : true;
   });
 
-  const faultPoints: FaultPoint[] = allSensors
-    .filter((sensor) => sensorStatus[sensor.id])
-    .slice(0, MAX_INDICATORS)
-    .map((sensor) => ({
-      id: sensor.id,
-      name: sensor.name,
-      status: sensorStatus[sensor.id],
-      x: sensor.position.x,
-      y: sensor.position.y,
-      z: sensor.position.z,
-    }));
+  const currentKey = fault?.current ? itemKey(fault.current) : null;
+  const faultPoints: FaultPoint[] = inFault
+    ? // In focus the edge arrows point at the problem: the cause, what is affected and the current step.
+      faultItems
+        .filter((item) => itemKey(item) === currentKey || ['cause', 'subject', 'affected'].includes(itemRole(item)))
+        .slice(0, MAX_INDICATORS)
+        .map((item) => {
+          const p = itemPosition(item);
+          const live = item.kind === 'sensor' ? item.sensor.status : 'unknown';
+          return {
+            id: itemKey(item),
+            name: itemName(item),
+            status: live === 'alert' || live === 'warning' ? live : ('neutral' as const),
+            x: p.x,
+            y: p.y,
+            z: p.z,
+          };
+        })
+    : allSensors
+        .filter((sensor) => sensorStatus[sensor.id])
+        .slice(0, MAX_INDICATORS)
+        .map((sensor) => ({
+          id: sensor.id,
+          name: sensor.name,
+          status: sensorStatus[sensor.id],
+          x: sensor.position.x,
+          y: sensor.position.y,
+          z: sensor.position.z,
+        }));
+
+  const focusLabels: FocusLabel[] = inFault
+    ? faultItems.map((item) => {
+        const p = itemPosition(item);
+        const role = itemRole(item);
+        const value = item.kind === 'sensor' && latestValues ? latestValues[item.id] : undefined;
+        return {
+          key: itemKey(item),
+          kind: item.kind,
+          id: item.id,
+          name: itemName(item),
+          glyph: ROLE_STYLE[role].glyph,
+          colour: itemColour(item, fault?.severity ?? null),
+          role: ROLE_LABEL[role],
+          detail: item.kind === 'sensor' && value !== undefined && role !== 'evidence' ? (value === null ? 'Offline' : formatValue(value, item.sensor.unit)) : undefined,
+          priority: labelPriority(item, fault?.current ?? null),
+          x: p.x,
+          y: p.y,
+          z: p.z,
+        };
+      })
+    : [];
+  const stepItem = fault?.current ? faultItems.find((item) => itemKey(item) === currentKey) : undefined;
+  const hudInset = { top: 64 + (inFault ? fault?.topInset ?? 0 : 0), left: 12, right: (panel === 'right' ? panelWidth : 0) + 12, bottom: 12 };
 
   // Resolve the camera goal to a point in the world.
   let goal: { x: number; y: number; z: number; distance: number; minPitch?: number; position?: [number, number, number] } | null = null;
@@ -342,10 +447,12 @@ export default function BuildingScene({
         config={buildingConfig}
         wireframe={wireframe}
         hideLabelFor={selectedStructureId}
-        focusStructureId={focused?.structure.id ?? null}
-        focusFloorId={focusedFloor?.floor.id ?? null}
+        focusStructureId={inFault ? null : focused?.structure.id ?? null}
+        focusFloorId={inFault ? null : focusedFloor?.floor.id ?? null}
         ghostSite={!wireframe && groundHidden}
-        onStructurePick={onStructureSelect}
+        onStructurePick={inFault ? undefined : onStructureSelect}
+        floorEmphasis={floorEmphasis}
+        showLabels={!inFault}
         renderStructureLabel={(st) => {
           const entry = sceneIndex.byId.get(st.id);
           const health = structureHealth.get(st.id);
@@ -374,15 +481,15 @@ export default function BuildingScene({
       // Remount per building so the camera and controls pick up its default view.
       key={buildingConfig?.id ?? 'default'}
       camera={{ position: [camPos[0], camPos[1], camPos[2]], fov: 50, near: 1, far: 4000 }}
-      shadows={!wireframeMode}
+      shadows={!xray}
       className="w-full h-full"
       style={{ background: '#0a0a0f' }}
     >
-      <ambientLight intensity={wireframeMode ? 0.6 : 0.35} />
+      <ambientLight intensity={xray ? 0.6 : 0.35} />
       <directionalLight
         position={[240, 400, 180]}
-        intensity={wireframeMode ? 0.4 : 1.2}
-        castShadow={!wireframeMode}
+        intensity={xray ? 0.4 : 1.2}
+        castShadow={!xray}
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
         shadow-camera-far={1400}
@@ -403,7 +510,22 @@ export default function BuildingScene({
 
       <gridHelper args={[1600, 80, '#1a1a2e', '#111122']} position={[0, -0.45, 0]} />
 
-      {wireframeMode ? (
+      {inFault && fault ? (
+        <>
+          {model(true)}
+          {fault.showAll && (
+            <MEPSystemsLayer
+              visibleSystems={visibleSystems}
+              onNodeSelect={(node) => fault.onMenu({ kind: 'node', id: node.id }, { x: window.innerWidth / 2, y: window.innerHeight / 2 })}
+              mepSystems={mepSystems}
+              dim
+              excludeNodeIds={relevantNodeIds}
+            />
+          )}
+          <FaultFocusLayer focus={fault.focus} severity={fault.severity} current={fault.current} onMenu={fault.onMenu} />
+          <FocusLabelTracker labels={focusLabels} refs={labelRefs} max={fault.maxLabels} inset={hudInset} onShown={fault.onLabelsShown} />
+        </>
+      ) : wireframeMode ? (
         <>
           {model(true)}
           <MEPSystemsLayer
@@ -427,21 +549,22 @@ export default function BuildingScene({
           distance={goal.distance}
           minPitch={goal.minPitch}
           position={goal.position}
+          disabled={inFault}
         />
       )}
-      <ViewOffset panel={panel} panelWidth={panelWidth} />
-      {onFaultFocus && (
-        <FaultTracker
-          points={faultPoints}
-          refs={indicatorRefs}
-          inset={{
-            top: 64,
-            left: 12,
-            right: (panel === 'right' ? panelWidth : 0) + 12,
-            bottom: 12,
-          }}
-        />
-      )}
+      <FocusCamera
+        active={inFault}
+        frame={faultBounds}
+        frameKey={fault?.key ?? ''}
+        step={stepItem ? itemPosition(stepItem) : null}
+        stepNonce={fault?.stepNonce ?? 0}
+        panel={panel}
+        panelWidth={panelWidth}
+        sheetShare={SHEET_PEEK}
+        topInset={fault?.topInset ?? 0}
+      />
+      <ViewOffset panel={panel} panelWidth={panelWidth} top={inFault ? fault?.topInset ?? 0 : 0} />
+      {(onFaultFocus || inFault) && <FaultTracker points={faultPoints} refs={indicatorRefs} inset={hudInset} />}
 
       <OrbitControls
         makeDefault
@@ -449,12 +572,27 @@ export default function BuildingScene({
         enableZoom
         enableRotate
         minDistance={20}
-        maxDistance={1100}
+        // A problem spread over the whole block has to fit a phone's narrow view.
+        maxDistance={inFault ? 1700 : 1100}
         maxPolarAngle={Math.PI / 2.1}
         target={[camTarget[0], camTarget[1], camTarget[2]]}
       />
     </Canvas>
-    {onFaultFocus && <FaultIndicators points={faultPoints} refs={indicatorRefs} onSelect={onFaultFocus} />}
+    {inFault && fault ? (
+      <>
+        <FocusLabelLayer labels={focusLabels} refs={labelRefs} current={currentKey} onMenu={fault.onMenu} />
+        <FaultIndicators
+          points={faultPoints}
+          refs={indicatorRefs}
+          onSelect={(key) => {
+            const item = faultItems.find((it) => itemKey(it) === key);
+            if (item) fault.onGo({ kind: item.kind, id: item.id });
+          }}
+        />
+      </>
+    ) : (
+      onFaultFocus && <FaultIndicators points={faultPoints} refs={indicatorRefs} onSelect={onFaultFocus} />
+    )}
     </>
   );
 }

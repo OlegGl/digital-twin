@@ -7,7 +7,8 @@ import * as THREE from 'three';
 export interface FaultPoint {
   id: string;
   name: string;
-  status: 'warning' | 'alert';
+  /** `neutral`: not a status — a relevant item of fault focus that is out of view. */
+  status: 'warning' | 'alert' | 'neutral';
   x: number;
   y: number;
   z: number;
@@ -134,12 +135,14 @@ export function FaultIndicators({
           data-sensor-id={p.id}
           onClick={() => onSelect(p.id)}
           title={`${p.name} — out of view. Click to go there.`}
-          aria-label={`${p.status === 'alert' ? 'Alarm' : 'Warning'} out of view: ${p.name}. Go there.`}
+          aria-label={`${p.status === 'alert' ? 'Alarm' : p.status === 'warning' ? 'Warning' : 'Relevant item'} out of view: ${p.name}. Go there.`}
           style={{ display: 'none' }}
           className={`pointer-events-auto absolute left-0 top-0 h-9 w-9 items-center justify-center rounded-full border shadow-lg backdrop-blur-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
             p.status === 'alert'
               ? 'border-red-400 bg-red-950/90 text-red-200 hover:bg-red-900'
-              : 'border-amber-400 bg-amber-950/90 text-amber-200 hover:bg-amber-900'
+              : p.status === 'warning'
+                ? 'border-amber-400 bg-amber-950/90 text-amber-200 hover:bg-amber-900'
+                : 'border-gray-300 bg-[#111118]/90 text-gray-100 hover:bg-[#1a1a28]'
           }`}
         >
           <svg className="h-4 w-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style={{ transform: 'rotate(var(--fault-angle, 0deg))' }}>

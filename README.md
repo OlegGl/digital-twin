@@ -355,3 +355,62 @@ how tests sign in: [docs/IDENTITY.md](docs/IDENTITY.md).
 
 `npm run db:seed` creates the demo personas (`npm run db:migrate:auth` alone
 re-applies the identity schema; the app also applies it on first use).
+
+## 3D fault view
+
+A fault is one click away from the 3D view showing **that problem and only that
+problem**: the building turns to an x-ray shell, the systems that have nothing
+to do with it are hidden, and what is relevant is drawn by the part it plays.
+
+| Mark | Role | How we know |
+|---|---|---|
+| ◆ pulsing, in the severity's colour | **Cause** — where the fault is, or the equipment that most probably causes it | the point: measured; the equipment: inferred |
+| ■ in the status colour | **Affected** — in alarm, or named on the incident | measured / named |
+| ● sky, dashed link | **Feeds it** (upstream) | the twin's drawing |
+| ○ white, solid link | **Depends on it** (downstream) | the twin's drawing |
+| ▫ grey outline | **Evidence** — a point worth reading beside the fault | related by floor and kind |
+| dotted grey line | a point tied to equipment | **inferred**, never drawn |
+
+Links carry arrows in the direction of flow. Only the cause pulses. The scene
+labels the few most important items, placed so that nothing overlaps; the panel
+lists all of them. **Show everything** brings the rest back, faintly.
+
+Ways in: **View fault in 3D** on an alert, the cube on an alert row and on an
+early-warning card, an alert in the list over the 3D view, and these addresses:
+
+```
+/?alert=<alertId>                           an alert
+/?warning=<sensorId>                        an early warning
+/?incident=<incidentId>                     an incident (with its work order)
+/?node=<nodeId>&focus=1[&trace=feeds|fedby] equipment: what it feeds / what feeds it — no fault needed
+/?sensor=<sensorId>&focus=1                 one point and what it hangs off
+```
+
+`?sensor=`, `?structure=` and `?floor=` without `focus=1` mean what they always did.
+
+The **fault focus panel** (a bottom sheet on a phone) says what is wrong, lists
+what is affected by role, shows the live values with how old they are, the
+trend of the main point with its expected band, the work order (status,
+technician, ETA, latest note) and a cost estimate when the reader may see
+money, and offers the next actions for the reader's role: acknowledge, open the
+alert or incident, dispatch a work order, "what if this stays failed?", and for
+a technician "open my work order". Every mark, label and list row has a
+**context menu** (click, long-press, right-click, or the ⋯ button): focus on
+this · show what it feeds · show what feeds it · show related points · open
+trend · what if this fails. `,` and `.` step along the chain; `Esc` goes back
+one level and then out to where you were.
+
+**What it can and cannot say.** The relevant set is computed in
+`src/lib/faultFocus` from three sources that are never mixed up: readings
+(*measured*), the pipes and feeders of the twin's drawing (*per the twin's
+drawing*), and rules that tie a point to equipment by name, floor and system
+(*inferred* — the drawing does not connect points to equipment). The drawing is
+a demo-level sketch and does not connect the systems with each other, so a
+power loss is not followed through to the pumps and fans that need it. The
+panel states this under "How we know".
+
+```
+GET /api/fault-focus/context?buildingId={id}&alertId={id} | &incidentId={id}
+    → { incident, incidentsAvailable, cost }   the incident / work order and cost estimate beside a problem;
+      asks /api/incidents and /api/costs/estimate on the server and answers null for what is not there
+```
