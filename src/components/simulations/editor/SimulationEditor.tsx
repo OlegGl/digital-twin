@@ -15,10 +15,10 @@ import { OriginLegend } from '@/components/DataOrigin';
 import { useBuildingConfig, useSelectedBuildingId } from '@/lib/buildingStore';
 import { SimulationApiError, createSimulation, getCatalog, getSimulation, updateSimulation } from '@/lib/simulations/client';
 import { MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH, WINDOW_UNITS, type ItemType, type SimulationCatalog, type SimulationIssue, type WindowUnit } from '@/lib/simulations/types';
-import { BTN_DANGER, BTN_PLAIN, BTN_PRIMARY, FIELD, FLASH_KEY } from '../shared';
+import { BTN_DANGER, BTN_PLAIN, BTN_PRIMARY, FIELD, FLASH_KEY, ItemTypeIcon } from '../shared';
 import AddBar from './AddBar';
 import ItemCard, { IssueList, NumberField } from './ItemCard';
-import { draftIssues, draftOf, draftPayload, emptyDraft, newItem, placeIssues, sameDraft, windowSummary, type Draft, type DraftItem, type NewItem } from './draft';
+import { draftIssues, draftOf, draftPayload, emptyDraft, newItem, placeIssues, placelessLabel, sameDraft, windowSummary, type Draft, type DraftItem, type NewItem } from './draft';
 import { placeLabel, searchIndex, systemLabel, type SearchEntry } from './search';
 import { boundsOf, catalogIndex, marksOfItem, sceneMarks } from './sceneMarks';
 import { SCENE_HUD, type SceneGoal, type ScenePick } from './SimulationScene';
@@ -86,7 +86,7 @@ export default function SimulationEditor({ simulationId, startNodeId }: Props) {
 
   const buildingId = load.status === 'ready' ? load.buildingId : null;
   const catalog = load.status === 'ready' ? load.catalog : null;
-  const { config: building } = useBuildingConfig(buildingId);
+  const { config: building, loading: buildingLoading } = useBuildingConfig(buildingId);
 
   // ── load: the simulation (when editing), then what its building can include ──
   useEffect(() => {
@@ -342,7 +342,7 @@ export default function SimulationEditor({ simulationId, startNodeId }: Props) {
           <Link href="/whatif" className="text-xs text-gray-400 hover:text-gray-200">← Saved simulations</Link>
           <h1 className="text-lg font-semibold leading-tight text-white">{title}</h1>
         </div>
-        <OriginLegend className="hidden md:inline-flex" />
+        <OriginLegend />
         <span data-testid="sim-dirty" className="text-xs text-gray-500" aria-live="polite">{dirty ? 'Not saved yet' : simulationId ? 'No changes' : ''}</span>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" data-testid="sim-cancel" className={BTN_PLAIN} disabled={!!saving} onClick={() => (dirty ? setLeaveTo('/whatif') : go('/whatif'))}>Cancel</button>
@@ -351,9 +351,9 @@ export default function SimulationEditor({ simulationId, startNodeId }: Props) {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(380px,30rem)_minmax(0,1fr)] lg:overflow-hidden">
+      <div className="relative min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(380px,30rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
         {/* ── the form ── */}
-        <div data-testid="sim-form" className="space-y-4 p-4 lg:min-h-0 lg:overflow-y-auto lg:border-r lg:border-gray-800">
+        <div data-testid="sim-form" className="relative space-y-4 p-4 lg:min-h-0 lg:overflow-y-auto lg:border-r lg:border-gray-800">
           {!simulationId && selectedBuildingId && selectedBuildingId !== load.buildingId && (
             <p data-testid="sim-other-building" role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
               This simulation is being set up for {building?.name ?? 'the building it was started for'}, not for the building now chosen in the bar. It will be saved there.
@@ -514,6 +514,23 @@ export default function SimulationEditor({ simulationId, startNodeId }: Props) {
                 </button>
               </div>
 
+              {/* Weather and controls have no place in the building: they are named here, so the view shows all that is included. */}
+              {draft.items.some((i) => i.type === 'weather' || i.type === 'control') && (
+                <div {...SCENE_HUD} data-testid="sim-scene-also" className="absolute right-2 top-2 z-20 flex max-w-[min(20rem,45%)] flex-col items-end gap-1 max-lg:top-24">
+                  <span className="rounded bg-[#0d0d14]/80 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-gray-400 backdrop-blur-sm">Also in the simulation</span>
+                  {draft.items.filter((i) => i.type === 'weather' || i.type === 'control').map((i) => (
+                    <button
+                      key={i.id} type="button" data-testid="sim-scene-also-item" data-item-id={i.id} data-selected={i.id === selectedId}
+                      onClick={() => { scrollTo.current = i.id; select(i.id, false); }}
+                      className={`inline-flex max-w-full items-center gap-1.5 rounded border bg-[#0d0d14]/95 px-1.5 py-0.5 text-left text-[11px] font-medium text-white shadow-lg backdrop-blur-sm hover:bg-[#1a1a28] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${i.id === selectedId ? 'border-white' : 'border-sky-500/70'}`}
+                    >
+                      <span className="text-sky-400"><ItemTypeIcon type={i.type} className="h-3 w-3" /></span>
+                      <span className="truncate">{placelessLabel(i, catalog)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div {...SCENE_HUD} className="absolute bottom-2 left-2 z-20 w-[min(26rem,calc(100%-1rem))]">
                 {candidate && candidatePlace ? (
                   <div data-testid="sim-scene-offer" data-kind={candidate.kind} data-id={candidate.id} role="dialog" aria-label={`Add ${candidatePlace.name}?`} className="rounded-lg border border-gray-600 bg-[#0d0d14]/95 p-3 shadow-xl backdrop-blur-sm">
@@ -548,7 +565,11 @@ export default function SimulationEditor({ simulationId, startNodeId }: Props) {
               </div>
             </SimulationScene>
           ) : (
-            isDesktop && <div className="flex h-full items-center justify-center text-sm text-gray-500"><span className="animate-pulse">Loading the 3D view…</span></div>
+            (isDesktop || sceneOpen) && (
+              <div data-testid="sim-scene-waiting" className="flex h-full items-center justify-center p-4 text-center text-sm text-gray-500">
+                {building || buildingLoading ? <span className="animate-pulse">Loading the 3D view…</span> : 'The 3D view could not be loaded. The simulation can still be set up and saved from the list on the left.'}
+              </div>
+            )
           )}
         </div>
       </div>

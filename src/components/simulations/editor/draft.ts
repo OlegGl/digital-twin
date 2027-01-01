@@ -12,7 +12,8 @@ import {
   type CatalogControl, type CatalogSensor, type ControlKey, type ItemType, type ItemWindow, type RunResolution, type Simulation,
   type SimulationCatalog, type SimulationIssue, type SimulationItem, type SimulationUpdate, type Utility, type WindowUnit,
 } from '@/lib/simulations/types';
-import { WHOLE_NUMBER_CONTROLS } from '@/lib/simulations/controls';
+import { WHOLE_NUMBER_CONTROLS, controlLabel } from '@/lib/simulations/controls';
+import { UTILITY_LABEL } from '@/lib/simulations/describe';
 import { simulationIssues } from '@/lib/simulations/validate';
 import { WindowError, dateInWords, lengthInWords, resolutionFor, resolveWindow, seattleDateClock, whenLabel } from '@/lib/simulations/window';
 
@@ -257,15 +258,35 @@ export function draftIssues(draft: Draft, building: BuildingConfig | null, nowMs
   const { payload, issues } = draftPayload(draft);
   if (!payload) return issues;
   const parsed = SimulationUpdateSchema.safeParse(payload);
-  if (!parsed.success) {
-    return parsed.error.issues.map((z) => {
-      const [head, index, ...rest] = z.path;
-      if (head === 'items' && typeof index === 'number') return issue(payload.items[index]?.id ?? null, rest.length > 0 ? rest.join('.') : null, z.message);
-      return issue(null, z.path.length > 0 ? z.path.join('.') : null, z.message);
-    });
+  const contract = parsed.success
+    ? []
+    : parsed.error.issues.map((z) => {
+        const [head, index, ...rest] = z.path;
+        if (head === 'items' && typeof index === 'number') return issue(payload.items[index]?.id ?? null, rest.length > 0 ? rest.join('.') : null, z.message);
+        return issue(null, z.path.length > 0 ? z.path.join('.') : null, z.message);
+      });
+  // The payload is built here, so its shape always holds: the building's checks can run on it whatever the contract said.
+  const config = { window: payload.window, items: payload.items };
+  const fromBuilding = building ? simulationIssues(building, config, nowMs) : catalog ? catalogIssues(payload.items, catalog) : [];
+  // The contract has already said what is wrong with a window or a field: the building's word on the same is left out.
+  const said = new Set(contract.map((i) => `${i.itemId ?? ''}|${i.itemId === null ? formSlot(i.field) : itemSlot(i.field)}`));
+  return [...contract, ...fromBuilding.filter((i) => !said.has(`${i.itemId ?? ''}|${i.itemId === null ? formSlot(i.field) : itemSlot(i.field)}`))];
+}
+
+/**
+ * The schema library's own wording for a number out of range ("Too big:
+ * expected number to be <=40") in plain words; any other sentence as it is.
+ */
+export function plainMessage(message: string): string {
+  const m = message.match(/^Too (big|small): expected number to be (<=|>=|<|>)\s*(-?[\d.]+)$/);
+  if (!m) return message;
+  const n = m[3].replace('-', '−');
+  switch (m[2]) {
+    case '<=': return `This must be at most ${n}.`;
+    case '>=': return `This must be at least ${n}.`;
+    case '<': return `This must be less than ${n}.`;
+    default: return `This must be more than ${n}.`;
   }
-  if (building) return simulationIssues(building, { window: parsed.data.window, items: parsed.data.items }, nowMs);
-  return catalog ? catalogIssues(parsed.data.items, catalog) : [];
 }
 
 // ─── where an issue is shown ─────────────────────────────────────────────────
@@ -304,7 +325,8 @@ export function placeIssues(issues: SimulationIssue[], itemIds: Iterable<string>
   const known = new Set(itemIds);
   const placed: PlacedIssues = { form: { name: [], description: [], window: [], general: [] }, items: new Map(), count: 0 };
   const seen = new Set<string>();
-  for (const i of issues) {
+  for (const raw of issues) {
+    const i = { ...raw, message: plainMessage(raw.message) };
     const inItem = i.itemId !== null && known.has(i.itemId);
     const key = `${inItem ? i.itemId : ''}|${i.message}`;
     if (seen.has(key)) continue;
@@ -373,6 +395,26 @@ export function draftWhenLabel(when: DraftWhen): string {
   if (when.kind === 'tonight') return whenLabel({ kind: 'tonight' }) as string;
   if (when.start === null || when.duration === null) return 'Part of it';
   return whenLabel({ kind: 'range', startHours: hoursOf(when.start, when.startUnit), durationHours: hoursOf(when.duration, when.durationUnit) }) as string;
+}
+
+/**
+ * A few words for an item that has no place in the building (weather, a
+ * control) or is named by what it does (a lost utility): "Cold snap",
+ * "Outdoor +5 °F", "2 boilers out", "Gas supply lost". Null for equipment and
+ * sensors: they are named by the 3D view's own labels.
+ */
+export function placelessLabel(item: DraftItem, catalog: Pick<SimulationCatalog, 'designWeather' | 'controls'>): string | null {
+  if (item.type === 'weather') {
+    const design = catalog.designWeather.find((d) => d.id === item.design)?.label ?? null;
+    const shift = item.offsetF ? `${item.offsetF > 0 ? '+' : '−'}${Math.abs(item.offsetF)} °F` : null;
+    if (design) return shift ? `${design}, ${shift}` : design;
+    return shift ? `Outdoor ${shift}` : 'Weather';
+  }
+  if (item.type === 'control') {
+    return item.value === null ? catalog.controls.find((c) => c.key === item.control)?.label ?? item.control : controlLabel(item.control, item.value);
+  }
+  if (item.type === 'utility') return `${UTILITY_LABEL[item.utility]} supply lost`;
+  return null;
 }
 
 // ─── sensors: what a value would trip ────────────────────────────────────────

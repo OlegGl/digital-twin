@@ -25,7 +25,7 @@
  *          `sim-cancel`, `sim-leave-dialog`, `sim-leave-stay`
  *  3D      `sim-scene` (`data-ready`, `data-camera`, `data-marks`, `data-sensors`), `sim-scene-label` (`data-item-id`,
  *          `data-included`, `data-selected`), `sim-scene-offer` (`data-id`), `sim-scene-offer-add`, `sim-scene-offer-dismiss`,
- *          `sim-scene-sensors`, `sim-scene-frame`, `sim-scene-toggle`
+ *          `sim-scene-also-item` (`data-item-id`, `data-selected`), `sim-scene-sensors`, `sim-scene-frame`, `sim-scene-toggle`
  *
  * The tests of this file change one shared list (they delete and restore a
  * starter simulation), so they run one after another.
@@ -223,6 +223,10 @@ test('a simulation is created with several items, checked, saved, edited, duplic
   await expect(page.getByTestId('sim-item')).toHaveCount(6);
   await expect(scene).toHaveAttribute('data-marks', '4');
   await expect(control).toHaveAttribute('data-selected', 'true');
+  // Weather and controls have no place in the building: the view names them beside it.
+  await expect(page.getByTestId('sim-scene-also-item')).toHaveText(['Cold snap', '2 boilers out']);
+  await page.getByTestId('sim-scene-also-item').first().click();
+  await expect(item(page, 'weather')).toHaveAttribute('data-selected', 'true');
   await page.getByTestId('sim-scene-frame').click();
   await expect(boilerLabel).toBeVisible(SCENE);
   await boilerLabel.click();

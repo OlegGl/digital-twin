@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  catalogIssues, controlStart, draftIssues, draftOf, draftPayload, draftWhenLabel, emptyDraft, formSlot, itemSlot, newItem, newItemId, placeIssues,
+  catalogIssues, controlStart, draftIssues, draftOf, draftPayload, draftWhenLabel, emptyDraft, formSlot, itemSlot, newItem, newItemId, placeIssues, placelessLabel, plainMessage,
   sameDraft, seattleToday, sensorStart, trippedLimit, windowSummary, type Draft, type DraftItem,
 } from '@/components/simulations/editor/draft';
 import { placeLabel, searchCatalog, searchIndex } from '@/components/simulations/editor/search';
@@ -124,6 +124,32 @@ describe('checks shown while editing', () => {
     expect(issues.find((i) => i.itemId === 'w')).toMatchObject({ field: 'offsetF' });
   });
 
+  it('reports every item that is wrong at once, not only the first kind of mistake', () => {
+    const d = draft([
+      { id: 'w', type: 'weather', design: 'cold-snap', offsetF: 80, when: whole }, // outside the contract
+      { id: 'c', type: 'control', control: 'boilersOut', value: 99, when: whole }, // outside what the building has
+    ]);
+    for (const issues of [draftIssues(d, building, WINTER), draftIssues(d, null, WINTER, catalog)]) {
+      expect(issues.map((i) => [i.itemId, i.field])).toEqual([['w', 'offsetF'], ['c', 'value']]);
+    }
+    const placed = placeIssues(draftIssues(d, building, WINTER), ['w', 'c']);
+    expect(placed.items.get('w')).toEqual({ offsetF: ['This must be at most 40.'] });
+    expect(placed.items.get('c')).toEqual({ value: ['Boilers out of service must be from 0 to 8 boilers.'] });
+  });
+
+  it('says one thing about a window that is too long, not two', () => {
+    const issues = draftIssues(draft([], { lengthValue: 400, lengthUnit: 'days' }), building, WINTER);
+    expect(issues.length).toBe(1);
+    expect(issues[0].message).toContain('366 days');
+  });
+
+  it('puts the schema library\'s wording into plain words', () => {
+    expect(plainMessage('Too big: expected number to be <=40')).toBe('This must be at most 40.');
+    expect(plainMessage('Too small: expected number to be >=-40')).toBe('This must be at least −40.');
+    expect(plainMessage('Too small: expected number to be >0')).toBe('This must be more than 0.');
+    expect(plainMessage('Boilers out of service must be from 0 to 8 boilers.')).toBe('Boilers out of service must be from 0 to 8 boilers.');
+  });
+
   it('reports a window that is too long', () => {
     expect(draftIssues(draft([], { lengthValue: 400, lengthUnit: 'days' }), building, WINTER)[0]).toMatchObject({ itemId: null, field: 'window.length.value' });
     expect(draftIssues(draft([], { lengthValue: 2.5 }), building, WINTER)[0]).toMatchObject({ itemId: null, field: 'window.length.value', message: 'The length is a whole number' });
@@ -211,6 +237,18 @@ describe('words', () => {
     expect(draftWhenLabel({ kind: 'tonight' })).toBe('The first night, 8 pm to 8 am');
     expect(draftWhenLabel({ kind: 'range', start: 3, startUnit: 'days', duration: 12, durationUnit: 'hours' })).toBe('Starts after 3 days, lasts 12 h');
     expect(draftWhenLabel({ kind: 'range', start: null, startUnit: 'hours', duration: 12, durationUnit: 'hours' })).toBe('Part of it');
+  });
+
+  it('names what has no place in the building', () => {
+    const label = (item: DraftItem) => placelessLabel(item, catalog);
+    expect(label({ id: 'w', type: 'weather', design: 'cold-snap', offsetF: null, when: whole })).toBe('Cold snap');
+    expect(label({ id: 'w', type: 'weather', design: 'heat-wave', offsetF: -4, when: whole })).toBe('Heat wave, −4 °F');
+    expect(label({ id: 'w', type: 'weather', design: null, offsetF: 5, when: whole })).toBe('Outdoor +5 °F');
+    expect(label({ id: 'w', type: 'weather', design: null, offsetF: null, when: whole })).toBe('Weather');
+    expect(label({ id: 'c', type: 'control', control: 'boilersOut', value: 2, when: whole })).toBe('2 boilers out');
+    expect(label({ id: 'c', type: 'control', control: 'boilersOut', value: null, when: whole })).toBe('Boilers out of service');
+    expect(label({ id: 'u', type: 'utility', utility: 'gas', when: whole })).toBe('Gas supply lost');
+    expect(label({ id: 'e', type: 'equipment', nodeId: BOILERS_ARIA, units: null, when: whole })).toBeNull();
   });
 
   it('compares drafts by what they hold', () => {
