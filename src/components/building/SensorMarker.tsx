@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Sensor, SENSOR_COLORS, SENSOR_LABELS } from '@/types';
 import type { SensorLiveStatus } from './sceneData';
 import { formatValue, statusLabel } from '@/components/monitoring/format';
+import { MODEL_EXTENT, TONE_INDEX, markerMaterials, sensorGeometry } from './sensorModels';
 
 interface Props {
   sensor: Sensor;
@@ -32,7 +33,10 @@ const ALARM_COLOR: Record<Exclude<SensorLiveStatus, 'normal'>, string> = {
   alert: '#ef4444',
 };
 const BASE_SCALE: Record<SensorLiveStatus, number> = { normal: 1, warning: 1.7, alert: 2.1 };
-const SELECTION_EDGES = new THREE.EdgesGeometry(new THREE.BoxGeometry(5, 5, 5));
+const HIT_BOX = new THREE.BoxGeometry(MODEL_EXTENT, MODEL_EXTENT, MODEL_EXTENT);
+const SELECTION_EDGES = new THREE.EdgesGeometry(HIT_BOX);
+/** The click / hover target is a box around the model, so thin models are as easy to hit as bulky ones. */
+const HIT_MATERIAL = new THREE.MeshBasicMaterial({ visible: false });
 
 // Never intercept pointer events on decorative meshes.
 const noRaycast = () => null;
@@ -40,10 +44,24 @@ const noRaycast = () => null;
 /** Lets a structure volume tell that a click is aimed at a point, not at the building. */
 const SENSOR_POINT = { sensorPoint: true };
 
-export default function SensorCube({ sensor, onClick, status = 'normal', selected = false, breadcrumb, leaderTop, hiddenNote, liveValue }: Props) {
+const keepDepth = () => undefined;
+/**
+ * A point in alarm (or the selected one) is drawn through floors and ground so it
+ * can always be found. The model has several parts, so it cannot simply skip the
+ * depth test (its far side would show through its near side): the depth drawn so
+ * far is cleared before its first part instead, and the parts then sort normally.
+ */
+function clearDepthFirst(renderer: THREE.WebGLRenderer, ...rest: unknown[]) {
+  // (renderer, scene, camera, geometry, material, group): the last is the geometry's draw group.
+  const drawGroup = rest[4] as { materialIndex?: number } | null | undefined;
+  if (!drawGroup || drawGroup.materialIndex === TONE_INDEX.main) renderer.clearDepth();
+}
+
+/** One sensor in the scene: the 3D model of its type, in its system colour (or the status colour while in alarm). */
+export default function SensorMarker({ sensor, onClick, status = 'normal', selected = false, breadcrumb, leaderTop, hiddenNote, liveValue }: Props) {
   const [hovered, setHovered] = useState(false);
-  const meshRef = useRef<THREE.Mesh>(null);
-  const materialRef = useRef<THREE.MeshStandardMaterial>(null);
+  const bodyRef = useRef<THREE.Group>(null);
+  const modelRef = useRef<THREE.Mesh>(null);
   const haloRef = useRef<THREE.Mesh>(null);
   const haloMaterialRef = useRef<THREE.MeshBasicMaterial>(null);
 
@@ -52,19 +70,23 @@ export default function SensorCube({ sensor, onClick, status = 'normal', selecte
   const base = BASE_SCALE[status] * (selected ? 1.25 : 1);
   const leader = leaderTop !== undefined && leaderTop - sensor.position.y > 12 ? leaderTop - sensor.position.y : null;
   const prominent = inAlarm || selected;
+  // Shared by every marker with the same colour and look — nothing is created per sensor.
+  const materials = markerMaterials(color, prominent ? 'prominent' : hovered ? 'hover' : 'normal');
 
   useFrame(({ clock }) => {
-    const mesh = meshRef.current;
-    if (mesh) {
+    const body = bodyRef.current;
+    if (body) {
       const target = base * (hovered ? 1.5 : 1);
-      const s = mesh.scale.x;
-      mesh.scale.setScalar(s + (target - s) * 0.15);
+      const s = body.scale.x;
+      body.scale.setScalar(s + (target - s) * 0.15);
     }
     if (!inAlarm) return;
-    // Alert pulses faster than warning; both are unmistakable against steady cubes.
+    // Alert pulses faster than warning; both are unmistakable against steady markers.
     const speed = status === 'alert' ? 5 : 3;
     const t = clock.elapsedTime;
-    if (materialRef.current) materialRef.current.emissiveIntensity = 1.1 + 0.9 * Math.sin(t * speed);
+    // The alarm material is shared by the points with this status: they pulse together.
+    const main = (modelRef.current?.material as THREE.MeshStandardMaterial[] | undefined)?.[TONE_INDEX.main];
+    if (main) main.emissiveIntensity = 1.1 + 0.9 * Math.sin(t * speed);
     const phase = (t * (speed / 5)) % 1;
     if (haloRef.current) haloRef.current.scale.setScalar(1 + phase * 3.2);
     if (haloMaterialRef.current) haloMaterialRef.current.opacity = 0.5 * (1 - phase);
@@ -79,35 +101,32 @@ export default function SensorCube({ sensor, onClick, status = 'normal', selecte
 
   return (
     <group position={[sensor.position.x, sensor.position.y, sensor.position.z]}>
-      <mesh
-        ref={meshRef}
-        userData={SENSOR_POINT}
-        renderOrder={prominent ? 20 : 0}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          setHovered(true);
-          document.body.style.cursor = 'pointer';
-        }}
-        onPointerOut={() => {
-          setHovered(false);
-          document.body.style.cursor = 'auto';
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick(sensor);
-        }}
-      >
-        <boxGeometry args={[5, 5, 5]} />
-        <meshStandardMaterial
-          ref={materialRef}
-          color={color}
-          emissive={color}
-          emissiveIntensity={inAlarm ? 1.1 : hovered || selected ? 0.8 : 0.3}
-          metalness={0.5}
-          roughness={0.3}
-          // A point in alarm (or the selected one) is drawn through floors and ground so it can always be found.
-          depthTest={!prominent}
-          transparent={prominent}
+      <group ref={bodyRef}>
+        <mesh
+          geometry={HIT_BOX}
+          material={HIT_MATERIAL}
+          userData={SENSOR_POINT}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            setHovered(true);
+            document.body.style.cursor = 'pointer';
+          }}
+          onPointerOut={() => {
+            setHovered(false);
+            document.body.style.cursor = 'auto';
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClick(sensor);
+          }}
+        />
+        <mesh
+          ref={modelRef}
+          geometry={sensorGeometry(sensor.type)}
+          material={materials}
+          raycast={noRaycast}
+          renderOrder={prominent ? 20 : 0}
+          onBeforeRender={prominent ? clearDepthFirst : keepDepth}
         />
         {hovered && (
           // Fixed screen size (no distanceFactor): readable at any zoom.
@@ -131,7 +150,7 @@ export default function SensorCube({ sensor, onClick, status = 'normal', selecte
             </div>
           </Html>
         )}
-      </mesh>
+      </group>
 
       {inAlarm && (
         <mesh ref={haloRef} raycast={noRaycast} renderOrder={19}>
@@ -192,7 +211,7 @@ export default function SensorCube({ sensor, onClick, status = 'normal', selecte
       )}
 
       {selected && (
-        <lineSegments geometry={SELECTION_EDGES} raycast={noRaycast} renderOrder={21} scale={base * 1.4}>
+        <lineSegments geometry={SELECTION_EDGES} raycast={noRaycast} renderOrder={21} scale={base * 1.12}>
           <lineBasicMaterial color="#ffffff" transparent opacity={0.95} depthTest={false} />
         </lineSegments>
       )}

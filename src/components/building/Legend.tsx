@@ -3,6 +3,7 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { OriginLegend } from '@/components/DataOrigin';
 import { SensorType, SENSOR_COLORS, SENSOR_LABELS } from '@/types';
+import SensorTypeIcon from './SensorTypeIcon';
 
 const allTypes = Object.values(SensorType);
 const mepTypes: SensorType[] = [SensorType.ELECTRICAL, SensorType.HVAC, SensorType.WATER, SensorType.GAS];
@@ -64,13 +65,16 @@ export default function Legend({ wireframeMode, visibleSystems, onToggleSystem, 
                 }`}
                 onClick={() => onToggleSystem?.(t)}
               >
-                <div
-                  className="w-2.5 h-2.5 rounded-sm flex-shrink-0 transition-all"
+                {/* The same shape as the point's 3D model, in the system colour. */}
+                <span
+                  className="flex h-3.5 w-3.5 flex-shrink-0 transition-all"
                   style={{
-                    backgroundColor: active ? SENSOR_COLORS[t] : '#333',
-                    boxShadow: active && wireframeMode ? `0 0 6px ${SENSOR_COLORS[t]}80` : 'none',
+                    color: active ? SENSOR_COLORS[t] : '#333',
+                    filter: active && wireframeMode ? `drop-shadow(0 0 3px ${SENSOR_COLORS[t]}80)` : 'none',
                   }}
-                />
+                >
+                  <SensorTypeIcon type={t} className="h-full w-full" />
+                </span>
                 <span className={`text-xs ${active ? 'text-gray-300' : 'text-gray-600'}`}>
                   {SENSOR_LABELS[t]}
                 </span>

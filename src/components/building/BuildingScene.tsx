@@ -9,7 +9,7 @@ import { distanceToOutline, sensorPlaceParts, sensorsFromConfig } from './sceneD
 import { getMEPSystems } from '@/data/mepSystems';
 import type { BuildingConfig } from '@/lib/buildingSchema';
 import BuildingModel from './BuildingModel';
-import SensorCube from './SensorCube';
+import SensorMarker from './SensorMarker';
 import WireframeBuilding from './WireframeBuilding';
 import MEPSystemsLayer from './MEPSystemsLayer';
 import ConfigBuildingModel, { OCCLUDE, isOpaqueFloor, placeFloors } from './ConfigBuildingModel';
@@ -267,8 +267,8 @@ export default function BuildingScene({
   // The breadcrumb chip already names the selected point's structure: its floating label would only overlap.
   const selectedStructureId = selectedSensorId ? sensorMeta.get(selectedSensorId)?.structureId : undefined;
 
-  const cube = (sensor: Sensor) => (
-    <SensorCube
+  const marker = (sensor: Sensor) => (
+    <SensorMarker
       key={sensor.id}
       sensor={sensor}
       onClick={onSensorSelect}
@@ -537,7 +537,7 @@ export default function BuildingScene({
       ) : (
         model(false)
       )}
-      {shownSensors.map(cube)}
+      {shownSensors.map(marker)}
 
       {goal && focus && (
         <CameraFocus
