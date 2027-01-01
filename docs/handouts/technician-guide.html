@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Getting started — Technician guide · 2200 Westlake demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@page { size: Letter; margin: 0.5in 0.55in 0.65in 0.55in; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font: 11pt/1.4 Helvetica, Arial, sans-serif; color: #000; background: #fff; }
+@media screen { body { max-width: 7.4in; margin: 0.4in auto; } }
+h1 { font-size: 27pt; line-height: 1.1; margin: 6pt 0 10pt; }
+h2 { font-size: 17pt; margin: 0 0 8pt; padding-bottom: 5pt; border-bottom: 3px solid #000; display: flex; align-items: center; gap: 9pt; break-after: avoid; }
+.h2n { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; height: 1.6em; background: #000; color: #fff; border-radius: 4px; font-size: 14pt; }
+h3 { font-size: 12.5pt; margin: 12pt 0 5pt; break-after: avoid; }
+p { margin: 0 0 7pt; }
+section { margin-bottom: 13pt; }
+section.pb { break-before: page; }
+.title { border: 3px solid #000; padding: 12pt 20pt 9pt; margin-bottom: 11pt; }
+.kicker { font-size: 12pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.lead { font-size: 13pt; max-width: 5.6in; }
+.tmeta { display: flex; justify-content: space-between; border-top: 1.5px solid #000; padding-top: 7pt; margin-top: 12pt; font-weight: 700; }
+ul { margin: 0 0 7pt; padding-left: 18pt; }
+.five li, .habits li { margin-bottom: 4pt; font-size: 11.5pt; }
+.tightlist { margin-top: 4pt; } .tightlist li { margin-bottom: 3pt; }
+.note { border: 1.5px solid #000; border-left-width: 7px; padding: 7pt 10pt; margin: 8pt 0; background: #f1f1f1; break-inside: avoid; }
+.small { font-size: 10pt; }
+.flask { width: 1em; height: 1em; vertical-align: -0.12em; }
+table { border-collapse: collapse; width: 100%; margin: 6pt 0 8pt; break-inside: avoid; }
+th, td { border: 1px solid #000; padding: 5pt 7pt; text-align: left; vertical-align: top; }
+thead th { background: #000; color: #fff; }
+.roles th:first-child { width: 1.25in; }
+.roles tr.you td, .roles tr.you th { background: #ececec; border-top: 2.5px solid #000; border-bottom: 2.5px solid #000; }
+.youtag { font-size: 9pt; font-weight: 400; border: 1px solid #000; padding: 0 4pt; border-radius: 8pt; background: #fff; white-space: nowrap; }
+.key th { width: 1.55in; background: #f1f1f1; }
+.key td:first-child:not(:only-child):has(.ref), .key td:empty { width: 0.42in; text-align: center; }
+.trouble th { width: 2.1in; }
+.ref { display: inline-block; width: 1.5em; height: 1.5em; line-height: 1.38em; border: 2px solid #000; border-radius: 50%; text-align: center; font-weight: 800; font-size: 9.5pt; background: #fff; vertical-align: 1px; }
+.cols { display: grid; gap: 16pt; align-items: start; break-inside: avoid; } .c2 { grid-template-columns: 1fr 1fr; } .c64 { grid-template-columns: 1.25fr 1fr; } .c46 { grid-template-columns: 1fr 1.5fr; } .cols.tight { gap: 8pt; }
+.step { break-inside: avoid; margin: 0 0 9pt; }
+.stxt { display: flex; gap: 7pt; align-items: flex-start; margin-bottom: 5pt; }
+.sn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.55em; height: 1.55em; background: #000; color: #fff; font-weight: 800; border-radius: 3px; font-size: 10.5pt; margin-top: 1pt; }
+.sfig { padding: 3pt 0 3pt 0; margin: 2pt 0 7pt; break-inside: avoid; }
+.w70 { width: 70%; } .w45 { width: 45%; } .shot.w80 { width: 80%; margin: 0 auto; } .shot.w70c { width: 70%; margin: 0 auto; } .shot.w60c { width: 60%; margin: 0 auto; } .k2 th { width: 1.3in; } .shot.w88 { width: 88%; margin: 0 auto; } .shot.w70c { width: 70%; margin: 0 auto; } .w88 { width: 88%; margin-left: auto; margin-right: auto; } .w70c { width: 70%; margin-left: auto; margin-right: auto; } .w60 { width: 62%; margin-left: auto; margin-right: auto; } .w60c { width: 60%; }
+.shot { position: relative; width: 100%; }
+.clip { position: absolute; inset: 0; overflow: hidden; border: 1.5px solid #000; border-radius: 4px; background: #0a0a0f; }
+.clip img { position: absolute; display: block; height: auto; max-width: none; }
+.mk { position: absolute; border: 2.5px solid #fff; outline: 2px solid #000; border-radius: 5px; }
+.bd { position: absolute; width: 1.6em; height: 1.6em; border-radius: 50%; background: #fff; color: #000; border: 2.5px solid #000; font: 800 10pt/1.38em Helvetica, Arial, sans-serif; text-align: center; box-shadow: 0 0 0 1.5px #fff; z-index: 2; }
+.bd-left { left: -1.95em; top: 50%; transform: translateY(-50%); }
+.bd-right { right: -1.95em; top: 50%; transform: translateY(-50%); }
+.bd-top { left: 50%; top: -1.95em; transform: translateX(-50%); }
+.bd-bottom { left: 50%; bottom: -1.95em; transform: translateX(-50%); }
+.bd-inside { right: 3px; top: 3px; }
+.phones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26pt; margin: 6pt 0 8pt; padding: 0 14pt 0 30pt; }
+.keep { break-inside: avoid; } .shot.w50c { width: 50%; margin: 0 auto; } .shot.w45c { width: 45%; margin: 0 auto; } .w80 { width: 80%; margin-left: auto; margin-right: auto; } .pcard { break-inside: avoid; } .phones { break-inside: avoid; }
+.pcard .stxt { min-height: 4.2em; font-size: 10.5pt; line-height: 1.35; }
+.pfig { padding: 0; }
+.qrgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12pt 18pt; }
+.qr { border: 1.5px solid #000; border-radius: 4px; padding: 7pt; break-inside: avoid; }
+.qrf { margin-bottom: 6pt; }
+.qrt { display: flex; gap: 7pt; font-size: 10.5pt; line-height: 1.35; }
+.fillbox { border: 2.5px solid #000; padding: 12pt 14pt 6pt; margin-top: 3pt; display: grid; grid-template-columns: 1fr; gap: 4pt; break-inside: avoid; }
+.fl { display: flex; align-items: flex-end; gap: 6pt; font-weight: 700; height: 26pt; }
+.fl i { flex: 1; border-bottom: 1.5px solid #000; }
+</style></head>
+<body>
+
+<section class="title">
+  <div class="kicker">2200 Westlake demo</div>
+  <h1>Getting started — Technician guide</h1>
+  <p class="lead">How to use the building monitoring system to see faults, find them in the building and work your jobs.</p>
+  <div class="tmeta"><span>For building technicians</span><span>January 2027</span></div>
+</section>
+
+<section>
+  <h2><span class="h2n">1</span>What this system is</h2>
+  <ul class="five">
+    <li>It is a <b>live picture of the building</b>: its equipment and its sensors.</li>
+    <li>It <b>warns you</b> when something is wrong, or is about to go wrong.</li>
+    <li>It <b>shows you where</b> the problem is, on a 3D picture of the building.</li>
+    <li>It <b>sends you the job</b>, with what is wrong and what to check first.</li>
+    <li>It <b>keeps everyone updated</b>: the office sees your notes and your fix time straight away.</li>
+  </ul>
+  <div class="note"><b>This is a demo.</b> The building is 2200 Westlake in Seattle. The faults you see in the demo are <b>simulated</b> (test data). They are marked with a small violet flask <svg class="flask" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1.5h4M6.6 1.5v4.2L2.9 12.6a1.3 1.3 0 0 0 1.2 1.9h7.8a1.3 1.3 0 0 0 1.2-1.9L9.4 5.7V1.5M4.6 10.2h6.8" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>. Nothing here touches real equipment.</div>
+</section>
+
+<section>
+  <h2><span class="h2n">2</span>Who does what</h2>
+  <table class="roles">
+    <thead><tr><th></th><th>Can do</th><th>Cannot do</th></tr></thead>
+    <tbody>
+      <tr><th>Admin</th><td>Everything: users, connections to other systems, costs, settings, test faults.</td><td>—</td></tr>
+      <tr><th>Property manager</th><td>Dashboards, alerts, incidents, costs, “Simulation”. <b>Sends work orders</b> to technicians.</td><td>No settings. No test faults.</td></tr>
+      <tr class="you"><th>Technician<br><span class="youtag">that is you</span></th><td>See the building, the alerts and <b>your own jobs</b>. Acknowledge alerts and add notes. Update your jobs: accept, expected fix time, start, on hold, complete, notes, hours.</td><td><b>No money. No settings.</b> You do not see other technicians’ job lists.</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>You will not see costs, “Simulation” or “Admin”.</b> That is normal for a technician. Nothing is broken. If you open one of those pages you get a “No access” message (see section 11).</div>
+</section>
+
+
+<section>
+  <h2><span class="h2n">3</span>Signing in and out</h2>
+  <div class="cols c2 top">
+    <div>
+      <h3>Sign in</h3>
+      <div class="step "><div class="stxt"><span class="sn">1</span><div>Open the site in your web browser. You see the <b>Sign in</b> page.</div></div></div>
+      <div class="step "><div class="stxt"><span class="sn">2</span><div><b>On the demo site:</b> click <b>Sign in as demo Technician</b> <span class="ref">1</span>. No password is needed.</div></div></div>
+      <div class="step "><div class="stxt"><span class="sn">3</span><div><b>On a real site:</b> type your <b>Email</b> and <b>Password</b>, then click <b>Sign in</b>. Your administrator gives you these.</div></div></div>
+      <div class="step "><div class="stxt"><span class="sn">4</span><div>You land on the <b>3D View</b> of the building. Your name and the word <b>Technician</b> show at the top right.</div></div></div>
+      <h3>Sign out</h3>
+      
+      <div class="step "><div class="stxt"><span class="sn">1</span><div>Click <b>your name</b> at the top right <span class="ref">1</span>.</div></div></div>
+      <div class="step "><div class="stxt"><span class="sn">2</span><div>Click <b>Sign out</b> <span class="ref">2</span>.</div></div></div>
+      <div class="sfig"><div class="shot " style="aspect-ratio:640/260"><div class="clip"><img src="img/03-signout.jpg" alt="" style="width:100.000%;left:-0.000%;top:-0.000%"></div><div class="mk" style="left:73.401%;top:1.346%;width:23.474%;height:18.462%"><span class="bd bd-left">1</span></div><div class="mk" style="left:57.031%;top:67.500%;width:38.438%;height:20.000%"><span class="bd bd-left">2</span></div></div></div>
+      <p class="small">On a phone: tap the menu button (three lines) at the top right, then tap <b>Sign out</b>.</p>
+      <div class="note">Always sign out on a shared computer.</div>
+    </div>
+    <div class="sfig w60"><div class="shot " style="aspect-ratio:450/740"><div class="clip"><img src="img/03-login.jpg" alt="" style="width:284.444%;left:-92.222%;top:-8.108%"></div><div class="mk" style="left:7.556%;top:84.730%;width:84.889%;height:11.351%"><span class="bd bd-left">1</span></div></div></div>
+  </div>
+</section>
+
+
+<section>
+  <div class="keep"><h2><span class="h2n">4</span>Finding your way around</h2>
+  <p>The <b>top bar</b> is on every page. Click a word to go there.</p>
+  <div class="sfig"><div class="shot " style="aspect-ratio:1280/400"><div class="clip"><img src="img/04-topbar.jpg" alt="" style="width:100.000%;left:-0.000%;top:-0.000%"></div><div class="mk" style="left:47.832%;top:1.875%;width:6.721%;height:10.000%"><span class="bd bd-bottom">1</span></div><div class="mk" style="left:54.241%;top:1.875%;width:8.069%;height:10.000%"><span class="bd bd-bottom">2</span></div><div class="mk" style="left:61.997%;top:1.875%;width:7.244%;height:10.000%"><span class="bd bd-bottom">3</span></div><div class="mk" style="left:68.928%;top:1.875%;width:6.909%;height:10.000%"><span class="bd bd-bottom">4</span></div><div class="mk" style="left:76.462%;top:1.875%;width:9.613%;height:10.000%"><span class="bd bd-bottom">5</span></div><div class="mk" style="left:86.700%;top:0.875%;width:11.737%;height:12.000%"><span class="bd bd-bottom">6</span></div></div></div></div>
+  <table class="key">
+    <tr><td><span class="ref">1</span></td><th>3D View</th><td>The building as a picture. Faults show on it. Click a tower to open it.</td></tr>
+    <tr><td><span class="ref">2</span></td><th>Dashboard</th><td>The building on one page: how many faults, which part of the building, which system.</td></tr>
+    <tr><td><span class="ref">3</span></td><th>Buildings</th><td>The list of buildings. The demo has one: 2200 Westlake.</td></tr>
+    <tr><td><span class="ref">4</span></td><th>My work</th><td>Your jobs. See section 8.</td></tr>
+    <tr><td><span class="ref">5</span></td><th>Alerts</th><td>The bell. The <b>number</b> beside it is how many alerts are open. Click it to see them.</td></tr>
+    <tr><td><span class="ref">6</span></td><th>Your name</th><td>Shows who is signed in. Click it to sign out or to switch demo account.</td></tr>
+  </table>
+  <div class="cols c2 top">
+    <div>
+      <h3>On a phone</h3>
+      <p>The top bar is smaller. The <b>Alerts</b> bell is always there. Tap the <b>menu button</b> (three lines) <span class="ref">1</span> for the rest.</p>
+      <div class="sfig w70"><div class="shot " style="aspect-ratio:390/150"><div class="clip"><img src="img/08-phone-home.jpg" alt="" style="width:100.000%;left:-0.000%;top:-0.000%"></div><div class="mk" style="left:83.590%;top:1.000%;width:13.333%;height:34.667%"><span class="bd bd-left">1</span></div></div></div>
+    </div>
+    <div>
+      <h3>The Dashboard</h3>
+      <p>Use it for a quick check at the start of a shift. The box at the top says if anything needs action now. Below it: each open alert, each part of the building, and each system.</p>
+    </div>
+  </div>
+</section>
+
+
+<section>
+  <div class="keep"><h2><span class="h2n">5</span>Reading the screen</h2>
+  <p>Every status has a <b>colour</b>, a <b>shape</b> and a <b>word</b>. You never need colour alone.</p>
+  <div class="sfig"><div class="shot w60c" style="aspect-ratio:1280/740"><div class="clip"><img src="img/05-scene-multi.jpg" alt="" style="width:100.000%;left:-0.000%;top:-8.108%"></div><div class="mk" style="left:30.781%;top:12.973%;width:6.875%;height:3.919%"><span class="bd bd-top">1</span></div><div class="mk" style="left:44.922%;top:52.973%;width:10.313%;height:4.054%"><span class="bd bd-bottom">2</span></div><div class="mk" style="left:58.203%;top:34.459%;width:8.750%;height:4.054%"><span class="bd bd-right">3</span></div><div class="mk" style="left:0.938%;top:6.486%;width:23.125%;height:37.838%"><span class="bd bd-right">4</span></div><div class="mk" style="left:1.953%;top:92.027%;width:11.953%;height:4.324%"><span class="bd bd-right">5</span></div></div></div></div>
+  <table class="key">
+    <tr><td><span class="ref">1</span></td><th>Normal</th><td><b>Green round dot</b> or a green tick ✓. Nothing to do.</td></tr>
+    <tr><td><span class="ref">2</span></td><th>Warning</th><td><b>Yellow triangle ▲</b> (on a building label: a yellow square). The word <b>WARNING</b>. Something is outside its normal range. Deal with it soon.</td></tr>
+    <tr><td><span class="ref">3</span></td><th>Critical</th><td><b>Red diamond ◆</b> on a building label, or a <b>red badge with “!”</b> in lists. The word <b>CRITICAL</b>. Act now.</td></tr>
+    <tr><td></td><th>Offline</th><td>A sensor that has stopped sending. It shows as a <b>WARNING</b> with the words <b>“offline — no data”</b> and <b>No data</b> in place of a reading. The area it covers is not being watched.</td></tr>
+    <tr><td><span class="ref">4</span></td><th>Fault list</th><td>On the 3D View, the box at the top left lists every fault. The number in a circle on a label is how many faults are in that part.</td></tr>
+  </table>
+
+  <div class="keep">
+  <h3>The two data marks <span class="ref">5</span></h3>
+  <table class="key">
+    <tr><th>Green plug</th><td><b>Real data.</b> A real measurement, for example the outdoor temperature.</td></tr>
+    <tr><th>Violet flask <svg class="flask" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1.5h4M6.6 1.5v4.2L2.9 12.6a1.3 1.3 0 0 0 1.2 1.9h7.8a1.3 1.3 0 0 0 1.2-1.9L9.4 5.7V1.5M4.6 10.2h6.8" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></th><td><b>Test data.</b> Made up by the system for testing. <b>On the demo, everything that comes from a simulated fault is test data</b> — the alert, the readings and the job.</td></tr>
+  </table>
+  <h3>How old is the reading?</h3>
+  <p>Beside a reading you see small grey words such as <b>“updated 3 min ago”</b>. Older readings get a stronger label: <b>“Late”</b> with a clock, then <b>“STALE”</b> with a crossed-out clock. You see them when a sensor stops sending.</p>
+  <div class="note"><b>Why it matters:</b> an old reading may be wrong. If a reading is late or stale, or a point shows <b>No data</b>, go and <b>check on site</b>.</div>
+  </div>
+</section>
+
+
+<section>
+  <h2><span class="h2n">6</span>When something goes wrong — the alert</h2>
+  <p>An <b>alert</b> is the system telling you a reading has gone past its limit. You will notice it in three places: the <b>number beside the bell</b>, the fault list on the <b>3D View</b>, and the <b>Dashboard</b>.</p>
+  <div class="step "><div class="stxt"><span class="sn">1</span><div>Click <b>Alerts</b> <span class="ref">1</span> in the top bar. The open alerts are listed on the left, worst first.</div></div></div>
+  <div class="step "><div class="stxt"><span class="sn">2</span><div>Click the alert <span class="ref">2</span>. Its full page opens on the right.</div></div><div class="sfig"><div class="shot w60c" style="aspect-ratio:1280/680"><div class="clip"><img src="img/06-alerts-list.jpg" alt="" style="width:100.000%;left:-0.000%;top:-0.000%"></div><div class="mk" style="left:76.462%;top:1.103%;width:9.613%;height:5.882%"><span class="bd bd-bottom">1</span></div><div class="mk" style="left:1.563%;top:73.431%;width:34.688%;height:21.801%"><span class="bd bd-right">2</span></div></div></div></div>
+  <div class="cols c2 top">
+    <div>
+      <div class="step "><div class="stxt"><span class="sn">3</span><div>Read the top of the page. It tells you:
+        <ul class="tightlist">
+          <li><span class="ref">1</span> <b>What</b> is wrong, in plain words.</li>
+          <li><span class="ref">2</span> <b>Where</b>: tower, floor or area, and the point.</li>
+          <li><b>Since when</b>: “Active — fault present since …”.</li>
+          <li><span class="ref">3</span> <b>Current value</b>: the reading now.</li>
+          <li><span class="ref">4</span> <b>Alarm limit</b>: the line it crossed.</li>
+        </ul></div></div></div>
+    </div>
+    <div class="sfig"><div class="shot " style="aspect-ratio:810/430"><div class="clip"><img src="img/06-alert-top.jpg" alt="" style="width:158.025%;left:-58.025%;top:-52.326%"></div><div class="mk" style="left:2.840%;top:10.756%;width:92.593%;height:7.674%"><span class="bd bd-left">1</span></div><div class="mk" style="left:2.840%;top:26.047%;width:92.593%;height:6.512%"><span class="bd bd-left">2</span></div><div class="mk" style="left:2.840%;top:77.209%;width:43.951%;height:10.233%"><span class="bd bd-left">3</span></div><div class="mk" style="left:49.383%;top:68.605%;width:48.148%;height:31.395%"><span class="bd bd-inside">4</span></div></div></div>
+  </div>
+</section>
+
+<section>
+  <div class="cols c2 top">
+    <div>
+      <div class="step "><div class="stxt"><span class="sn">4</span><div>Scroll down. The <b>chart</b> shows the last 6 hours. The dashed line is the limit. The shaded part is the fault.</div></div></div>
+    </div>
+    <div>
+      <div class="step "><div class="stxt"><span class="sn">5</span><div>Further down is the <b>FIRST-RESPONSE RUNBOOK</b>. These are the <b>steps to take</b>, in order. Tick each box as you do it.</div></div></div>
+    </div>
+  </div>
+  <h3>Acknowledge the alert</h3>
+  <p><b>Acknowledge</b> means: <b>“I have seen this and I am on it.”</b> It does not mean the problem is fixed. It stops your team wondering if anyone has noticed.</p>
+  <div class="cols c46 top">
+    <div>
+      <div class="step "><div class="stxt"><span class="sn">6</span><div>Click the blue <b>Acknowledge</b> button <span class="ref">1</span>.</div></div></div>
+      <div class="step "><div class="stxt"><span class="sn">7</span><div>The label at the top changes from <b>Unacknowledged</b> to <b>Acknowledged</b>.</div></div></div>
+      <p class="small">The button beside it, <b>View fault in 3D</b> <span class="ref">2</span>, is covered in section 7. <b>Show this point in 3D</b> shows only the one measuring point.</p>
+    </div>
+    <div class="sfig"><div class="shot " style="aspect-ratio:810/250"><div class="clip"><img src="img/06-alert-ack.jpg" alt="" style="width:158.025%;left:-58.025%;top:-92.000%"></div><div class="mk" style="left:2.840%;top:69.600%;width:15.932%;height:19.200%"><span class="bd bd-left">1</span></div><div class="mk" style="left:18.765%;top:69.600%;width:20.370%;height:19.200%"><span class="bd bd-top">2</span></div></div></div>
+  </div>
+  <h3>Add a note</h3>
+  <div class="cols c2 top">
+    <div>
+      <div class="step "><div class="stxt"><span class="sn">8</span><div>Scroll to <b>RESPOND AND RECORD</b>. Check <b>Your name</b> <span class="ref">1</span> is right — it is filled in for you and is saved with everything you do here.</div></div></div>
+      <div class="step "><div class="stxt"><span class="sn">9</span><div>Type your note in <b>Add a note for the team</b> <span class="ref">2</span>. Click <b>Add note</b> <span class="ref">3</span>.</div></div></div>
+      <div class="step "><div class="stxt"><span class="sn">10</span><div>Your note appears in the <b>TIMELINE</b> <span class="ref">4</span> with your name and the time. Everyone who opens the alert can read it.</div></div></div>
+    </div>
+    <div>
+      <div class="sfig"><div class="shot " style="aspect-ratio:810/170"><div class="clip"><img src="img/06-alert-note.jpg" alt="" style="width:158.025%;left:-58.025%;top:-176.471%"></div><div class="mk" style="left:2.840%;top:18.897%;width:40.494%;height:27.059%"><span class="bd bd-top">1</span></div><div class="mk" style="left:2.840%;top:62.426%;width:80.104%;height:27.059%"><span class="bd bd-left">2</span></div><div class="mk" style="left:82.944%;top:61.250%;width:12.488%;height:28.235%"><span class="bd bd-top">3</span></div></div></div>
+      <div class="sfig"><div class="shot " style="aspect-ratio:810/200"><div class="clip"><img src="img/06-alert-timeline.jpg" alt="" style="width:158.025%;left:-58.025%;top:-295.000%"></div><div class="mk" style="left:2.840%;top:15.063%;width:92.593%;height:71.250%"><span class="bd bd-inside">4</span></div></div></div>
+    </div>
+  </div>
+</section>
+
+
+<section>
+  <h2><span class="h2n">7</span>Seeing the problem in the building — “View fault in 3D”</h2>
+  <p>This takes you from the alert straight to the place in the building. It hides everything that has nothing to do with the fault.</p>
+  <div class="step "><div class="stxt"><span class="sn">1</span><div>On the alert page, click <b>View fault in 3D</b>. Wait a few seconds for the picture to draw.</div></div></div>
+  <div class="step "><div class="stxt"><span class="sn">2</span><div>Look at the picture. The bar at the top <span class="ref">1</span> says <b>Fault focus</b> and the name of the fault. The panel on the right <span class="ref">2</span> explains it in words. The <b>key</b> at the bottom left <span class="ref">3</span> tells you what each shape means.</div></div><div class="sfig"><div class="shot w50c" style="aspect-ratio:1280/740"><div class="clip"><img src="img/07-focus-overview.jpg" alt="" style="width:100.000%;left:-0.000%;top:-8.108%"></div><div class="mk" style="left:16.173%;top:2.162%;width:14.309%;height:3.243%"><span class="bd bd-bottom">1</span></div><div class="mk" style="left:72.188%;top:8.649%;width:26.875%;height:89.730%"><span class="bd bd-left">2</span></div><div class="mk" style="left:1.797%;top:79.527%;width:20.625%;height:8.851%"><span class="bd bd-top">3</span></div></div></div></div>
+  <table class="key">
+    <tr><th>Cause ◆</th><td>The red diamond with rings. The point that is in alarm. Its reading is shown beside it (here <b>0 kW</b>).</td></tr>
+    <tr><th>Fed by ●</th><td>Round dots joined by a dashed line with arrows. The equipment that <b>feeds</b> the cause — here the power comes from the utility vault, through the main switchgear, to the distribution panel.</td></tr>
+    <tr><th>Evidence ▫</th><td>Small squares. Nearby points worth checking. They help you see how far the problem reaches.</td></tr>
+    <tr><th>Feeds ○</th><td>Rings joined by a solid line. Equipment that gets its supply <b>from</b> the cause. If the cause is down, check these too.</td></tr>
+  </table>
+  <div class="note"><b>Be careful.</b> The connections are <b>“per the twin’s drawing”</b> — a simple sketch of the building’s systems, not the real single-line or piping diagram. Some links are marked <b>“inferred”</b> or <b>“Inferred tie (not drawn)”</b>: the system is guessing from the name and the floor. <b>Always confirm on site</b> before you rely on a connection. The link <b>“How we know — and what the drawing cannot say”</b> in the panel lists the limits.</div>
+</section>
+
+<section>
+  <div class="cols c2 top">
+    <div>
+      <div class="step "><div class="stxt"><span class="sn">3</span><div><b>Step through the items.</b> Click the arrows <b>‹</b> <span class="ref">1</span> and <b>›</b> <span class="ref">2</span>. The view moves to each item in turn, cause first. The counter shows where you are, for example <b>2 of 6</b>.</div></div><div class="sfig"><div class="shot " style="aspect-ratio:420/180"><div class="clip"><img src="img/07-focus-step.jpg" alt="" style="width:304.762%;left:-0.000%;top:-344.444%"></div><div class="mk" style="left:5.476%;top:52.222%;width:10.476%;height:24.444%"><span class="bd bd-top">1</span></div><div class="mk" style="left:29.286%;top:52.222%;width:10.476%;height:24.444%"><span class="bd bd-top">2</span></div></div></div></div>
+    </div>
+    <div>
+      <div class="step "><div class="stxt"><span class="sn">4</span><div><b>Open the menu on an item.</b> In the list on the right, click the <b>⋯</b> button <span class="ref">1</span> beside an item.</div></div><div class="sfig"><div class="shot " style="aspect-ratio:480/300"><div class="clip"><img src="img/07-focus-menu.jpg" alt="" style="width:266.667%;left:-166.667%;top:-133.333%"></div><div class="mk" style="left:86.250%;top:9.042%;width:8.333%;height:17.000%"><span class="bd bd-left">1</span></div><div class="mk" style="left:45.625%;top:54.208%;width:47.917%;height:14.667%"><span class="bd bd-left">2</span></div></div></div></div>
+    </div>
+  </div>
+  <div class="step "><div class="stxt"><span class="sn">5</span><div>Choose <b>Show what it feeds</b> <span class="ref">2</span> to see what that item supplies, or <b>Show what feeds it</b> to follow the supply back. The picture redraws. The bar at the top now says <b>Tracing</b>. Click <b>‹ Back</b> in that bar to return to the fault.</div></div></div>
+  <div class="cols c2 top">
+    <div>
+      <div class="step "><div class="stxt"><span class="sn">6</span><div><b>Show everything.</b> Click <b>Show everything</b> to bring the rest of the building’s systems back, dimmed. The button then reads <b>Only relevant</b> — click it again to hide them.</div></div></div>
+    </div>
+    <div>
+      <div class="step "><div class="stxt"><span class="sn">7</span><div><b>Leave.</b> Click the <b>✕</b> at the end of the top bar, or press the <b>Esc</b> key. You are back on the normal 3D View.</div></div></div>
+      <p class="small">The buttons at the bottom of the right-hand panel take you on: <b>Open my work order</b>, <b>Open incident</b>, <b>Open alert</b>.</p>
+    </div>
+  </div>
+</section>
+
+
+<section>
+  <div class="keep"><h2><span class="h2n">8</span>Your jobs — “My work”</h2>
+  <p>When the property manager sends you a job (a <b>work order</b>), it appears in <b>My work</b>. These pages are made for a <b>phone</b>, so you can use them in the plant room. To open the list, tap the menu button (three lines), then <b>My work</b>.</p>
+  <div class="note">On the demo, work orders are kept in a pretend maintenance system called <b>Demo Maintenance</b>. It stands in for your company’s real maintenance system. Jobs in it carry the violet flask: they are test data.</div>
+  <div class="phones">
+    <div class="pcard"><div class="stxt"><span class="sn">1</span><div><b>Open a job.</b> Jobs still to do are at the top. Tap a job <span class="ref">1</span> to open it.</div></div><div class="pfig"><div class="shot " style="aspect-ratio:390/330"><div class="clip"><img src="img/08-list.jpg" alt="" style="width:100.000%;left:-0.000%;top:-18.182%"></div><div class="mk" style="left:3.077%;top:25.455%;width:93.846%;height:40.227%"><span class="bd bd-left">1</span></div></div></div></div>
+    <div class="pcard"><div class="stxt"><span class="sn">2</span><div><b>Accept job.</b> The top of the job shows its status and priority. Tap <b>Accept job</b> <span class="ref">1</span>. You see <b>✓ Job accepted.</b></div></div><div class="pfig"><div class="shot " style="aspect-ratio:390/330"><div class="clip"><img src="img/08-job-top.jpg" alt="" style="width:100.000%;left:-0.000%;top:-54.545%"></div><div class="mk" style="left:7.436%;top:79.697%;width:85.128%;height:19.394%"><span class="bd bd-left">1</span></div></div></div></div>
+    <div class="pcard"><div class="stxt"><span class="sn">3</span><div><b>Read what is wrong.</b> <b>WHAT IS WRONG</b> <span class="ref">1</span> gives the likely cause and what the readings show. <b>WHERE</b>, just below, gives the tower, area and equipment.</div></div><div class="pfig"><div class="shot " style="aspect-ratio:390/330"><div class="clip"><img src="img/08-job-what.jpg" alt="" style="width:100.000%;left:-0.000%;top:-0.000%"></div><div class="mk" style="left:3.077%;top:15.758%;width:93.846%;height:84.242%"><span class="bd bd-inside">1</span></div></div></div></div>
+  </div></div>
+  <div class="phones">
+    <div class="pcard"><div class="stxt"><span class="sn">4</span><div><b>Check the live reading.</b> <b>READINGS RIGHT NOW</b> <span class="ref">3</span> shows the reading, its status (here <b>In alarm</b>) and its limit. <b>STEPS</b>, below it, lists what to check first.</div></div><div class="pfig"><div class="shot " style="aspect-ratio:390/345"><div class="clip"><img src="img/08-job-readings.jpg" alt="" style="width:100.000%;left:-0.000%;top:-0.000%"></div><div class="mk" style="left:3.077%;top:15.072%;width:93.846%;height:84.638%"><span class="bd bd-inside">3</span></div></div></div></div>
+    <div class="pcard"><div class="stxt"><span class="sn">5</span><div><b>Set expected fix time.</b> Tap <b>Set expected fix time</b>, then a quick choice such as <b>In 1 hour</b> <span class="ref">1</span>. Or pick a time and tap <b>Save time</b>.</div></div><div class="pfig"><div class="shot " style="aspect-ratio:390/330"><div class="clip"><img src="img/08-eta-form.jpg" alt="" style="width:100.000%;left:-0.000%;top:-57.576%"></div><div class="mk" style="left:50.000%;top:40.000%;width:39.231%;height:20.606%"><span class="bd bd-right">1</span></div></div></div></div>
+    <div class="pcard"><div class="stxt"><span class="sn">6</span><div><b>Start work.</b> The fix time shows under the job name <span class="ref">1</span>. When you begin, tap <b>Start work</b> <span class="ref">2</span>.</div></div><div class="pfig"><div class="shot " style="aspect-ratio:390/365"><div class="clip"><img src="img/08-eta-saved.jpg" alt="" style="width:100.000%;left:-0.000%;top:-54.795%"></div><div class="mk" style="left:3.077%;top:3.288%;width:93.846%;height:9.863%"><span class="bd bd-inside">1</span></div><div class="mk" style="left:7.436%;top:81.918%;width:85.128%;height:17.534%"><span class="bd bd-left">2</span></div></div></div></div>
+  </div>
+  <div class="phones">
+    <div class="pcard"><div class="stxt"><span class="sn">7</span><div>The job is now <b>In progress</b>. <b>Put on hold</b> <span class="ref">2</span> is at the top. <b>Complete — it is fixed</b> <span class="ref">1</span> is on its own at the bottom, so you cannot tap it by mistake.</div></div><div class="pfig"><div class="shot " style="aspect-ratio:390/330"><div class="clip"><img src="img/08-started.jpg" alt="" style="width:100.000%;left:-0.000%;top:-0.000%"></div><div class="mk" style="left:7.436%;top:63.333%;width:85.128%;height:19.394%"><span class="bd bd-inside">1</span></div><div class="mk" style="left:7.436%;top:15.758%;width:85.128%;height:19.394%"><span class="bd bd-inside">2</span></div></div></div></div>
+    <div class="pcard"><div class="stxt"><span class="sn">8</span><div><b>On hold.</b> If you have to stop, tap <b>Put on hold</b>. Then <b>say why</b>: in <b>NOTES</b>, type the reason <span class="ref">1</span> and tap <b>Add note</b> <span class="ref">2</span>. Tap <b>Resume work</b> when you can go on.</div></div><div class="pfig"><div class="shot " style="aspect-ratio:390/330"><div class="clip"><img src="img/08-hold-note.jpg" alt="" style="width:100.000%;left:-0.000%;top:-48.485%"></div><div class="mk" style="left:7.436%;top:40.606%;width:85.128%;height:36.364%"><span class="bd bd-inside">1</span></div><div class="mk" style="left:7.436%;top:78.182%;width:85.128%;height:19.394%"><span class="bd bd-left">2</span></div></div></div></div>
+    <div class="pcard"><div class="stxt"><span class="sn">9</span><div><b>Hours.</b> Under <b>TIME AND PHOTOS</b>, type the hours you worked <span class="ref">1</span> (for example 1.5) and tap <b>Log</b> <span class="ref">2</span>.</div></div><div class="pfig"><div class="shot " style="aspect-ratio:390/330"><div class="clip"><img src="img/08-hours.jpg" alt="" style="width:100.000%;left:-0.000%;top:-87.879%"></div><div class="mk" style="left:7.436%;top:73.030%;width:57.436%;height:19.394%"><span class="bd bd-left">1</span></div><div class="mk" style="left:65.897%;top:73.030%;width:26.667%;height:19.394%"><span class="bd bd-top">2</span></div></div></div></div>
+  </div>
+  <p><b>Notes.</b> Add a note whenever you find or do something. Each note is saved with your name and the time. <b>Photos.</b> Tap <b>Attach a photo</b> and choose a picture. On the demo only the file name is recorded. In <b>WHERE</b>, the button <b>See it in the 3D view</b> opens the picture from section 7.</p>
+</section>
+
+<section>
+  <div class="cols c46 top">
+    <div>
+      <div class="step "><div class="stxt"><span class="sn">10</span><div><b>Complete.</b> When the fault is fixed, tap <b>Complete — it is fixed</b>. Press it only when the work is done. Write your last note first.</div></div></div>
+      <div class="sfig w70c"><div class="shot " style="aspect-ratio:390/400"><div class="clip"><img src="img/08-completed.jpg" alt="" style="width:100.000%;left:-0.000%;top:-62.500%"></div><div class="mk" style="left:3.077%;top:34.000%;width:93.846%;height:32.000%"><span class="bd bd-inside">1</span></div></div></div>
+    </div>
+    <div>
+      <h3 style="margin-top:0">After you complete</h3>
+      <p>You see <b>✓ Completed … Thank you — the system checks the readings from here.</b> <span class="ref">1</span></p>
+      <p>The system now <b>watches the readings</b> to see that they return to normal. You do not need to do anything. The incident shows one of these:</p>
+      <table class="key k2">
+        <tr><th>Fixed — verifying</th><td>The readings have not come back yet. The system is waiting.</td></tr>
+        <tr><th>Fixed — verified by readings</th><td>The readings are back inside their limits. The incident is closed.</td></tr>
+        <tr><th>Needs another look</th><td>About 15 minutes after you completed, the readings are <b>still wrong</b>. The job comes back to the <b>top of My work</b>. See below.</td></tr>
+      </table>
+      <h3>What the office sees</h3>
+      <p>Every time you tap a button, the property manager sees it <b>straight away</b> on the incident: the job status, your expected fix time, your notes and your hours.</p>
+    </div>
+  </div>
+</section>
+
+<section class="keep">
+  <h3>If the job comes back — “Needs another look”</h3>
+  <p>The system checks the readings for you. If they are <b>still out of limits about 15 minutes after you completed</b>, the job is not fixed. It comes back to you. The office sees the same message.</p>
+  <div class="phones">
+    
+    <div class="pcard"><div class="stxt"><span class="sn">1</span><div>Open <b>My work</b>. The job is at the <b>top</b>, in amber <span class="ref">1</span>, with the reading that is still wrong.</div></div><div class="pfig"><div class="shot " style="aspect-ratio:390/350"><div class="clip"><img src="img/08-look-list.jpg" alt="" style="width:100.000%;left:-0.000%;top:-17.143%"></div><div class="mk" style="left:3.077%;top:24.000%;width:93.846%;height:74.500%"><span class="bd bd-inside">1</span></div></div></div></div>
+    <div class="pcard"><div class="stxt"><span class="sn">2</span><div>Open it. Read the reason. Tap <b>Take another look — reopen this job</b> <span class="ref">1</span>.</div></div><div class="pfig"><div class="shot " style="aspect-ratio:390/340"><div class="clip"><img src="img/08-look-job.jpg" alt="" style="width:100.000%;left:-0.000%;top:-11.765%"></div><div class="mk" style="left:7.692%;top:77.941%;width:84.615%;height:18.824%"><span class="bd bd-inside">1</span></div></div></div></div>
+    <div class="pcard"><div class="stxt"><span class="sn">3</span><div>The job is <b>In progress</b> again <span class="ref">1</span>. Go back, fix it, add a note, then tap <b>Complete — it is fixed</b>.</div></div><div class="pfig"><div class="shot " style="aspect-ratio:390/340"><div class="clip"><img src="img/08-look-reopened.jpg" alt="" style="width:100.000%;left:-0.000%;top:-129.412%"></div><div class="mk" style="left:3.077%;top:12.353%;width:93.846%;height:85.000%"><span class="bd bd-inside">1</span></div></div></div></div>
+  </div>
+  <p class="small">When the readings do come back, the office sees <b>Fixed — verified by readings</b> and the incident closes:</p>
+  <div class="sfig w60"><div class="shot " style="aspect-ratio:440/64"><div class="clip"><img src="img/08-office-verified.jpg" alt="" style="width:290.909%;left:-109.091%;top:-550.000%"></div></div></div>
+</section>
+
+
+<section>
+  <h2><span class="h2n">9</span>Early warnings</h2>
+  <p>An <b>early warning</b> is not an alert. It means a reading is <b>drifting away from normal</b>, before it has reached any limit. The screen calls it <b>“EARLY WARNING · ADVISORY”</b>. It does not add to the number on the bell.</p>
+  <div class="cols c2 top">
+    <div>
+      <div class="step "><div class="stxt"><span class="sn">1</span><div>Look for <b>EARLY WARNINGS</b> on the <b>Alerts</b> page and on the <b>Dashboard</b>. Each one <span class="ref">1</span> says what is drifting, how fast, and about how long until it reaches its limit.</div></div><div class="sfig"><div class="shot " style="aspect-ratio:480/180"><div class="clip"><img src="img/09-early-warning.jpg" alt="" style="width:266.667%;left:-0.000%;top:-338.889%"></div><div class="mk" style="left:4.167%;top:23.377%;width:93.333%;height:68.403%"><span class="bd bd-inside">1</span></div></div></div></div>
+    </div>
+    <div>
+      <div class="step "><div class="stxt"><span class="sn">2</span><div>Click the warning to see the point in the 3D View. The panel <span class="ref">1</span> explains it. The chart shows the reading so far and a <b>dotted line</b>: where it is heading.</div></div><div class="sfig"><div class="shot " style="aspect-ratio:590/320"><div class="clip"><img src="img/09-early-warning-3d.jpg" alt="" style="width:216.949%;left:-116.949%;top:-34.375%"></div><div class="mk" style="left:37.119%;top:43.032%;width:60.847%;height:49.414%"><span class="bd bd-left">1</span></div></div></div></div>
+    </div>
+  </div>
+  <p><b>What to do:</b> check it on your next round, and tell the property manager. Fixing it early is cheaper than fixing it after it fails. If it turns into an alert, handle it as in section 6.</p>
+</section>
+
+<section>
+  <h2><span class="h2n">10</span>Good habits</h2>
+  <ul class="habits" style="break-inside:avoid">
+    <li><b>Acknowledge quickly.</b> It tells the team someone is on it.</li>
+    <li><b>Always set an expected fix time.</b> The office plans around it. Change it if things change.</li>
+    <li><b>Write a note before you leave.</b> What you found. What you did. What is still open.</li>
+    <li><b>Trust your eyes over an old reading.</b> If the screen and the plant room disagree, believe the plant room — and write a note.</li>
+    <li><b>Do not ignore the test-data mark.</b> The violet flask means “not a real measurement”. On a real site, ask before you act on it.</li>
+  </ul>
+
+  <h2><span class="h2n">11</span>If something looks wrong with the system itself</h2>
+  <table class="key trouble">
+    <tr><th>The page will not load</th><td>Check your Wi-Fi or phone signal. Reload the page. If it still fails, tell your administrator. Carry on with the job — safety first, screen second.</td></tr>
+    <tr><th>It asks you to sign in again</th><td>Normal after a while. Sign in again (section 3). Your jobs and notes are kept.</td></tr>
+    <tr><th>“No access” or “Administrators only”</th><td><b>Normal.</b> That page is outside the technician role (money, “Simulation”, settings). Click <b>Back to the building</b>. If you think you need it, ask your administrator.</td></tr>
+    <tr><th>A reading says STALE, Late or No data</th><td>The sensor or its link has a problem. Do not trust the number. Check on site and tell your property manager.</td></tr>
+    <tr><th>You cannot see a job that was given to you</th><td>Check you are signed in as yourself (name at the top right). Reload <b>My work</b>. Still missing? Ask the property manager to check who the job was sent to.</td></tr>
+    <tr><th>A button shows a red message</th><td>Read the message and try once more. A <b>completed</b> job cannot be changed, unless the system sends it back as <b>Needs another look</b>.</td></tr>
+  </table>
+  <div class="cols c46">
+    <div class="sfig"><div class="shot " style="aspect-ratio:600/270"><div class="clip"><img src="img/11-noaccess.jpg" alt="" style="width:213.333%;left:-56.667%;top:-107.407%"></div></div><p class="small" style="margin-top:4pt">The “No access” message. It is normal.</p></div>
+    <div class="fillbox">
+      <div class="fl"><span>Your administrator:</span><i></i></div>
+      <div class="fl"><span>Phone:</span><i></i></div>
+      <div class="fl"><span>Your property manager:</span><i></i></div>
+      <div class="fl"><span>Phone:</span><i></i></div>
+    </div>
+  </div>
+</section>
+
+
+<section class="pb">
+  <h2><span class="h2n">12</span>Quick reference — the 6 things you do most</h2>
+  <div class="qrgrid">
+    <div class="qr"><div class="qrf"><div class="shot " style="aspect-ratio:400/95"><div class="clip"><img src="img/03-login.jpg" alt="" style="width:320.000%;left:-110.000%;top:-715.789%"></div></div></div><div class="qrt"><span class="sn">1</span><div><b>Sign in</b><br>Demo: <b>Sign in as demo Technician</b>. Real site: email and password, then <b>Sign in</b>.</div></div></div>
+    <div class="qr"><div class="qrf"><div class="shot " style="aspect-ratio:400/95"><div class="clip"><img src="img/06-alerts-list.jpg" alt="" style="width:320.000%;left:-220.000%;top:-0.000%"></div></div></div><div class="qrt"><span class="sn">2</span><div><b>Check for alerts</b><br>Look at the number beside the <b>Alerts</b> bell. Click it. Click the alert.</div></div></div>
+    <div class="qr"><div class="qrf"><div class="shot " style="aspect-ratio:400/95"><div class="clip"><img src="img/06-alert-ack.jpg" alt="" style="width:320.000%;left:-120.000%;top:-400.000%"></div></div></div><div class="qrt"><span class="sn">3</span><div><b>Acknowledge</b><br>On the alert, click <b>Acknowledge</b>: “I have seen this and I am on it.”</div></div></div>
+    <div class="qr"><div class="qrf"><div class="shot " style="aspect-ratio:640/152"><div class="clip"><img src="img/07-focus-overview.jpg" alt="" style="width:200.000%;left:-9.375%;top:-197.368%"></div></div></div><div class="qrt"><span class="sn">4</span><div><b>See it in the building</b><br>Click <b>View fault in 3D</b>. Red diamond = cause. Dashed line = what feeds it. <b>✕</b> or Esc to leave.</div></div></div>
+    <div class="qr"><div class="qrf"><div class="shot " style="aspect-ratio:390/93"><div class="clip"><img src="img/08-job-top.jpg" alt="" style="width:100.000%;left:-0.000%;top:-460.215%"></div></div></div><div class="qrt"><span class="sn">5</span><div><b>Work your job</b><br><b>My work</b> → open the job → <b>Accept job</b> → <b>Set expected fix time</b> → <b>Start work</b>.</div></div></div>
+    <div class="qr"><div class="qrf"><div class="shot " style="aspect-ratio:390/93"><div class="clip"><img src="img/08-before-complete.jpg" alt="" style="width:100.000%;left:-0.000%;top:-433.333%"></div></div></div><div class="qrt"><span class="sn">6</span><div><b>Note it and finish</b><br><b>Add note</b>, log your hours, then <b>Complete — it is fixed</b>. The system checks the readings.</div></div></div>
+  </div>
+  <table class="key" style="margin-top:10pt">
+    <tr><th>Green dot / ✓</th><td>Normal</td><th>Green plug</th><td>Real data</td></tr>
+    <tr><th>Yellow ▲ WARNING</th><td>Deal with it soon</td><th>Violet flask</th><td>Test data (all simulated faults on the demo)</td></tr>
+    <tr><th>Red ◆ / “!” CRITICAL</th><td>Act now</td><th>“updated 3 min ago”</th><td>How old the reading is. Old reading → check on site.</td></tr>
+  </table>
+  <div class="note"><b>Remember:</b> the screen helps you find the problem. It does not replace looking. Confirm on site, work safely, and write down what you did.</div>
+</section>
+
+</body></html>

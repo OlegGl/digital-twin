@@ -443,3 +443,12 @@ The words for the parts a thing plays — Cause, Affected, Fed by (upstream), Fe
 ## App shell
 
 The shell (`src/app/layout.tsx`, `.app-shell` in `globals.css`) is exactly the visible viewport (`100dvh`, which follows a phone's address bar) and the document never scrolls: the top bar keeps its 56 px and `<main>` takes the rest. A page scrolls inside `<main>` (or inside its own `h-full overflow-y-auto` container). Do not size a page with `100vh` / `h-screen`. `<main>` is `position: relative`, so that an absolutely positioned element inside a page (a visually hidden input, a popover) stays within it instead of making the whole document scroll.
+
+## Handouts
+
+`docs/handouts/` holds two printable documents built from screenshots of the demo site:
+
+- `marketing-one-pager.pdf` — a one-page overview for prospects.
+- `technician-guide.pdf` — a 12-page getting-started guide for a building technician, with step-by-step screenshots.
+
+The `.html` files and `img/` are their sources. Everything shown in the screenshots is generated test data.
