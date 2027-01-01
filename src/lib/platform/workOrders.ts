@@ -10,7 +10,9 @@ const Iso = z.string().datetime({ offset: true });
 
 /**
  * requested → assigned → in_progress ⇄ on_hold → completed
- * `cancelled` from any state that is not final; `completed` and `cancelled` are final.
+ * `cancelled` from any state that is not final; `completed` and `cancelled` are final —
+ * except that a completed job can be REOPENED when the readings are still out of
+ * limits after the fix (`WORK_ORDER_REOPEN_TRANSITIONS`).
  */
 export const WORK_ORDER_STATUSES = ['requested', 'assigned', 'in_progress', 'on_hold', 'completed', 'cancelled'] as const;
 export const WorkOrderStatusSchema = z.enum(WORK_ORDER_STATUSES);
@@ -25,8 +27,50 @@ export const WORK_ORDER_TRANSITIONS: Record<WorkOrderStatus, readonly WorkOrderS
   cancelled: [],
 };
 
-export function canTransitionWorkOrder(from: WorkOrderStatus, to: WorkOrderStatus): boolean {
+/**
+ * The one way out of `completed`: the readings were still out of limits after
+ * the fix, the twin flagged the job ("needs another look") and it is REOPENED —
+ * completed → in_progress. It is not part of the ordinary transitions on
+ * purpose: nothing else may leave a final state. (`cancelled` stays final.)
+ */
+export const WORK_ORDER_REOPEN_TRANSITIONS: Partial<Record<WorkOrderStatus, readonly WorkOrderStatus[]>> = {
+  completed: ['in_progress'],
+};
+
+/**
+ * Whether a status change is allowed. `via: 'reopen'` asks about the reopen
+ * path (above); the default is the ordinary work of a job.
+ */
+export function canTransitionWorkOrder(from: WorkOrderStatus, to: WorkOrderStatus, via: 'work' | 'reopen' = 'work'): boolean {
+  if (via === 'reopen') return (WORK_ORDER_REOPEN_TRANSITIONS[from] ?? []).includes(to);
   return WORK_ORDER_TRANSITIONS[from].includes(to);
+}
+
+/** Whether a job in this status can be reopened for another look. */
+export function canReopenWorkOrder(status: WorkOrderStatus): boolean {
+  return canTransitionWorkOrder(status, 'in_progress', 'reopen');
+}
+
+/**
+ * Whether `to` can be reached from `from` by ordinary transitions, in one step
+ * or several. A maintenance system that is polled can move a job through
+ * several states between two reads, so its reports are checked against this
+ * rather than against a single step.
+ */
+export function canReachWorkOrder(from: WorkOrderStatus, to: WorkOrderStatus): boolean {
+  if (from === to) return false; // not a change
+  const seen = new Set<WorkOrderStatus>([from]);
+  const queue: WorkOrderStatus[] = [from];
+  while (queue.length > 0) {
+    for (const next of WORK_ORDER_TRANSITIONS[queue.shift()!]) {
+      if (next === to) return true;
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return false;
 }
 
 export function isWorkOrderFinal(status: WorkOrderStatus): boolean {
@@ -73,6 +117,37 @@ export const WorkOrderAttachmentSchema = z.object({
 });
 export type WorkOrderAttachment = z.infer<typeof WorkOrderAttachmentSchema>;
 
+/**
+ * "Needs another look": the job was completed, the verification period passed
+ * and a reading of its incident is still out of limits. Set by the twin (it is
+ * the one that sees the readings), shown to the technician, and ended either by
+ * the technician reopening the job or by the readings returning inside limits.
+ */
+export const WorkOrderFollowUpSchema = z.object({
+  /**
+   * 'needs-another-look': flagged, the job is still completed.
+   * 'reopened': the technician took it back (this job is in progress again, or a follow-up job was created).
+   * 'cleared': the readings returned inside limits before anybody reopened it.
+   */
+  state: z.enum(['needs-another-look', 'reopened', 'cleared']),
+  /** When it was flagged. */
+  at: Iso,
+  /** Why, in plain words. */
+  reason: z.string().min(1),
+  /** The reading that is still out of limits, as it was when flagged, e.g. "Walk-in Freezer 1: 14.2 °F (above 0 °F)". */
+  reading: z.string().nullable().optional(),
+  /** The completion this refers to (`WorkOrder.completedAt` then). */
+  completedAt: Iso,
+  /** How many times this job has been flagged. */
+  count: z.number().int().positive(),
+  reopenedAt: Iso.nullable().optional(),
+  reopenedBy: z.string().nullable().optional(),
+  clearedAt: Iso.nullable().optional(),
+  /** When the maintenance system cannot reopen a job: the follow-up job created instead. */
+  followUpWorkOrderId: z.string().nullable().optional(),
+});
+export type WorkOrderFollowUp = z.infer<typeof WorkOrderFollowUpSchema>;
+
 export const WorkOrderSchema = z.object({
   id: z.string().min(1),
   tenantId: z.string().min(1),
@@ -99,6 +174,8 @@ export const WorkOrderSchema = z.object({
   completedAt: Iso.nullable().optional(),
   /** When the mirror was last brought up to date from the external system. */
   syncedAt: Iso.nullable().optional(),
+  /** Set when the readings were still out of limits after the fix (see `WorkOrderFollowUpSchema`). */
+  followUp: WorkOrderFollowUpSchema.nullable().optional(),
 });
 export type WorkOrder = z.infer<typeof WorkOrderSchema>;
 
@@ -135,6 +212,8 @@ export const WorkOrderUpdateSchema = z.object({
     .optional(),
   attachments: z.array(WorkOrderAttachmentSchema).optional(),
   updatedAt: Iso,
+  /** Who made the latest change, as the external system names them (display name) — for attribution. */
+  changedBy: z.string().min(1).max(200).nullable().optional(),
 });
 export type WorkOrderUpdate = z.infer<typeof WorkOrderUpdateSchema>;
 
@@ -178,6 +257,13 @@ export interface MaintenanceConnector {
    * the work order read-only apart from notes.
    */
   updateWorkOrder?(externalId: string, change: WorkOrderChange): Promise<WorkOrderUpdate>;
+  /**
+   * Reopens a COMPLETED work order there (completed → in progress) because the
+   * readings were still out of limits after the fix, and returns its state
+   * afterwards. Optional — for a system that cannot reopen a finished job the
+   * twin creates a linked follow-up work order instead.
+   */
+  reopenWorkOrder?(externalId: string, input: { actor: string; reason: string }): Promise<WorkOrderUpdate>;
   /**
    * Webhook: verifies and decodes a pushed update. Optional — a system without
    * webhooks is polled lazily (on request) with `getWorkOrder`.

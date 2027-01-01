@@ -82,11 +82,24 @@ export default function UserMenu({ variant = 'bar', onNavigate }: { variant?: 'b
     </Link>
   );
 
+  // Demo visitors move between the personas often: one step to the page that switches directly.
+  const switchLink = session.demo && (
+    <a
+      href="/login"
+      data-testid="switch-demo-account"
+      className="flex min-h-[44px] items-center gap-2 rounded-md px-3 text-sm font-medium text-gray-200 transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+    >
+      <OriginIcon origin="test" detail="built-in demo accounts" />
+      Switch demo account
+    </a>
+  );
+
   if (variant === 'panel') {
     return (
       <div data-testid="user-panel" className="border-t border-gray-800/50 p-2">
         <div className="px-4 py-2">{identity}</div>
         {passwordLink}
+        {switchLink}
         {signOutButton}
       </div>
     );
@@ -120,6 +133,7 @@ export default function UserMenu({ variant = 'bar', onNavigate }: { variant?: 'b
           </div>
           <div className="pt-1">
             {passwordLink}
+            {switchLink}
             {signOutButton}
           </div>
         </div>

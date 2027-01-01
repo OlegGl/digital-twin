@@ -141,7 +141,7 @@ export interface AlertsResponse {
    * stored readings like a fed sensor, but the values are test data — they are not in `realSensorIds`.
    */
   testSensorIds?: string[];
-  /** For sensors on stored readings: when the last reading arrived and how often one is expected. */
+  /** When the last reading arrived and how often one is expected — for sensors on stored readings, and for a generated sensor that is not reporting (simulated offline). */
   sensorFreshness?: Record<string, SensorFreshnessEntry>;
   /**
    * Set when the alert registry / operator history could not be read or written:

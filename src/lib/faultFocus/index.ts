@@ -5,3 +5,4 @@ export * from './url';
 export * from './incident';
 export * from './actions';
 export * from './summary';
+export * from './text';

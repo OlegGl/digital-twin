@@ -26,6 +26,7 @@ function DemoMaintenance() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0);
+  const [cleared, setCleared] = useState<string | null>(null);
 
   useEffect(() => {
     let stale = false;
@@ -56,6 +57,26 @@ function DemoMaintenance() {
     }
   };
 
+  const finishedCount = orders.filter((o) => o.status === 'completed' || o.status === 'cancelled').length;
+  /** Administrators only: removes the finished TEST jobs of simulated incidents, here and in the twin's copy. */
+  const clearFinished = async () => {
+    setBusy(true);
+    setError(null);
+    setCleared(null);
+    try {
+      const res = await fetch('/api/maintenance/mock/workorders?finished=1', { method: 'DELETE' });
+      const body = (await res.json().catch(() => null)) as { removed?: number; error?: string } | null;
+      if (!res.ok) throw new Error(body?.error ?? `Demo Maintenance answered ${res.status}`);
+      const n = body?.removed ?? 0;
+      setCleared(n === 0 ? 'Nothing to clear: no completed test job of a simulated fault.' : `${n} completed test ${n === 1 ? 'job' : 'jobs'} removed.`);
+      setTick((t) => t + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Request failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div data-testid="demo-maintenance" className="mx-auto h-full max-w-3xl space-y-4 overflow-y-auto p-4">
       <p data-testid="demo-maintenance-banner" role="note" className="flex items-start gap-2 rounded-lg border border-dashed border-violet-500/60 bg-violet-500/10 p-3 text-sm text-violet-100">
@@ -68,6 +89,24 @@ function DemoMaintenance() {
         <Link href="/tech" className="ml-auto text-sm font-medium text-blue-300">Back to work orders</Link>
       </div>
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      {can('integrations.manage') && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-violet-500/40 bg-violet-500/[0.04] p-3">
+          <button
+            type="button"
+            data-testid="demo-maintenance-clear"
+            disabled={busy || finishedCount === 0}
+            onClick={() => void clearFinished()}
+            title={finishedCount === 0 ? 'No completed or cancelled job to clear' : 'Remove the completed and cancelled test jobs of simulated faults'}
+            className="inline-flex min-h-[40px] items-center rounded-md border border-gray-600 px-3 text-sm font-medium text-gray-100 hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Clear completed test jobs
+          </button>
+          <span className="min-w-0 flex-1 text-xs text-gray-400">
+            Removes finished jobs that were raised for simulated faults, here and from the technicians’ lists. Open jobs and anything from real alarms stay. Administrators only.
+          </span>
+          {cleared && <span role="status" data-testid="demo-maintenance-cleared" className="basis-full text-sm text-gray-200">{cleared}</span>}
+        </div>
+      )}
 
       {selected && (
         <section data-testid="demo-maintenance-order" data-status={selected.status} className="space-y-3 rounded-lg border border-gray-800 bg-[#111118] p-4">
@@ -117,7 +156,7 @@ function DemoMaintenance() {
 
       <ul data-testid="demo-maintenance-list" className="space-y-2">
         {!listing && !error && <li className="text-sm text-gray-500">Loading…</li>}
-        {listing && orders.length === 0 && <li className="text-sm text-gray-500">No work orders have been sent yet. Dispatch one from an incident on the Alerts page.</li>}
+        {listing && orders.length === 0 && <li className="text-sm text-gray-500">No work orders have been sent yet. Send one from an incident on the Alerts page.</li>}
         {orders.map((o) => (
           <li key={o.id}>
             <Link href={`/tech/demo-maintenance?wo=${encodeURIComponent(o.id)}`} aria-current={o.id === selectedId ? 'true' : undefined} className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-sm ${o.id === selectedId ? 'border-blue-500/70 bg-blue-500/10' : 'border-gray-800 bg-[#111118] hover:border-gray-600'}`}>

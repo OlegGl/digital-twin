@@ -8,6 +8,8 @@
  *    resolution). NOT NULL with a constant default: a catalogue-only change.
  *  - `incident_events`: the incident's timeline (opened, alarm added, status
  *    changes, notes, work-order events).
+ *  - `work_orders.follow_up`: the twin's "needs another look" mark on a mirrored
+ *    work order (`WorkOrder.followUp`).
  */
 import { createSchemaEnsurer, ensurePlatformSchema } from '@/lib/platform/server';
 
@@ -23,6 +25,8 @@ export const INCIDENT_DDL: readonly string[] = [
      text         TEXT NOT NULL
    )`,
   `CREATE INDEX IF NOT EXISTS idx_incident_events_incident ON incident_events (incident_id, at)`,
+  // "Needs another look" (the readings were still out of limits after the fix). Nullable, no default: a catalogue-only change.
+  `ALTER TABLE work_orders ADD COLUMN IF NOT EXISTS follow_up JSONB`,
 ];
 
 export const ensureIncidentTables = createSchemaEnsurer('incidents', INCIDENT_DDL, ensurePlatformSchema);

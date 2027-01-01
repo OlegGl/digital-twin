@@ -12,6 +12,8 @@ export interface StoredAction extends AlertAction {
   scope: string;
   /** The alert came from a synthetic fault scenario (scope !== ''). */
   simulated: boolean;
+  /** The signed-in user who did it (`User.id`). Kept for the record; never part of the API's `AlertAction`. */
+  actorUserId?: string;
 }
 
 /** Workflow follows from the action history: acknowledge → acknowledged, resolve → resolved, reopen → new. */

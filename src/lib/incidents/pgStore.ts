@@ -8,7 +8,7 @@
 import type { WorkOrder, WorkOrderNote } from '@/lib/platform';
 import type { IncidentChange } from './reconcile';
 import { ensureIncidentTables } from './schema';
-import type { HandoffStore, Technician } from './store';
+import type { HandoffStore, RemovedWorkOrder, Technician } from './store';
 import type { IncidentDetailData, IncidentEvent, IncidentRecord } from './types';
 
 type Row = Record<string, unknown>;
@@ -98,8 +98,13 @@ function orderOf(r: Row, notes: Row[]): WorkOrder {
     updatedAt: iso(r.updated_at),
     completedAt: isoOrNull(r.completed_at),
     syncedAt: isoOrNull(r.synced_at),
+    followUp: json<WorkOrder['followUp']>(r.follow_up, null),
   };
 }
+
+const removedOf = (r: Row): RemovedWorkOrder => ({
+  id: String(r.id), tenantId: String(r.tenant_id), externalSystem: String(r.external_system), externalId: (r.external_id as string | null) ?? null,
+});
 
 async function withNotes(sql: Awaited<ReturnType<typeof db>>, rows: Row[]): Promise<WorkOrder[]> {
   if (rows.length === 0) return [];
@@ -225,7 +230,8 @@ export const pgHandoffStore: HandoffStore = {
         priority = ${o.priority}, status = ${o.status}, assignee_user_id = ${o.assignee?.userId ?? null},
         assignee_name = ${o.assignee?.name ?? null}, assignee_external_id = ${o.assignee?.externalId ?? null},
         eta = ${o.eta}::timestamptz, labour_hours = ${o.labourHours}, attachments = ${JSON.stringify(o.attachments)}::jsonb,
-        updated_at = ${o.updatedAt}::timestamptz, completed_at = ${o.completedAt ?? null}::timestamptz, synced_at = ${o.syncedAt ?? null}::timestamptz
+        updated_at = ${o.updatedAt}::timestamptz, completed_at = ${o.completedAt ?? null}::timestamptz, synced_at = ${o.syncedAt ?? null}::timestamptz,
+        follow_up = ${o.followUp ? JSON.stringify(o.followUp) : null}::jsonb
       WHERE id = ${o.id} AND tenant_id = ${o.tenantId}
     `;
     if (o.notes.length === 0) return;
@@ -277,6 +283,63 @@ export const pgHandoffStore: HandoffStore = {
       SELECT id, name, email FROM users WHERE tenant_id = ${tenantId} AND role = 'technician' AND status = 'active' ORDER BY name, id
     `) as Row[];
     return rows.map((r) => ({ id: String(r.id), name: String(r.name), email: String(r.email) }));
+  },
+
+  async relinkIncidentWorkOrder(tenantId, incidentId, fromOrderId, toOrderId, at) {
+    const sql = await db();
+    await sql`
+      UPDATE incidents SET work_order_id = ${toOrderId}, updated_at = ${at}::timestamptz
+      WHERE tenant_id = ${tenantId} AND id = ${incidentId} AND work_order_id = ${fromOrderId}
+    `;
+  },
+
+  // Every statement below repeats `scope <> ''` (a simulated incident) and the
+  // test-system list itself, so that no caller can make it reach real data.
+  async deleteSimulatedIncidents(filter, testSystems) {
+    const sql = await db();
+    const systems = [...testSystems];
+    const tenantId = filter.tenantId;
+    const scopes = 'scopes' in filter ? filter.scopes.filter((x) => x !== '') : null;
+    const before = 'updatedBefore' in filter ? filter.updatedBefore : null;
+    if (scopes && scopes.length === 0) return { incidentIds: [], workOrders: [] };
+    const found = (await sql`
+      SELECT i.id FROM incidents i
+      WHERE i.tenant_id = ${tenantId} AND i.scope <> ''
+        AND (${scopes}::text[] IS NULL OR i.scope = ANY(${scopes}::text[]))
+        AND (${before}::timestamptz IS NULL OR (
+              i.updated_at < ${before}::timestamptz
+              AND NOT EXISTS (SELECT 1 FROM work_orders w WHERE w.tenant_id = i.tenant_id AND w.incident_id = i.id AND w.updated_at >= ${before}::timestamptz)))
+        AND NOT EXISTS (SELECT 1 FROM work_orders w WHERE w.tenant_id = i.tenant_id AND w.incident_id = i.id AND w.external_system <> ALL(${systems}::text[]))
+      LIMIT 500
+    `) as Row[];
+    const ids = found.map((r) => String(r.id));
+    if (ids.length === 0) return { incidentIds: [], workOrders: [] };
+    const [orders, incidents] = await sql.transaction([
+      sql`
+        DELETE FROM work_orders
+        WHERE tenant_id = ${tenantId} AND incident_id = ANY(${ids}) AND external_system = ANY(${systems}::text[])
+          AND incident_id IN (SELECT id FROM incidents WHERE tenant_id = ${tenantId} AND scope <> '')
+        RETURNING id, tenant_id, external_system, external_id
+      `,
+      sql`DELETE FROM incidents WHERE tenant_id = ${tenantId} AND id = ANY(${ids}) AND scope <> '' RETURNING id`,
+    ]);
+    return { incidentIds: (incidents as Row[]).map((r) => String(r.id)), workOrders: (orders as Row[]).map(removedOf) };
+  },
+
+  async deleteFinishedTestWorkOrders(tenantId, testSystems) {
+    const sql = await db();
+    const systems = [...testSystems];
+    const rows = (await sql`
+      DELETE FROM work_orders
+      WHERE tenant_id = ${tenantId} AND external_system = ANY(${systems}::text[]) AND status IN ('completed', 'cancelled')
+        AND incident_id IN (SELECT id FROM incidents WHERE tenant_id = ${tenantId} AND scope <> '')
+      RETURNING id, tenant_id, external_system, external_id
+    `) as Row[];
+    const ids = rows.map((r) => String(r.id));
+    if (ids.length > 0) {
+      await sql`UPDATE incidents SET work_order_id = NULL WHERE tenant_id = ${tenantId} AND scope <> '' AND work_order_id = ANY(${ids})`;
+    }
+    return rows.map(removedOf);
   },
 };
 

@@ -131,13 +131,14 @@ removes the simulated readings and returns the sensor to generated telemetry.
 |---|---|---|
 | Sensor on stored readings (fed by an integration or `/api/ingest`) | its last reading | its own usual interval (median, ≥ 5 min); **stale from the moment the existing "sensor offline" rule fires** (15 min, or two intervals when it reports less often) |
 | Generated (test) sensor | its last sample on the 5-minute grid | 5 min |
+| Generated (test) sensor that is not reporting (the simulated "sensor offline" fault) | its last delivered sample on the 5-minute grid | 5 min; **stale after 15 min — the moment the "sensor offline" alert fires** |
 | Weather | the station's observation time | 1 h |
 | Other public feeds | when the twin last read the source | twice the source's cache period |
 | Integration card | `last_received_at` | the integration's configured cadence |
 
 Per-sensor data rides on `GET /api/alerts` as the additive field
 `sensorFreshness: { [sensorId]: { lastSampleAt, expectedCadenceSeconds, staleAfterSeconds } }`
-(only for sensors on stored readings).
+(for sensors on stored readings, and for generated sensors that are not reporting — those entries carry `generated: true`). The offline alert counts from the first missed sample and the freshness label from the last delivered one, so the two differ by one 5-minute step: "has not reported for 29 min" beside "STALE — last update 34 min ago".
 
 ## 6. Hosting notes
 

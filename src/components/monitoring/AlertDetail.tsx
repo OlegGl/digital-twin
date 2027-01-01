@@ -6,9 +6,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { BuildingConfig } from '@/lib/buildingSchema';
 import { SensorFreshness } from '@/components/Freshness';
 import {
-  DEFAULT_OPERATOR,
-  OPERATOR_KEY,
   postAlertAction,
+  useOperatorName,
   useStoredString,
 } from '@/lib/monitoring/client';
 import type { Alert, AlertActionType } from '@/lib/monitoring/types';
@@ -210,9 +209,8 @@ function buildTimeline(alert: Alert): TimelineItem[] {
 // ─── Detail ──────────────────────────────────────────────────────────────────
 
 export default function AlertDetail({ alert, building, sensorStatus, now, refreshKey, onBack, origin = 'test', realWorld = null }: Props) {
-  const [storedActor, setStoredActor] = useStoredString(OPERATOR_KEY);
-  const actorValue = storedActor ?? DEFAULT_OPERATOR;
-  const actor = actorValue.trim() || DEFAULT_OPERATOR;
+  // Defaults to the signed-in user's name; a name typed here is remembered and wins.
+  const { value: actorValue, actor, placeholder: actorPlaceholder, setName: setStoredActor } = useOperatorName();
 
   const [note, setNote] = useState('');
   const [resolution, setResolution] = useState('');
@@ -377,15 +375,18 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
             </button>
           )}
           <FaultFocusLink subject={{ kind: 'alert', id: alert.id }} testId="alert-fault-focus" />
+          {/* Secondary to "View fault in 3D" (what is affected): this one only locates the single point and opens its panel. */}
           <Link
             href={sensorHref(alert.sensorId)}
             data-testid="alert-view-3d"
-            className={`${btnBase} border border-gray-700 text-gray-200 hover:bg-white/5`}
+            title="Open the 3D view on this one measuring point, with its readings — without the fault focus"
+            className={`${btnBase} border border-gray-700 text-gray-300 hover:bg-white/5`}
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 1113 0C18.5 15.4 12 21 12 21z" />
+              <circle cx="12" cy="10.5" r="2.25" />
             </svg>
-            View in 3D
+            Show this point in 3D
           </Link>
           {alert.runbook.length > 0 && (
             <button
@@ -600,7 +601,7 @@ export default function AlertDetail({ alert, building, sensorStatus, now, refres
               autoComplete="name"
               value={actorValue}
               onChange={(e) => setStoredActor(e.target.value)}
-              placeholder={DEFAULT_OPERATOR}
+              placeholder={actorPlaceholder}
               className={inputCls}
             />
           </div>

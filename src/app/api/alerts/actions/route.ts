@@ -23,7 +23,8 @@ export const POST = guarded('alerts.act', async (request: NextRequest) => {
   const { simulation, history } = await requestSimulation(request);
   try {
     const { note, ...rest } = parsed.data;
-    const result = await monitoring.applyAction({ ...rest, ...(note ? { note } : {}) }, simulation, Date.now(), history);
+    // The typed name is what the timeline shows; the signed-in user's id is stored beside it.
+    const result = await monitoring.applyAction({ ...rest, ...(note ? { note } : {}) }, simulation, Date.now(), history, { userId: currentSession().user.id });
     if (result.status === 'building-not-found') return NextResponse.json({ error: 'Building not found' }, { status: 404 });
     if (result.status === 'alert-not-found') return NextResponse.json({ error: 'Alert not found' }, { status: 404 });
     if (result.status === 'not-recordable') {

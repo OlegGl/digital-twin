@@ -8,7 +8,7 @@ import { ensureDemoTechnician, pgHandoffStore } from '@/lib/incidents/pgStore';
 import { createMockConnector, mockWebhookRequest } from './mock/connector';
 import { pgMockStore } from './mock/pgStore';
 import { MOCK_SYSTEM, createMockMaintenance } from './mock/system';
-import { DEFAULT_MAINTENANCE_SYSTEM } from './registry';
+import { CONNECTORS, DEFAULT_MAINTENANCE_SYSTEM } from './registry';
 import { createWorkOrderService } from './serviceCore';
 
 export const mockMaintenance = createMockMaintenance({ store: pgMockStore });
@@ -21,8 +21,13 @@ export function connectorFor(system: string): MaintenanceConnector | null {
   return null;
 }
 
+/** Systems whose work orders are test data — the only ones whose orders are ever cleared or purged. */
+export const TEST_MAINTENANCE_SYSTEMS: readonly string[] = CONNECTORS.filter((c) => c.test).map((c) => c.system);
+
 export const workOrders = createWorkOrderService({
   store: pgHandoffStore,
+  testSystems: TEST_MAINTENANCE_SYSTEMS,
+  removeExternalTestOrders: (system, tenantId, externalIds) => (system === MOCK_SYSTEM ? mockMaintenance.remove(tenantId, externalIds) : Promise.resolve(0)),
   connector: connectorFor,
   defaultSystem: DEFAULT_MAINTENANCE_SYSTEM,
   audit: recordAudit,

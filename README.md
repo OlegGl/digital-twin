@@ -319,11 +319,11 @@ Formats, authentication, mapping and how freshness is computed:
 
 ## Incidents and work-order handoff
 
-Related alarms are grouped into one **incident**; a property manager dispatches a **work order** to the maintenance system; the technician works it; the twin shows the progress and checks the readings when the job is done. Alarms themselves are untouched: incidents only read them.
+Related alarms are grouped into one **incident**; a property manager sends a **work order** to the maintenance system; the technician works it; the twin shows the progress and checks the readings when the job is done. Alarms themselves are untouched: incidents only read them.
 
 - **Where**: Alerts page → *Incidents* (list and detail, `/alerts?incident=<id>`); Dashboard → *Open incidents*; technicians → *My work* (`/tech`, phone-first); the stand-in maintenance system's own screen → `/tech/demo-maintenance`.
 - **Grouping** (`src/lib/incidents/grouping.ts`, pure and deterministic): same point or same piece of equipment; same structure and system within 30 minutes; cause → effect from the twin's drawing (a power loss on a panel and what hangs off it, a plant fault and the air handlers it feeds). The probable cause is named with its reason. The drawing is demo-level, so every such reason says "per the twin's drawing".
-- **Lifecycle** (`reconcile.ts`): open → investigating → dispatched → in progress → resolved → closed. While a work order is under way the incident follows it. With no active work order an incident resolves when all its alarms have cleared, and reopens if the fault returns within a day. After a completed work order it shows *Fixed — verifying*, then *verified by readings at HH:MM*, or *Still out of limits after the fix* after 15 minutes.
+- **Lifecycle** (`reconcile.ts`): open → investigating → dispatched → in progress → resolved → closed. While a work order is under way the incident follows it. With no active work order an incident resolves when all its alarms have cleared, and reopens if the fault returns within a day. After a completed work order it shows *Fixed — verifying*, then *verified by readings at HH:MM*, or *Still out of limits after the fix* after 15 minutes — and the job then goes back to its technician as *Needs another look* (below).
 - **Lazy**: nothing runs in the background. Incidents are brought up to date when they are asked for; a mirrored work order older than 30 s is refreshed from the maintenance system when read. With the database unavailable the list is a computed, read-only grouping.
 - **Scope**: real and simulated alarms never share an incident. The simulated faults of one visitor are grouped with each other and only that visitor sees their incidents.
 - **Maintenance systems** (`src/lib/maintenance/`): the twin talks to one through a `MaintenanceConnector` (`src/lib/platform/workOrders.ts`). *Demo Maintenance* (`mock/`) is a built-in stand-in with its own table and API (`/api/maintenance/mock/*`) — **test data**, marked with the violet flask. It reports changes through the same path a real system would: `POST /api/workorders/webhook/<system>`, authenticated by the connector (`x-maintenance-token`; set `MOCK_MAINTENANCE_WEBHOOK_TOKEN`, otherwise a server-side value is derived). `genericRest.ts` is a documented, disabled example for a real system with a REST API: adding one is that file plus one entry in `registry.ts` and one line in `service.ts`.
@@ -337,10 +337,33 @@ Related alarms are grouped into one **incident**; a property manager dispatches 
 | `POST /api/incidents` | a proactive incident from an early warning |
 | `POST /api/incidents/[id]/dispatch` | send a work order |
 | `GET /api/workorders?assignee=me` · `GET /api/workorders/assignees` | work orders · who can be assigned |
-| `GET /api/workorders/[id]` · `POST` | the job as the technician needs it · accept, start, hold, complete, eta, note, hours, parts, photo |
+| `GET /api/workorders/[id]` · `POST` | the job as the technician needs it · accept, start, hold, complete, reopen, eta, note, hours, parts, photo |
 | `POST /api/workorders/webhook/[system]` | a maintenance system reporting a change (token, no session) |
 
-Tests: `tests/incidents-*.test.ts`, `tests/maintenance-connector.test.ts`, `e2e/incidents.spec.ts`.
+Tests: `tests/incidents-*.test.ts`, `tests/maintenance-connector.test.ts`, `e2e/incidents.spec.ts`; the rules below in `tests/walkthrough-workorders.test.ts`, `tests/walkthrough-tenant.test.ts`, `e2e/walkthrough-tech.spec.ts`.
+
+### Work-order status: who may change it, and how it is recorded
+
+- **Validated in the twin.** A technician's status change is checked against `canTransitionWorkOrder` (`src/lib/platform/workOrders.ts`) before anything is sent to the maintenance system (which checks again by its own rules): `409` otherwise. `completed` and `cancelled` are final.
+- **A job is completed only by an explicit complete action** — the technician's button, or the maintenance system reporting it. No rule completes a job: not alarms clearing, not an incident being resolved or closed, not a simulation being reset.
+- **Reports from the maintenance system are not taken at their word** (`applyUpdate`): a report older than the mirror (a webhook delivered late, a poll that read the system before a change the mirror already has) only contributes its notes; a status is applied only when it follows from the mirror's by the transition rules (in one step or several — a polled system can move twice between reads) or is the reopening of a completed job. Anything else is refused and audited (`workorder.sync_rejected`). A sync merges into the mirror as it is at that moment, not into the copy the request read earlier.
+- **Attributable.** The incident timeline names who made each change (the maintenance system reports it as `WorkOrderUpdate.changedBy`; before, every change made from the twin read "Demo Maintenance"). The audit trail has `workorder.<action>` with the user, their session id, and `from` → `to`; `workorder.sync` for what the maintenance system reported (by webhook or by poll); `mock_maintenance.<action>` for changes made inside Demo Maintenance. The demo personas are shared accounts, and work orders are per organisation, not per visitor: **every visitor signed in as the demo Technician sees and can work the same jobs** — the session id in the audit trail is what tells them apart.
+- **Another visitor never changes your simulated incident.** Incidents are brought in line with the alarms only for the requester's own view: a requester who cannot see an incident's simulation does not list it, reconcile it, or touch its work order.
+- **The technician's buttons** (`/tech/[id]`): *Complete* has a row of its own — it never appears where *Start* or *Resume* was a moment before — and all buttons pause for a moment after each change, so a second tap cannot land on a button that has just moved under the finger.
+
+### Needs another look
+
+When a job has been completed for longer than the verification period (15 min, `VERIFY_GRACE_MS`) and an alarm of its incident is still present, the twin marks the mirrored work order (`WorkOrder.followUp`, column `work_orders.follow_up`): **Needs another look — readings still out of limits**, with the reading as it was then. The job itself stays completed. It is listed first in the technician's *My work*, and the job page offers **Take another look — reopen this job**: that reopens the same work order through the maintenance connector (`MaintenanceConnector.reopenWorkOrder`, completed → in progress — the only way out of `completed`, `WORK_ORDER_REOPEN_TRANSITIONS`); for a system that cannot reopen a finished job a linked follow-up work order is created instead. If the readings return inside limits before anyone reopens it, the mark is withdrawn and the first fix stands as *verified by readings*. The check runs when incidents are read and also from the technician's own screens (`/api/workorders`), always limited to incidents the requester can see. Timeline and audit record it as the twin's rule (`workorder.needs_another_look`, `…_cleared`, `workorder.reopen`).
+
+### Clearing test data
+
+Only ever simulated incidents (`scope ≠ ''`) and the work orders raised for them in a **test** maintenance system (Demo Maintenance); each statement in the store repeats both conditions, so nothing from real alarms can match. A simulated incident whose work order is in a real system is left alone.
+
+- **Simulator → Reset all** (`DELETE /api/simulator`, `simulator.run`): the simulated incidents of the runs in that browser's simulator cookies, with their timeline, their test work orders and the rows in Demo Maintenance.
+- **Retention**: simulated incidents not changed for `SIMULATED_RETENTION_MS` (7 days, the same as simulated alarms) are removed lazily, at most once an hour per server instance, when incidents are read.
+- **Demo Maintenance → Clear completed test jobs** (`DELETE /api/maintenance/mock/workorders?finished=1`, administrators — `integrations.manage`): the completed and cancelled jobs of simulated incidents, in the mirror and in Demo Maintenance. Open jobs stay.
+
+Each is audited (`simulator.test_data_clear`, `simulator.test_data_purge`, `workorder.test_clear`).
 
 ## Sign-in, roles and the audit trail
 
@@ -366,8 +389,8 @@ to do with it are hidden, and what is relevant is drawn by the part it plays.
 |---|---|---|
 | ◆ pulsing, in the severity's colour | **Cause** — where the fault is, or the equipment that most probably causes it | the point: measured; the equipment: inferred |
 | ■ in the status colour | **Affected** — in alarm, or named on the incident | measured / named |
-| ● sky, dashed link | **Feeds it** (upstream) | the twin's drawing |
-| ○ white, solid link | **Depends on it** (downstream) | the twin's drawing |
+| ● sky, dashed link | **Fed by** (upstream: what supplies it) | the twin's drawing |
+| ○ white, solid link | **Feeds** (downstream: what it supplies) | the twin's drawing |
 | ▫ grey outline | **Evidence** — a point worth reading beside the fault | related by floor and kind |
 | dotted grey line | a point tied to equipment | **inferred**, never drawn |
 
@@ -393,7 +416,7 @@ what is affected by role, shows the live values with how old they are, the
 trend of the main point with its expected band, the work order (status,
 technician, ETA, latest note) and a cost estimate when the reader may see
 money, and offers the next actions for the reader's role: acknowledge, open the
-alert or incident, dispatch a work order, "what if this stays failed?", and for
+alert or incident, send a work order, "what if this stays failed?", and for
 a technician "open my work order". Every mark, label and list row has a
 **context menu** (click, long-press, right-click, or the ⋯ button): focus on
 this · show what it feeds · show what feeds it · show related points · open
@@ -414,3 +437,9 @@ GET /api/fault-focus/context?buildingId={id}&alertId={id} | &incidentId={id}
     → { incident, incidentsAvailable, cost }   the incident / work order and cost estimate beside a problem;
       asks /api/incidents and /api/costs/estimate on the server and answers null for what is not there
 ```
+
+The words for the parts a thing plays — Cause, Affected, Fed by (upstream), Feeds (downstream), Evidence — are defined once, in `src/lib/faultFocus/text.ts`, and used by the key, the panel, the list, the context menu and the tooltips.
+
+## App shell
+
+The shell (`src/app/layout.tsx`, `.app-shell` in `globals.css`) is exactly the visible viewport (`100dvh`, which follows a phone's address bar) and the document never scrolls: the top bar keeps its 56 px and `<main>` takes the rest. A page scrolls inside `<main>` (or inside its own `h-full overflow-y-auto` container). Do not size a page with `100vh` / `h-screen`. `<main>` is `position: relative`, so that an absolutely positioned element inside a page (a visually hidden input, a popover) stays within it instead of making the whole document scroll.

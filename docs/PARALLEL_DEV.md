@@ -39,7 +39,8 @@ git worktree add ../digital-twin-a -b feat/identity master
 cd ../digital-twin-a
 
 npm ci                              # its own node_modules — see "Gotchas"
-scripts/team-db.sh a up             # Postgres + proxy, project dt-a, ports 5441 / 4451
+scripts/team-db.sh a up             # Postgres + proxy, project dt-a, ports 5441 / 4451 — returns once Postgres accepts
+                                    # connections and the proxy answers a query (it restarts the proxy once if not)
 scripts/team-db.sh a write-env      # writes .env.local (refuses to overwrite one)
 npm run db:seed                     # tables, the building, the platform schema
 export E2E_PORT=3121

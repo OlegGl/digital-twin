@@ -4,7 +4,7 @@
  */
 import { costing } from '@/lib/costing/server';
 import { getBuildingById } from '@/lib/dbQueries';
-import { workOrders } from '@/lib/maintenance/service';
+import { TEST_MAINTENANCE_SYSTEMS, workOrders } from '@/lib/maintenance/service';
 import { monitoring } from '@/lib/monitoring/service';
 import { createPredictionService } from '@/lib/predict/service';
 import { recordAudit } from '@/lib/platform/server';
@@ -18,5 +18,6 @@ export const incidents = createIncidentService({
   store: pgHandoffStore,
   workOrders,
   audit: recordAudit,
+  testSystems: TEST_MAINTENANCE_SYSTEMS,
   costBook: (tenantId, buildingId) => costing.book(tenantId, buildingId),
 });

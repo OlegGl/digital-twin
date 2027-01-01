@@ -20,6 +20,7 @@
 import { SensorType } from '@/types';
 import type { BuildingConfig, FloorConfig, SensorConfig, StructureConfig, SystemNodeConfig } from '@/lib/buildingSchema';
 import type { FaultType } from '@/lib/monitoring/types';
+import { traceTitle } from './text';
 import { relatedNodes, relatedSensors } from '@/lib/monitoring/related';
 import { buildDependencyGraph, DRAWING_BASIS, type DependencyGraph } from '@/lib/whatif/dependencies';
 import type {
@@ -120,7 +121,7 @@ function defaultTitle(input: FocusInput, name: string | null): string {
   const s = input.subject;
   if (s.kind === 'node') {
     if (!name) return 'Equipment not found';
-    return s.trace === 'feeds' ? `What ${name} feeds` : s.trace === 'fedby' ? `What feeds ${name}` : `${name}: what it feeds and what feeds it`;
+    return traceTitle(name, s.trace);
   }
   if (s.kind === 'warning') return name ?? 'Early warning';
   if (s.kind === 'incident') return 'Incident';

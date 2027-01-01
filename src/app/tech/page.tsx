@@ -10,11 +10,16 @@ import { PRIORITY_LABEL } from '@/lib/incidents/text';
 import type { WorkOrderSummary } from '@/lib/incidents/types';
 import { useSession } from '@/lib/platform/client';
 
-const done = (o: WorkOrderSummary) => o.status === 'completed' || o.status === 'cancelled';
+/** Completed, but the readings are still out of limits: waiting to be taken back by its technician. */
+const needsLook = (o: WorkOrderSummary) => o.followUp?.state === 'needs-another-look' && o.status === 'completed';
+/** Taken back after "needs another look" and not finished again yet. */
+const lookingAgain = (o: WorkOrderSummary) => o.followUp?.state === 'reopened' && o.status !== 'completed' && o.status !== 'cancelled';
+const done = (o: WorkOrderSummary) => (o.status === 'completed' || o.status === 'cancelled') && !needsLook(o);
 
-/** Soonest expected fix first; jobs without a time after those; finished jobs last. */
+/** Jobs that need another look first; then soonest expected fix; jobs without a time after those; finished jobs last. */
 function byUrgency(a: WorkOrderSummary, b: WorkOrderSummary): number {
   return (
+    Number(needsLook(b) || lookingAgain(b)) - Number(needsLook(a) || lookingAgain(a)) ||
     Number(done(a)) - Number(done(b)) ||
     (a.eta ?? '9999').localeCompare(b.eta ?? '9999') ||
     b.createdAt.localeCompare(a.createdAt)
@@ -58,7 +63,7 @@ function TechHome() {
               <option key={t.id} value={t.id}>{t.name}</option>
             ))}
           </select>
-          <span className="mt-1 block text-xs font-normal text-gray-500">You dispatch work, so you can look at any technician’s list. A technician sees only their own.</span>
+          <span className="mt-1 block text-xs font-normal text-gray-500">You send work orders, so you can look at any technician’s list. A technician sees only their own.</span>
         </label>
       )}
 
@@ -72,16 +77,31 @@ function TechHome() {
               data-testid="tech-workorder"
               data-workorder-id={o.id}
               data-status={o.status}
-              className={`block rounded-xl border-2 p-4 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400 ${done(o) ? 'border-gray-800 bg-[#111118] opacity-70' : 'border-gray-600 bg-[#16161f] active:bg-[#1d1d28]'}`}
+              data-follow-up={needsLook(o) || lookingAgain(o) ? o.followUp!.state : undefined}
+              className={`block rounded-xl border-2 p-4 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-400 ${
+                needsLook(o) || lookingAgain(o) ? 'border-amber-500/70 bg-amber-500/10 active:bg-amber-500/15' : done(o) ? 'border-gray-800 bg-[#111118] opacity-70' : 'border-gray-600 bg-[#16161f] active:bg-[#1d1d28]'
+              }`}
             >
+              {(needsLook(o) || lookingAgain(o)) && (
+                <span data-testid="tech-needs-look" className="mb-2 flex items-start gap-2 text-base font-bold leading-snug text-amber-200">
+                  <svg className="mt-0.5 h-5 w-5 flex-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 3 2.5 20h19L12 3Z" />
+                    <path d="M12 10v4.5M12 17.5v.2" />
+                  </svg>
+                  Needs another look — readings still out of limits
+                </span>
+              )}
               <span className="flex flex-wrap items-center gap-2">
                 <OrderStatusChip status={o.status} large />
                 <span className="text-sm font-semibold text-gray-200">{PRIORITY_LABEL[o.priority]} priority</span>
                 {o.test && <TestMark detail={`work order in ${o.systemLabel}, the stand-in maintenance system`} className="h-4 w-4" />}
               </span>
               <span className="mt-2 block text-lg font-semibold leading-snug text-white">{o.title}</span>
+              {(needsLook(o) || lookingAgain(o)) && o.followUp?.reading && (
+                <span className="mt-1 block text-base font-semibold text-white">{o.followUp.reading}</span>
+              )}
               <span className="mt-1 block text-base text-gray-300">
-                {o.eta ? `Fix expected ${formatDateTime(o.eta)}` : done(o) ? `Finished ${formatDateTime(o.completedAt ?? o.updatedAt)}` : 'No expected fix time set yet'}
+                {needsLook(o) ? `Completed ${formatDateTime(o.followUp!.completedAt)} — open it to take another look` : o.eta ? `Fix expected ${formatDateTime(o.eta)}` : done(o) ? `Finished ${formatDateTime(o.completedAt ?? o.updatedAt)}` : 'No expected fix time set yet'}
               </span>
               {dispatcher && o.assignee && <span className="mt-1 block text-sm text-gray-400">{o.assignee.name}</span>}
             </Link>
