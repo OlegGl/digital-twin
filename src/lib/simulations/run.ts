@@ -393,11 +393,12 @@ export function runSimulation({ building, weather, nowMs, simulation }: RunSimul
           });
       continue;
     }
-    const powerOff = powerLost.length > 0 && (f.id === 'unmet-heating' || f.id === 'unmet-cooling');
-    if (powerOff) {
-      // The model words a shortfall as the loop running out of range; here the heat pumps have no power.
+    const shortfall = f.id === 'unmet-heating' ? scen.unmetHeating : f.id === 'unmet-cooling' ? scen.unmetCooling : null;
+    // The model words a shortfall as the loop running out of range. Where the worst of it falls while the
+    // electricity is off, the reason is another: the heat pumps have no power.
+    if (shortfall && shortfall.peakAt !== null && powerLost.some((u) => inSpan(u.span, shortfall.peakAt!))) {
       const heating = f.id === 'unmet-heating';
-      const short = heating ? scen.unmetHeating : scen.unmetCooling;
+      const short = shortfall;
       const drift = driftText(comparison.affected, heating ? 'heating' : 'cooling');
       const loopToo = heating ? scen.loopMinF <= v.loopTripLowF + 0.05 : scen.loopMaxF >= v.loopTripHighF - 0.05;
       add({

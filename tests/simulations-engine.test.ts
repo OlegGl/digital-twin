@@ -325,6 +325,18 @@ describe('a utility lost', () => {
     expect(u.modelEffect).toMatch(/nothing electric working/);
   });
 
+  it('a shortfall whose worst hour is not during the power cut keeps the model’s own wording', () => {
+    // A short power cut in the mild afternoon, and a gas loss through the cold night: the night is the worst of it.
+    const r = run([
+      { id: 'p', type: 'utility', utility: 'electricity', when: range(10, 0.5) },
+      { id: 'cold', type: 'weather', design: 'cold-snap' },
+      { id: 'g', type: 'utility', utility: 'gas', when: range(16, 12) },
+    ]);
+    const heating = finding(r, 'unmet-heating')!;
+    expect(heating.detail).toMatch(/^The loop falls to 45 °F and reaches the 45 °F at which heat pumps can no longer heat from it/);
+    expect(heating.itemIds).toBeUndefined();
+  });
+
   it('water: the model has none, so only the drawing answers — and the run says so', () => {
     const r = run([{ id: 'w', type: 'utility', utility: 'water' }]);
     expect(r.comparison.identical).toBe(true);

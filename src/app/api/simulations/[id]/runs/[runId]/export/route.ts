@@ -28,6 +28,6 @@ export const GET = guarded('whatif.run', async (request: NextRequest, { params }
       'Content-Disposition': `attachment; filename="${exportFileName(run, format)}"`,
       'Content-Type': format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8',
     };
-    return new Response(format === 'csv' ? runToCsv(run) : JSON.stringify(run, null, 2), { headers });
+    return new Response(format === 'csv' ? runToCsv(run) : JSON.stringify(run), { headers });
   });
 });

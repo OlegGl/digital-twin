@@ -53,13 +53,13 @@ export const SimulationWindowSchema = z
       z.object({ kind: z.literal('date'), date: DateString }).strict(),
     ]),
     /** How long it is. A day is 24 hours; months are calendar months in Seattle time. 1 hour … 366 days in total. */
-    length: z.object({ value: z.number().int().min(1).max(MAX_WINDOW_HOURS), unit: z.enum(WINDOW_UNITS) }).strict(),
+    length: z.object({ value: z.number().int('The length is a whole number').min(1, 'A simulation is at least 1 hour long'), unit: z.enum(WINDOW_UNITS) }).strict(),
   })
   .strict()
   .superRefine((w, ctx) => {
     const max = w.length.unit === 'hours' ? MAX_WINDOW_HOURS : w.length.unit === 'days' ? MAX_WINDOW_DAYS : MAX_WINDOW_MONTHS;
     if (w.length.value > max) {
-      ctx.addIssue({ code: 'custom', path: ['length', 'value'], message: `A simulation covers at most ${MAX_WINDOW_DAYS} days (${max} ${w.length.unit})` });
+      ctx.addIssue({ code: 'custom', path: ['length', 'value'], message: `A simulation covers at most ${MAX_WINDOW_DAYS} days${w.length.unit === 'days' ? '' : ` (${max} ${w.length.unit})`}` });
     }
   });
 export type SimulationWindow = z.infer<typeof SimulationWindowSchema>;

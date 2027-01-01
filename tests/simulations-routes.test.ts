@@ -198,6 +198,14 @@ describe('bodies that do not hold', () => {
     expect(world.store.simulations.size).toBe(0);
   });
 
+  it('says how long a simulation may be, in the unit that was asked for', async () => {
+    const tooLong = (value: number, unit: string) => api.create({ ...VALID, items: [], window: { start: { kind: 'now' }, length: { value, unit } } });
+    expect((await tooLong(367, 'days')).body.issues).toEqual([{ itemId: null, field: 'window.length.value', message: 'A simulation covers at most 366 days' }]);
+    expect((await tooLong(13, 'months')).body.issues![0].message).toBe('A simulation covers at most 366 days (12 months)');
+    expect((await tooLong(9000, 'hours')).body.issues![0].message).toBe('A simulation covers at most 366 days (8784 hours)');
+    expect((await tooLong(366, 'days')).status).toBe(201);
+  });
+
   it('says which item a problem belongs to — from the building check and from the schema alike', async () => {
     const building = await api.create({ ...VALID, items: [VALID.items[0], { id: 'too-many', type: 'equipment', nodeId: BOILERS_ARIA, units: 3 }] });
     expect(building.body.issues).toEqual([{ itemId: 'too-many', field: 'units', message: 'Aria Roof Boilers B-1/2 has 2 boilers, not 3.' }]);
@@ -424,6 +432,8 @@ describe('export', () => {
     expect(res.headers.get('Content-Disposition')).toMatch(/^attachment; filename="simulation-winter-of-2026-with-a-gas-cut-2026-12-30T1200\.json"$/);
     expect(res.body).toEqual(run);
     expect(res.body.result.outputDetail).toMatch(/modelled/);
+    // Not indented: a pretty-printed run is three times the size.
+    expect(res.text).toBe(JSON.stringify(run));
   });
 });
 
