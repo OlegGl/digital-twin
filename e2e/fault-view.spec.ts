@@ -61,7 +61,7 @@ test('alert → "View fault in 3D" → fault focus: relevant set, panel, show ev
     await expect(cause).toHaveAttribute('data-role', 'cause');
     await expect(cause).toHaveAttribute('data-basis', 'measured');
     await expect(cause.getByTestId('focus-live-value')).toContainText('0 kW', LIVE);
-    await expect(cause.getByTestId('focus-freshness')).toContainText(/updated|just now/);
+    await expect(cause.getByTestId('freshness')).toContainText('updated', LIVE);
     // Generated readings carry the test-data mark.
     await expect(cause.getByTestId('data-origin')).toHaveAttribute('data-origin', 'test');
 

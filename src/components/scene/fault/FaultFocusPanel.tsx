@@ -10,10 +10,12 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { SENSOR_COLORS, type TelemetryPoint } from '@/types';
 import type { BuildingConfig, SensorConfig } from '@/lib/buildingSchema';
-import { describeFreshness, formatMoney } from '@/lib/platform';
+import { formatMoney } from '@/lib/platform';
+import { Freshness } from '@/components/Freshness';
+import { sensorFreshnessInput } from '@/lib/integrations/sensorFreshness';
 import { useSession } from '@/lib/platform/client';
-import { DEFAULT_OPERATOR, OPERATOR_KEY, postAlertAction, useNow, useStoredString, type UseAlerts } from '@/lib/monitoring/client';
-import type { Alert, AlertsResponse, Severity } from '@/lib/monitoring/types';
+import { DEFAULT_OPERATOR, OPERATOR_KEY, postAlertAction, useStoredString, type UseAlerts } from '@/lib/monitoring/client';
+import type { Alert, Severity } from '@/lib/monitoring/types';
 import type { Prediction } from '@/lib/predict/types';
 import { useExpected } from '@/lib/predict/client';
 import { predictionParts } from '@/lib/predict/text';
@@ -39,40 +41,6 @@ const TREND_HOURS = 6;
 /** Readings sit on a five-minute grid. */
 const GRID_MS = 300_000;
 const GROUP_PREVIEW = 4;
-
-interface ReadingAge {
-  observedAt: string | null;
-  cadenceSeconds: number;
-}
-
-/**
- * When a point's latest reading was taken. For points on stored readings the
- * alerts response says so per sensor (`sensorFreshness`, team B); every other
- * reading is generated on the five-minute grid, so it is as old as the
- * response's place on that grid.
- */
-function readingAge(data: AlertsResponse | null, sensorId: string): ReadingAge {
-  const grid = { observedAt: null, cadenceSeconds: GRID_MS / 1000 };
-  if (!data) return grid;
-  const stored = (data as unknown as { sensorFreshness?: Record<string, { lastSampleAt?: string | null; expectedCadenceSeconds?: number }> }).sensorFreshness?.[sensorId];
-  if (stored) {
-    const cadence = typeof stored.expectedCadenceSeconds === 'number' && stored.expectedCadenceSeconds > 0 ? stored.expectedCadenceSeconds : grid.cadenceSeconds;
-    return { observedAt: typeof stored.lastSampleAt === 'string' ? stored.lastSampleAt : null, cadenceSeconds: cadence };
-  }
-  const t = Date.parse(data.generatedAt);
-  return { ...grid, observedAt: Number.isFinite(t) ? new Date(Math.floor(t / GRID_MS) * GRID_MS).toISOString() : null };
-}
-
-function FreshnessLabel({ at, cadenceSeconds = GRID_MS / 1000, now }: { at: string | null; cadenceSeconds?: number; now: number }) {
-  const view = describeFreshness({ observedAt: at, expectedCadenceSeconds: cadenceSeconds }, now || Date.parse(at ?? '') || 0);
-  const tone = view.status === 'stale' ? 'text-orange-300' : view.status === 'late' ? 'text-amber-200' : 'text-gray-500';
-  return (
-    <span data-testid="focus-freshness" data-freshness={view.status} className={tone}>
-      {view.status === 'stale' ? '⚠ stale — ' : view.status === 'late' ? 'late — ' : ''}
-      {view.label}
-    </span>
-  );
-}
 
 /** The last hours of one point, with its expected band (and projection when it has an early warning). */
 function FocusTrend({ sensor, refreshKey, buildingId }: { sensor: SensorConfig; refreshKey: string; buildingId: string }) {
@@ -186,7 +154,6 @@ export default function FaultFocusPanel({
   layout,
 }: Props) {
   const { can, session } = useSession();
-  const now = useNow();
   const data = alerts.data;
   const [expanded, setExpanded] = useState(false);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<FocusRole>>(new Set());
@@ -310,7 +277,7 @@ export default function FaultFocusPanel({
                 <span className={live === 'alert' ? 'text-red-300' : live === 'warning' ? 'text-amber-300' : 'text-gray-400'}>
                   {live === 'alert' ? '⬣ In alarm' : live === 'warning' ? '▲ Warning' : live === 'normal' ? 'Normal' : ''}
                 </span>
-                <FreshnessLabel at={readingAge(data, item.id).observedAt} cadenceSeconds={readingAge(data, item.id).cadenceSeconds} now={now} />
+                {data && <Freshness {...sensorFreshnessInput(data, item.id)} />}
                 <OriginIcon origin={sensorOrigin(data, item.id)} className="!h-3 !w-3" />
               </span>
             ) : null}
@@ -449,7 +416,7 @@ export default function FaultFocusPanel({
                 {workOrder.syncedAt && (
                   <>
                     {' · '}
-                    <FreshnessLabel at={workOrder.syncedAt} cadenceSeconds={120} now={now} />
+                    <Freshness observedAt={workOrder.syncedAt} expectedCadenceSeconds={120} origin={workOrder.test ? 'generated' : 'real'} verb="synced" />
                   </>
                 )}
               </div>
