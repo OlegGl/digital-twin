@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import BuildingSelector from './buildings/BuildingSelector';
 import { useSelectedBuildingId } from '@/lib/buildingStore';
 import { useAlerts } from '@/lib/monitoring/client';
-import { canOpenAdmin } from '@/lib/platform';
+import { can, canOpenAdmin } from '@/lib/platform';
 import { useSession } from '@/lib/platform/client';
 
 export default function Nav() {
@@ -20,13 +20,15 @@ export default function Nav() {
   const alertsActive = pathname === '/alerts';
   const { role } = useSession();
 
-  const links = [
+  const links: { href: string; label: string; short?: string }[] = [
     { href: '/', label: '3D View' },
     { href: '/dashboard', label: 'Dashboard' },
     { href: '/whatif', label: 'What if' },
     { href: '/buildings', label: 'Buildings' },
     // The whole admin area hangs off this one entry; its sections live in src/app/admin/sections.ts.
     ...(canOpenAdmin(role) ? [{ href: '/admin', label: 'Admin' }] : []),
+    // Technicians (they update work orders but do not dispatch them) get their job list.
+    ...(can(role, 'workorders.update') && !can(role, 'workorders.dispatch') ? [{ href: '/tech', label: 'My work', short: 'Work' }] : []),
   ];
 
   return (
@@ -51,7 +53,15 @@ export default function Nav() {
                 : 'text-gray-400 hover:text-gray-200 hover:bg-white/5'
             }`}
           >
-            {l.label}
+            {l.short ? (
+              // Between md and lg the bar is full: the entry uses its short name there.
+              <>
+                <span className="md:max-lg:hidden">{l.label}</span>
+                <span className="hidden md:max-lg:inline">{l.short}</span>
+              </>
+            ) : (
+              l.label
+            )}
           </Link>
         ))}
       </div>

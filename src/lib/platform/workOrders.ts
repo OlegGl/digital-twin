@@ -116,6 +116,8 @@ export const NewWorkOrderSchema = z.object({
   requestedBy: z.string().min(1),
   /** A link back to the incident in the twin. */
   twinUrl: z.string().nullable().optional(),
+  /** Who the dispatcher picked, if anyone; the external system may reassign. */
+  assignee: WorkOrderAssigneeSchema.nullable().optional(),
 });
 export type NewWorkOrder = z.infer<typeof NewWorkOrderSchema>;
 
@@ -137,6 +139,23 @@ export const WorkOrderUpdateSchema = z.object({
 export type WorkOrderUpdate = z.infer<typeof WorkOrderUpdateSchema>;
 
 /**
+ * A change the twin asks the external system to make on behalf of a technician
+ * working from the twin's own screens. Absent fields are unchanged.
+ */
+export const WorkOrderChangeSchema = z.object({
+  status: WorkOrderStatusSchema.optional(),
+  eta: Iso.nullable().optional(),
+  /** Hours to ADD to the labour log. */
+  addLabourHours: z.number().positive().max(24).optional(),
+  parts: z.string().max(500).optional(),
+  /** Metadata of a photo or document (the file itself is not transferred here). */
+  attachment: z.object({ name: z.string().min(1).max(200), contentType: z.string().min(1).max(100), sizeBytes: z.number().int().nonnegative().nullable().optional() }).optional(),
+  /** Who made the change (display name). */
+  actor: z.string().min(1),
+});
+export type WorkOrderChange = z.infer<typeof WorkOrderChangeSchema>;
+
+/**
  * One external maintenance (work order) system. Implementations are plain
  * HTTPS clients — no vendor SDKs — and must be safe to call from a short
  * request-scoped function (no background work, no long polling).
@@ -152,6 +171,13 @@ export interface MaintenanceConnector {
   getWorkOrder(externalId: string): Promise<WorkOrderUpdate | null>;
   /** Adds a note there; returns the note's external id. */
   addNote(externalId: string, note: { author: string; body: string }): Promise<{ externalId: string; createdAt: string }>;
+  /**
+   * Writes a technician's change (status, ETA, hours, photo metadata) to the
+   * external system and returns its state afterwards. Optional — a system that
+   * is only written to from its own app leaves it out, and the twin then shows
+   * the work order read-only apart from notes.
+   */
+  updateWorkOrder?(externalId: string, change: WorkOrderChange): Promise<WorkOrderUpdate>;
   /**
    * Webhook: verifies and decodes a pushed update. Optional — a system without
    * webhooks is polled lazily (on request) with `getWorkOrder`.

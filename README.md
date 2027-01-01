@@ -316,3 +316,28 @@ Formats, authentication, mapping and how freshness is computed:
 [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md). Optional environment variable:
 `INTEGRATIONS_SECRET_KEY` (encrypts outbound credentials; without it only
 `env:NAME` references are accepted).
+
+## Incidents and work-order handoff
+
+Related alarms are grouped into one **incident**; a property manager dispatches a **work order** to the maintenance system; the technician works it; the twin shows the progress and checks the readings when the job is done. Alarms themselves are untouched: incidents only read them.
+
+- **Where**: Alerts page → *Incidents* (list and detail, `/alerts?incident=<id>`); Dashboard → *Open incidents*; technicians → *My work* (`/tech`, phone-first); the stand-in maintenance system's own screen → `/tech/demo-maintenance`.
+- **Grouping** (`src/lib/incidents/grouping.ts`, pure and deterministic): same point or same piece of equipment; same structure and system within 30 minutes; cause → effect from the twin's drawing (a power loss on a panel and what hangs off it, a plant fault and the air handlers it feeds). The probable cause is named with its reason. The drawing is demo-level, so every such reason says "per the twin's drawing".
+- **Lifecycle** (`reconcile.ts`): open → investigating → dispatched → in progress → resolved → closed. While a work order is under way the incident follows it. With no active work order an incident resolves when all its alarms have cleared, and reopens if the fault returns within a day. After a completed work order it shows *Fixed — verifying*, then *verified by readings at HH:MM*, or *Still out of limits after the fix* after 15 minutes.
+- **Lazy**: nothing runs in the background. Incidents are brought up to date when they are asked for; a mirrored work order older than 30 s is refreshed from the maintenance system when read. With the database unavailable the list is a computed, read-only grouping.
+- **Scope**: real and simulated alarms never share an incident. The simulated faults of one visitor are grouped with each other and only that visitor sees their incidents.
+- **Maintenance systems** (`src/lib/maintenance/`): the twin talks to one through a `MaintenanceConnector` (`src/lib/platform/workOrders.ts`). *Demo Maintenance* (`mock/`) is a built-in stand-in with its own table and API (`/api/maintenance/mock/*`) — **test data**, marked with the violet flask. It reports changes through the same path a real system would: `POST /api/workorders/webhook/<system>`, authenticated by the connector (`x-maintenance-token`; set `MOCK_MAINTENANCE_WEBHOOK_TOKEN`, otherwise a server-side value is derived). `genericRest.ts` is a documented, disabled example for a real system with a REST API: adding one is that file plus one entry in `registry.ts` and one line in `service.ts`.
+- **Photos**: only the name, type and size are recorded — the demo hosting has no file storage, and the screens say so.
+- **Who may do what**: everyone signed in reads; `incidents.manage` edits; `workorders.dispatch` sends work orders; `workorders.update` works them — a technician only their own (checked on the server). Dollar estimates (`Incident.costEstimate`) are shown only with `financials.view`.
+
+| API | |
+|---|---|
+| `GET /api/incidents?buildingId=` | the building's incidents (`IncidentsResponse`, `src/lib/incidents/types.ts`) |
+| `GET /api/incidents/[id]` · `PATCH` | one incident with alarms, equipment, timeline, work order · status / title / summary / note |
+| `POST /api/incidents` | a proactive incident from an early warning |
+| `POST /api/incidents/[id]/dispatch` | send a work order |
+| `GET /api/workorders?assignee=me` · `GET /api/workorders/assignees` | work orders · who can be assigned |
+| `GET /api/workorders/[id]` · `POST` | the job as the technician needs it · accept, start, hold, complete, eta, note, hours, parts, photo |
+| `POST /api/workorders/webhook/[system]` | a maintenance system reporting a change (token, no session) |
+
+Tests: `tests/incidents-*.test.ts`, `tests/maintenance-connector.test.ts`, `e2e/incidents.spec.ts`.
