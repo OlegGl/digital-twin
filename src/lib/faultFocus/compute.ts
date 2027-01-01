@@ -312,7 +312,9 @@ export function computeFaultFocus(building: BuildingConfig, input: FocusInput): 
 
   // ── Equipment the subject names ────────────────────────────────────────────
   const subject = input.subject;
-  for (const id of input.nodeIds ?? []) {
+  /** Nodes that are in the set only because the incident names them (not a feeder to hang others on). */
+  const namedOnly = new Set<string>();
+  for (const id of [...(input.nodeIds ?? [])].sort()) {
     if (!graph.nodes.has(id)) {
       unknown.push(id);
       continue;
@@ -322,7 +324,20 @@ export function computeFaultFocus(building: BuildingConfig, input: FocusInput): 
       if (subject.trace !== 'fedby') addDownstream(id);
       if (subject.trace !== 'feeds') addUpstream(id);
     } else if (!nodeMarks.has(id)) {
-      markNode(id, { role: 'affected', basis: 'incident', reason: 'Named on the incident as affected equipment', depth: 0 });
+      // Equipment the incident names. When the drawing shows it fed from something already in the set, say
+      // that (it depends on it); otherwise it is simply what the incident says: affected.
+      const feeder = walk(graph, id, 'up').find((up) => nodeMarks.has(up.id) && !namedOnly.has(up.id));
+      if (feeder) {
+        markNode(id, {
+          role: 'downstream',
+          basis: 'drawing',
+          reason: `Named on the incident — fed from ${nodeName(feeder.id)}, ${plural(feeder.depth, 'link')} down, ${DRAWING_BASIS}`,
+          depth: feeder.depth,
+        });
+      } else {
+        markNode(id, { role: 'affected', basis: 'incident', reason: 'Named on the incident as affected equipment', depth: 0 });
+      }
+      namedOnly.add(id);
     }
   }
 
@@ -440,9 +455,10 @@ export function computeFaultFocus(building: BuildingConfig, input: FocusInput): 
       const from = roleOfNode.get(pipe.fromNode);
       const to = roleOfNode.get(pipe.toNode);
       if (!from || !to || pipe.fromNode === pipe.toNode) continue;
+      // Into something that depends on the set: a "feeds" link. Out of something that feeds it: a "fed by" link.
       let role: FocusLink['role'] | null = null;
-      if (to === 'downstream' && from !== 'upstream') role = 'downstream';
-      else if (from === 'upstream' && to !== 'downstream') role = 'upstream';
+      if (to === 'downstream') role = 'downstream';
+      else if (from === 'upstream') role = 'upstream';
       if (!role) continue;
       links.push({
         id: pipe.id,

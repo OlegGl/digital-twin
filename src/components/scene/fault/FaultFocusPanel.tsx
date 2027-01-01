@@ -411,11 +411,11 @@ export default function FaultFocusPanel({
                 <span className="font-semibold">{WORK_ORDER_LABEL[workOrder.status] ?? workOrder.status}</span>
                 {workOrder.assignee ? <> · {workOrder.assignee.name}</> : <span className="text-gray-400"> · no technician yet</span>}
               </div>
-              <div className="text-[11px] text-gray-400">
+              <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-gray-400">
                 {workOrder.eta ? <>Fix expected {formatDateTime(workOrder.eta)}</> : 'No ETA yet'}
                 {workOrder.syncedAt && (
                   <>
-                    {' · '}
+                    <span aria-hidden="true">·</span>
                     <Freshness observedAt={workOrder.syncedAt} expectedCadenceSeconds={120} origin={workOrder.test ? 'generated' : 'real'} verb="synced" />
                   </>
                 )}

@@ -325,6 +325,25 @@ describe('an incident across several systems', () => {
     expect(node(f, 'w22-elec-swgr').role).toBe('cause');
   });
 
+  it('equipment the incident names that the drawing shows fed from the set is "depends on it", per the drawing', () => {
+    // Team C lists the feeder of the faulty panel and what that feeder feeds (its dependents).
+    const live = computeFaultFocus(westlake, {
+      subject: { kind: 'incident', id: 'inc-live' },
+      faults: [{ sensorId: 'w22-rtl-f301-elec-2', faultType: 'power-loss', severity: 'critical' }],
+      nodeIds: ['w22-elec-azur-r3', 'w22-elec-azur-r1', 'w22-elec-azur-r2'],
+    });
+    expect(node(live, 'w22-elec-azur-r1')).toMatchObject({ role: 'upstream', basis: 'inferred' });
+    expect(node(live, 'w22-elec-azur-r2')).toMatchObject({ role: 'downstream', basis: 'drawing', depth: 1 });
+    expect(node(live, 'w22-elec-azur-r3')).toMatchObject({ role: 'downstream', basis: 'drawing', depth: 2 });
+    expect(node(live, 'w22-elec-azur-r2').reason).toBe('Named on the incident — fed from Azur Main Distribution, 1 link down, per the twin’s drawing');
+    expect(live.links.filter((l) => l.role === 'downstream').map((l) => `${l.from}>${l.to}`)).toEqual([
+      'w22-elec-azur-r1>w22-elec-azur-r2',
+      'w22-elec-azur-r2>w22-elec-azur-r3',
+    ]);
+    expect(live.counts.affected).toBe(0);
+    expectWellFormed(live);
+  });
+
   it('is not confined: three structures are involved', () => {
     expect(f.confined).toBe(false);
     expect(f.structures.map((s) => s.id).sort()).toEqual(['aria', 'arte', 'azur', 'gar']);
