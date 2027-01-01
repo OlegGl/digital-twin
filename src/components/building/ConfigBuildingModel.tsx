@@ -178,7 +178,7 @@ function FloorVolume({ placed, structure, wireframe, mode = 'normal', emphasis, 
               depthWrite={false}
             />
           ) : (
-            // Glazing is see-through so the sensor cubes inside each floor stay visible.
+            // Glazing is see-through so the sensor markers inside each floor stay visible.
             <meshStandardMaterial
               color={glass}
               metalness={0.6}
