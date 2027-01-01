@@ -1,17 +1,30 @@
-import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import WhatIf from '@/components/whatif/WhatIf';
+import { redirect } from 'next/navigation';
+import SimulationList from '@/components/simulations/manage/SimulationList';
 
 export const metadata: Metadata = {
   title: 'Simulation — Digital Twin',
-  description: 'Test a change or a failure on the model of the building before it happens.',
+  description: 'Saved simulations of the building: set one up, run it as often as needed, read what would happen.',
 };
 
-/** The run is read from the query string on the client, so the page itself can be prerendered. */
-export default function WhatIfPage() {
-  return (
-    <Suspense fallback={<div className="flex h-full items-center justify-center text-gray-500">Loading…</div>}>
-      <WhatIf />
-    </Suspense>
-  );
+type Query = Record<string, string | string[] | undefined>;
+
+/** The query string as it came in, repeated keys and all. */
+function queryString(query: Query): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    for (const v of Array.isArray(value) ? value : value === undefined ? [] : [value]) params.append(key, v);
+  }
+  return params.toString();
+}
+
+/**
+ * Saved simulations. A link of the old form `/whatif?node=<id>` ("What if this
+ * fails?" on a piece of equipment) opens a new simulation with that equipment
+ * already taken out — the rest of its query goes along untouched.
+ */
+export default async function SimulationsPage({ searchParams }: { searchParams: Promise<Query> }) {
+  const query = await searchParams;
+  if (query.node !== undefined) redirect(`/whatif/new?${queryString(query)}`);
+  return <SimulationList />;
 }

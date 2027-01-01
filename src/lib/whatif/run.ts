@@ -57,7 +57,7 @@ export function designOutdoorF(kind: DesignWeather, ms: number): number {
 }
 
 /** Sun of the season a design day belongs to: mid-January for the cold snap, late July for the heat wave. */
-function designSolar(kind: DesignWeather, ms: number): number {
+export function designSolar(kind: DesignWeather, ms: number): number {
   const year = new Date(ms).getUTCFullYear();
   const day = kind === 'cold-snap' ? Date.UTC(year, 0, 15) : Date.UTC(year, 6, 21);
   return generatedSolar(day + (((ms % DAY) + DAY) % DAY));
@@ -97,12 +97,15 @@ export function scenarioInputs(inputs: ModelInputs, changes: WhatIfChanges, nowM
 
 // ─── summaries ───────────────────────────────────────────────────────────────
 
-interface Equipment {
+/** Equipment in service at one step, as a row reports it. */
+export interface RowEquipment {
   boilersAvailable: number;
   heatRejectionShare: number;
 }
+type Equipment = RowEquipment;
 
-function toRow(step: ModelStep, plant: PlantParams, equipment: Equipment): WhatIfRow {
+/** One model step as a what-if row (full precision; see `roundRow`). */
+export function toRow(step: ModelStep, plant: PlantParams, equipment: Equipment): WhatIfRow {
   const v = plant.values;
   const fromLoop = step.heatingKbtuH * (1 - 1 / v.copHeating);
   const toLoop = step.coolingKbtuH * (1 + 1 / v.copCooling);
@@ -191,7 +194,7 @@ export function summarise(rows: WhatIfRow[], plant: PlantParams, w: WhatIfAssump
  * indoors per °F) and where they would settle if it lasted (shortfall ÷ heat
  * lost per °F through envelope and outdoor air).
  */
-function affectedBy(
+export function affectedBy(
   mode: 'heating' | 'cooling', summary: ShortfallSummary, steps: ModelStep[], plant: PlantParams, w: WhatIfAssumptionValues,
 ): AffectedStructure[] {
   if (summary.peakAt === null) return [];
@@ -217,6 +220,75 @@ function affectedBy(
       }];
     })
     .sort((x, y) => y.shortfallKbtuH - x.shortfallKbtuH);
+}
+
+/** The two summaries side by side: what moved, who is affected, and how loaded the service is. */
+export function compareRuns({ identical, hours, baseline, scenario, scenarioSteps, plant, w }: {
+  /** True when the scenario's steps equal the baseline's. */
+  identical: boolean;
+  hours: number;
+  baseline: RunSummary;
+  scenario: RunSummary;
+  scenarioSteps: ModelStep[];
+  plant: PlantParams;
+  w: WhatIfAssumptionValues;
+}): WhatIfComparison {
+  const pctOf = (delta: number, base: number) => (base > 0 ? (delta / base) * 100 : 0);
+  return {
+    identical,
+    horizonHours: hours,
+    baseline,
+    scenario,
+    delta: {
+      peakKw: scenario.peakKw - baseline.peakKw,
+      peakKwPct: pctOf(scenario.peakKw - baseline.peakKw, baseline.peakKw),
+      peakKwByStructure: Object.fromEntries(plant.structures.map((s) => [s.id, (scenario.peakKwByStructure[s.id] ?? 0) - (baseline.peakKwByStructure[s.id] ?? 0)])),
+      electricityKwh: scenario.electricityKwh - baseline.electricityKwh,
+      electricityPct: pctOf(scenario.electricityKwh - baseline.electricityKwh, baseline.electricityKwh),
+      gasTherms: scenario.gasTherms - baseline.gasTherms,
+      gasPct: pctOf(scenario.gasTherms - baseline.gasTherms, baseline.gasTherms),
+      costUsd: scenario.costUsd - baseline.costUsd,
+      loopMinF: scenario.loopMinF - baseline.loopMinF,
+      loopMaxF: scenario.loopMaxF - baseline.loopMaxF,
+      hoursOutsideBand: scenario.hoursOutsideBand - baseline.hoursOutsideBand,
+    },
+    affected: [
+      ...affectedBy('heating', scenario.unmetHeating, scenarioSteps, plant, w),
+      ...affectedBy('cooling', scenario.unmetCooling, scenarioSteps, plant, w),
+    ],
+    serviceLoadPct: (scenario.peakKw / w.serviceCapacityKw) * 100,
+  };
+}
+
+/** One line on where the baseline's outdoor temperature comes from. */
+export function baselineWeatherDetail(overall: 'real' | 'mixed' | 'generated', sourceUnavailable: boolean): string {
+  return overall === 'real'
+    ? 'Baseline outdoor temperature is real: observed now, then the published forecast.'
+    : overall === 'mixed'
+      ? 'Baseline outdoor temperature is real where it is published (observed now, then the forecast) and generated from a Seattle climate profile beyond the forecast.'
+      : sourceUnavailable
+        ? 'The weather source is not answering: the baseline outdoor temperature is generated from a Seattle climate profile.'
+        : 'Baseline outdoor temperature is generated from a Seattle climate profile.';
+}
+
+/** A row rounded the way a response carries it. */
+export function roundRow(r: WhatIfRow): WhatIfRow {
+  return {
+    ...r,
+    outdoorF: round(r.outdoorF, 1),
+    loopSupplyF: round(r.loopSupplyF, 2),
+    loopReturnF: round(r.loopReturnF, 2),
+    heatingKbtuH: round(r.heatingKbtuH, 1),
+    coolingKbtuH: round(r.coolingKbtuH, 1),
+    unmetHeatingKbtuH: round(r.unmetHeatingKbtuH, 1),
+    unmetCoolingKbtuH: round(r.unmetCoolingKbtuH, 1),
+    heatRejectedKbtuH: round(r.heatRejectedKbtuH, 1),
+    heatRejectionCapacityKbtuH: round(r.heatRejectionCapacityKbtuH, 1),
+    heatRejectionNeededKbtuH: round(r.heatRejectionNeededKbtuH, 1),
+    gasThermsH: round(r.gasThermsH, 2),
+    electricKw: round(r.electricKw, 1),
+    structureKw: Object.fromEntries(Object.entries(r.structureKw).map(([id, kw]) => [id, round(kw, 1)])),
+  };
 }
 
 // ─── the run ─────────────────────────────────────────────────────────────────
@@ -303,44 +375,16 @@ export function runWhatIf({ building, weather, nowMs, hours = DEFAULT_WHATIF_HOU
 
   const baseline = summarise(baseRows, plant, w, STEP_MINUTES);
   const scenario = summarise(scenRows, plant, w, STEP_MINUTES);
-  const pctOf = (delta: number, base: number) => (base > 0 ? (delta / base) * 100 : 0);
-  const comparison: WhatIfComparison = {
+  const comparison = compareRuns({
     identical: JSON.stringify(baseSteps) === JSON.stringify(scenSteps),
-    horizonHours: hours,
-    baseline,
-    scenario,
-    delta: {
-      peakKw: scenario.peakKw - baseline.peakKw,
-      peakKwPct: pctOf(scenario.peakKw - baseline.peakKw, baseline.peakKw),
-      peakKwByStructure: Object.fromEntries(plant.structures.map((s) => [s.id, (scenario.peakKwByStructure[s.id] ?? 0) - (baseline.peakKwByStructure[s.id] ?? 0)])),
-      electricityKwh: scenario.electricityKwh - baseline.electricityKwh,
-      electricityPct: pctOf(scenario.electricityKwh - baseline.electricityKwh, baseline.electricityKwh),
-      gasTherms: scenario.gasTherms - baseline.gasTherms,
-      gasPct: pctOf(scenario.gasTherms - baseline.gasTherms, baseline.gasTherms),
-      costUsd: scenario.costUsd - baseline.costUsd,
-      loopMinF: scenario.loopMinF - baseline.loopMinF,
-      loopMaxF: scenario.loopMaxF - baseline.loopMaxF,
-      hoursOutsideBand: scenario.hoursOutsideBand - baseline.hoursOutsideBand,
-    },
-    affected: [
-      ...affectedBy('heating', scenario.unmetHeating, scenSteps, plant, w),
-      ...affectedBy('cooling', scenario.unmetCooling, scenSteps, plant, w),
-    ],
-    serviceLoadPct: (scenario.peakKw / w.serviceCapacityKw) * 100,
-  };
+    hours, baseline, scenario, scenarioSteps: scenSteps, plant, w,
+  });
 
   const shownBase = baseInputs.points.slice(first);
   const shownScen = scenInputs.points.slice(first);
   const origins = summariseOrigins(shownBase);
   const weatherChanged = shownScen.some((p, i) => p.outdoorF !== shownBase[i].outdoorF);
-  const weatherDetail =
-    origins.overall === 'real'
-      ? 'Baseline outdoor temperature is real: observed now, then the published forecast.'
-      : origins.overall === 'mixed'
-        ? 'Baseline outdoor temperature is real where it is published (observed now, then the forecast) and generated from a Seattle climate profile beyond the forecast.'
-        : weather?.status === 'unavailable'
-          ? 'The weather source is not answering: the baseline outdoor temperature is generated from a Seattle climate profile.'
-          : 'Baseline outdoor temperature is generated from a Seattle climate profile.';
+  const weatherDetail = baselineWeatherDetail(origins.overall, weather?.status === 'unavailable');
   const scenarioDetail = changes.weather
     ? `Scenario weather is generated: a ${DESIGN_WEATHER_INFO[changes.weather].label.toLowerCase()} design day (${DESIGN_WEATHER_INFO[changes.weather].detail})${changes.outdoorOffsetF ? `, shifted ${changes.outdoorOffsetF > 0 ? '+' : '−'}${Math.abs(changes.outdoorOffsetF)} °F` : ''}, eased in over the first ${w.weatherRampHours} h.`
     : changes.outdoorOffsetF
@@ -354,22 +398,7 @@ export function runWhatIf({ building, weather, nowMs, hours = DEFAULT_WHATIF_HOU
     solar: round(p.solar, 3),
     occupancy: Object.fromEntries(Object.entries(p.occupancy).map(([k, o]) => [k, round(o, 3)])) as Record<UseKind, number>,
   });
-  const outRow = (r: WhatIfRow): WhatIfRow => ({
-    ...r,
-    outdoorF: round(r.outdoorF, 1),
-    loopSupplyF: round(r.loopSupplyF, 2),
-    loopReturnF: round(r.loopReturnF, 2),
-    heatingKbtuH: round(r.heatingKbtuH, 1),
-    coolingKbtuH: round(r.coolingKbtuH, 1),
-    unmetHeatingKbtuH: round(r.unmetHeatingKbtuH, 1),
-    unmetCoolingKbtuH: round(r.unmetCoolingKbtuH, 1),
-    heatRejectedKbtuH: round(r.heatRejectedKbtuH, 1),
-    heatRejectionCapacityKbtuH: round(r.heatRejectionCapacityKbtuH, 1),
-    heatRejectionNeededKbtuH: round(r.heatRejectionNeededKbtuH, 1),
-    gasThermsH: round(r.gasThermsH, 2),
-    electricKw: round(r.electricKw, 1),
-    structureKw: Object.fromEntries(Object.entries(r.structureKw).map(([id, kw]) => [id, round(kw, 1)])),
-  });
+  const outRow = roundRow;
 
   const response: Omit<WhatIfResponse, 'findings'> = {
     buildingId: building.id,
