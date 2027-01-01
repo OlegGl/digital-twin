@@ -11,6 +11,7 @@ import { WESTLAKE, selectBuilding } from './helpers';
 const SENSOR_ID = 'w22-res-f116-hvac-2'; // Aria L16 Corridor South — not used by any scenario
 const POINT = 'A84041FFFF000002:temperature_c';
 const FEEDS = ['weather', 'incidents', 'outages', 'earthquakes', 'energy', 'permits'];
+const FEED_SITES: Array<[buildingId: string, name: string]> = [[WESTLAKE, '2200 Westlake'], ['newmark-tower', 'Newmark Tower']];
 const SLOW = { timeout: 45_000 };
 
 let createdId: string | null = null;
@@ -42,12 +43,18 @@ test('feeds with ages → add LoRaWAN → simulate traffic → map a point → v
     if (m.type() === 'error') consoleErrors.push(m.text());
   });
 
-  // ── the six public feeds, each with when it was last received ──────────────
+  // ── the six public feeds of each site, each with when it was last received ─
   await page.goto('/admin/integrations');
   const admin = page.getByTestId('integrations-admin');
   await expect(admin).toBeVisible();
   const feeds = admin.locator('[data-testid="integration-card"][data-kind="public-feed"]');
-  await expect(feeds).toHaveCount(6, SLOW);
+  await expect(feeds).toHaveCount(6 * FEED_SITES.length, SLOW);
+  // Two sites have the same six feeds: each card says which building it is for.
+  for (const [buildingId, name] of FEED_SITES) {
+    for (const source of FEEDS) {
+      await expect(admin.locator(`[data-testid="integration-card"][data-integration-id="feed-${buildingId}-${source}"]`)).toContainText(name);
+    }
+  }
   for (const source of FEEDS) {
     const card = admin.locator(`[data-testid="integration-card"][data-integration-id="feed-${WESTLAKE}-${source}"]`);
     await expect(card).toBeVisible();

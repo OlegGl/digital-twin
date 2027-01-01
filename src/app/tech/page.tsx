@@ -97,6 +97,12 @@ function TechHome() {
                 {o.test && <TestMark detail={`work order in ${o.systemLabel}, the stand-in maintenance system`} className="h-4 w-4" />}
               </span>
               <span className="mt-2 block text-lg font-semibold leading-snug text-white">{o.title}</span>
+              {o.location && (
+                <span data-testid="tech-job-location" className="mt-1 block text-base font-medium text-sky-200">
+                  {o.location.name}
+                  {o.location.address && <span className="font-normal text-gray-400"> · {o.location.address}</span>}
+                </span>
+              )}
               {(needsLook(o) || lookingAgain(o)) && o.followUp?.reading && (
                 <span className="mt-1 block text-base font-semibold text-white">{o.followUp.reading}</span>
               )}

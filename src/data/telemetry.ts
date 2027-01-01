@@ -12,8 +12,8 @@
  * a sample with the same sensor's value 24 h earlier.
  */
 import { SensorType, TelemetryPoint, SENSOR_UNITS } from '@/types';
-import { SCENARIOS } from '@/lib/monitoring/scenarios';
-import type { ScenarioId, ScenarioRun, SimulationState } from '@/lib/monitoring/types';
+import { ALL_SCENARIOS } from '@/lib/monitoring/scenarios';
+import type { FaultBehaviour, ScenarioRun, SimulationState } from '@/lib/monitoring/types';
 
 /** The parts of a sensor's configuration that shape its telemetry. */
 export interface SensorMeta {
@@ -246,9 +246,9 @@ export function createExpectedSampler(sensorId: string, sensorType: SensorType, 
   };
 }
 
-/** Fault behaviour of one scenario at `ts` (already known to be inside the run). */
+/** One fault behaviour at `ts` (already known to be inside the run). */
 function injectFault(
-  scenarioId: ScenarioId,
+  behaviour: FaultBehaviour,
   run: ScenarioRun,
   ts: number,
   healthy: (ts: number) => number,
@@ -257,7 +257,7 @@ function injectFault(
   rating: number,
 ): number | null {
   const hours = (ts - run.startedAt) / HOUR_MS;
-  switch (scenarioId) {
+  switch (behaviour) {
     case 'hvac-zone-overheat':
       // Supply air lost: 76 °F + 3 °F per 10 min, capped at 90 °F.
       return round1(Math.min(90, 76 + 18 * hours));
@@ -298,10 +298,10 @@ export function createTelemetrySampler(
   const healthy = createHealthySampler(sensorId, sensorType, meta);
   if (!simulation) return healthy;
 
-  const runs: Array<{ id: ScenarioId; run: ScenarioRun }> = [];
-  for (const scenario of SCENARIOS) {
+  const runs: Array<{ behaviour: FaultBehaviour; run: ScenarioRun }> = [];
+  for (const scenario of ALL_SCENARIOS) {
     const run = simulation[scenario.id];
-    if (run && scenario.sensorId === sensorId) runs.push({ id: scenario.id, run });
+    if (run && scenario.sensorId === sensorId) runs.push({ behaviour: scenario.behaviour, run });
   }
   if (runs.length === 0) return healthy;
 
@@ -311,9 +311,9 @@ export function createTelemetrySampler(
     meta?.max !== undefined && meta.max > 0 ? meta.max : defaultRating(sensorType, isCommercialSensor(sensorId));
 
   return (ts) => {
-    for (const { id, run } of runs) {
+    for (const { behaviour, run } of runs) {
       if (ts >= run.startedAt && (run.endedAt === undefined || ts < run.endedAt)) {
-        return injectFault(id, run, ts, healthy, noise, meta, rating);
+        return injectFault(behaviour, run, ts, healthy, noise, meta, rating);
       }
     }
     return healthy(ts);

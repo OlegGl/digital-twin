@@ -107,6 +107,14 @@ export interface PlaceName {
 
 export interface WorkOrderSummary {
   id: string;
+  /** The building the job is at. */
+  buildingId: string;
+  /**
+   * That building's name and address, where the answer is a list across
+   * buildings (a technician's jobs): two locations can each have a "Walk-In
+   * Freezer", and the title alone does not say where to go.
+   */
+  location?: { name: string; address: string } | null;
   externalSystem: string;
   /** Human name of the maintenance system, e.g. "Demo Maintenance". */
   systemLabel: string;

@@ -865,7 +865,7 @@
       {"id":"nmk-site-union-1","name":"Union St","kind":"road","outline":[[42.6,186.8],[175.2,104.5],[204.8,152.1],[72.2,234.4]],"elevation":-0.4,"height":0.5,"label":true},
       {"id":"nmk-site-union-2","name":"Union St","kind":"road","outline":[[175.3,104.5],[315.3,18.2],[344.7,65.8],[204.7,152.1]],"elevation":-0.4,"height":0.5},
       {"id":"nmk-site-alley-0","name":"Alley (News Lane)","kind":"road","outline":[[50.6,214.8],[-108.3,-44.6],[-94.7,-53],[64.2,206.4]],"elevation":-0.4,"height":0.5,"label":true},
-      {"id":"nmk-site-alley-1","name":"Alley (News Lane)","kind":"road","outline":[[-108.3,-44.6],[-173.6,-151.3],[-160,-159.7],[-94.7,-53]],"elevation":-0.4,"height":0.5,"label":true},
+      {"id":"nmk-site-alley-1","name":"Alley (News Lane)","kind":"road","outline":[[-108.3,-44.6],[-173.6,-151.3],[-160,-159.7],[-94.7,-53]],"elevation":-0.4,"height":0.5},
       {"id":"nmk-site-pike-entry","name":"Pike St Entrance","kind":"canopy","outline":[[-111,-154],[-69,-182],[-64,-174],[-106,-146]],"elevation":32,"height":1},
       {"id":"nmk-site-union-entry","name":"Union St Entrance","kind":"canopy","outline":[[75,161],[129,127],[134,135],[80,169]],"elevation":14,"height":1},
       {"id":"nmk-site-podium-roof","name":"Podium Roof","kind":"plaza","outline":[[-41.4,14.6],[12.4,-59.3],[119.9,115.4],[59.4,160.2]],"elevation":54,"height":0.6,"label":true}

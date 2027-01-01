@@ -2,6 +2,9 @@
 
 import Link from 'next/link';
 import type { BuildingIndexEntry } from '@/lib/buildingSchema';
+import { STATUS_DOT } from '@/components/portfolio/OtherLocations';
+import { openLabel } from '@/lib/portfolio/summary';
+import type { LocationSummary } from '@/lib/portfolio/types';
 
 const TYPE_BADGE_COLORS: Record<string, string> = {
   commercial: 'bg-amber-600/20 text-amber-400',
@@ -16,9 +19,13 @@ interface Props {
   onExport: (id: string) => void;
   /** Whether the user may edit and delete buildings (`buildings.edit`). Defaults to true. */
   canEdit?: boolean;
+  /** Its open alerts right now, when known. */
+  status?: LocationSummary | null;
+  /** Make it the building on screen and open its alerts. */
+  onOpen?: (id: string) => void;
 }
 
-export default function BuildingCard({ building, onDelete, onExport, canEdit = true }: Props) {
+export default function BuildingCard({ building, onDelete, onExport, canEdit = true, status, onOpen }: Props) {
   const badgeClass = TYPE_BADGE_COLORS[building.type] || 'bg-gray-600/20 text-gray-400';
 
   return (
@@ -37,7 +44,26 @@ export default function BuildingCard({ building, onDelete, onExport, canEdit = t
         </span>
       </div>
 
-      <p className="text-xs text-gray-500 mb-3 sm:mb-4 truncate">{building.address || 'No address'}</p>
+      <p className="text-xs text-gray-500 mb-2 truncate">{building.address || 'No address'}</p>
+
+      {status && (
+        <button
+          type="button"
+          data-testid={`building-card-status-${building.id}`}
+          data-status={status.status}
+          onClick={() => onOpen?.(building.id)}
+          title={status.top ? status.top.title : undefined}
+          className="mb-3 flex w-full min-h-[36px] items-center gap-2 rounded-lg border border-gray-800 bg-[#0a0a12] px-2.5 text-left text-xs hover:border-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        >
+          <span className={`h-2 w-2 flex-shrink-0 rounded-full ${STATUS_DOT[status.status]}`} aria-hidden="true" />
+          <span className={`font-medium ${status.status === 'critical' ? 'text-red-300' : status.status === 'normal' ? 'text-gray-300' : 'text-amber-300'}`}>
+            {status.status === 'normal' ? 'All systems normal' : openLabel(status)}
+          </span>
+          {status.sensorsTotal > 0 && (
+            <span className="ml-auto flex-shrink-0 text-gray-500">{status.sensorsTotal - status.sensorsOffline} / {status.sensorsTotal} sensors</span>
+          )}
+        </button>
+      )}
 
       <div className="flex gap-2">
         {canEdit && <Link

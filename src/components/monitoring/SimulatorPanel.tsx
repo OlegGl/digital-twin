@@ -2,14 +2,13 @@
 
 import type { BuildingConfig } from '@/lib/buildingSchema';
 import { useSimulation } from '@/lib/monitoring/client';
-import { SCENARIOS, isRunning } from '@/lib/monitoring/scenarios';
-import type { ScenarioId } from '@/lib/monitoring/types';
+import { useBuildingIndex } from '@/lib/buildingStore';
+import { SCENARIO_BUILDING_IDS, isRunning, runningAt, scenariosFor } from '@/lib/monitoring/scenarios';
+import type { FaultBehaviour } from '@/lib/monitoring/types';
 import { formatAgo, formatClock } from './format';
 import { SeverityIcon } from './AlertBits';
 import { SEVERITY_META } from './format';
 import { OriginIcon } from '@/components/DataOrigin';
-
-export const SIM_BUILDING_ID = SCENARIOS[0]?.buildingId ?? '2200-westlake';
 
 /**
  * Scenarios whose fault builds up for a while before its alert fires. For
@@ -19,7 +18,7 @@ export const SIM_BUILDING_ID = SCENARIOS[0]?.buildingId ?? '2200-westlake';
  * state in which an early warning shows. Only the start time differs; the
  * scenario, its sensor and its behaviour are the fixed ones.
  */
-export const EARLY_ONSET_MINUTES: Partial<Record<ScenarioId, { minutesAgo: number; note: string }>> = {
+export const EARLY_ONSET_MINUTES: Partial<Record<FaultBehaviour, { minutesAgo: number; note: string }>> = {
   'chiller-degradation': { minutesAgo: 120, note: 'Onset 2 h ago: an early warning now, the alert in about 1–2 h.' },
   'water-leak': { minutesAgo: 40, note: 'Onset 40 min ago: an early warning now, the alert in about 15–20 min.' },
 };
@@ -29,7 +28,7 @@ interface Props {
   building: BuildingConfig | null;
   now: number;
   onClose: () => void;
-  onSwitchBuilding: () => void;
+  onSwitchBuilding: (buildingId: string) => void;
 }
 
 const btn =
@@ -41,8 +40,15 @@ const btn =
  */
 export default function SimulatorPanel({ buildingId, building, now, onClose, onSwitchBuilding }: Props) {
   const sim = useSimulation();
-  const supported = buildingId === SIM_BUILDING_ID;
+  const { index } = useBuildingIndex();
+  const scenarios = scenariosFor(buildingId);
+  const supported = scenarios.length > 0;
   const hasRuns = Object.keys(sim.state).length > 0;
+  const nameOf = (id: string) => index.find((b) => b.id === id)?.name ?? id;
+  // Faults running at the other locations: started from this browser, still shaping what those locations report.
+  const elsewhere = SCENARIO_BUILDING_IDS.filter((id) => id !== buildingId)
+    .map((id) => ({ id, running: runningAt(sim.state, id) }))
+    .filter((b) => b.running > 0);
 
   const sensorName = (id: string) => {
     for (const f of building?.floors ?? []) {
@@ -80,7 +86,7 @@ export default function SimulatorPanel({ buildingId, building, now, onClose, onS
               type="button"
               data-testid="sim-reset"
               onClick={sim.reset}
-              title={hasRuns ? 'Remove every simulated fault' : 'No simulated faults to remove'}
+              title={hasRuns ? 'Remove every simulated fault, at every location' : 'No simulated faults to remove'}
               className="inline-flex min-h-[36px] items-center rounded-md border border-gray-600 px-3 text-xs font-medium text-gray-200 hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Reset all
@@ -101,25 +107,46 @@ export default function SimulatorPanel({ buildingId, building, now, onClose, onS
       {!supported ? (
         <div data-testid="simulator-unsupported" className="mt-3 rounded-md border border-gray-800 bg-[#111118] p-4 text-sm text-gray-300">
           <p>
-            Fault scenarios are defined for the <strong className="text-white">2200 Westlake</strong> building only
-            {buildingId ? <> — the selected building is <span className="font-mono text-gray-400">{buildingId}</span>.</> : '.'}
+            No fault scenarios are defined for <strong className="text-white">{building?.name ?? (buildingId ? nameOf(buildingId) : 'this building')}</strong>.
+            They exist for the buildings below.
           </p>
-          <button
-            type="button"
-            data-testid="simulator-switch-building"
-            onClick={onSwitchBuilding}
-            className="mt-3 inline-flex min-h-[36px] items-center rounded-md bg-blue-600 px-3 text-xs font-medium text-white hover:bg-blue-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
-          >
-            Switch to 2200 Westlake
-          </button>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {SCENARIO_BUILDING_IDS.filter((id) => index.some((b) => b.id === id)).map((id) => (
+              <button
+                key={id}
+                type="button"
+                data-testid={`simulator-switch-building-${id}`}
+                onClick={() => onSwitchBuilding(id)}
+                className="inline-flex min-h-[36px] items-center rounded-md bg-blue-600 px-3 text-xs font-medium text-white hover:bg-blue-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+              >
+                Switch to {nameOf(id)}
+              </button>
+            ))}
+          </div>
         </div>
       ) : (
+        <>
+        {elsewhere.length > 0 && (
+          <p data-testid="simulator-elsewhere" className="mt-3 rounded-md border border-dashed border-violet-500/40 bg-violet-500/5 px-3 py-2 text-xs text-violet-200">
+            Also running at{' '}
+            {elsewhere.map((b, i) => (
+              <span key={b.id}>
+                {i > 0 && ', '}
+                <button type="button" onClick={() => onSwitchBuilding(b.id)} className="font-medium text-white underline decoration-dotted underline-offset-2 hover:text-violet-100">
+                  {nameOf(b.id)}
+                </button>{' '}
+                ({b.running} simulated fault{b.running === 1 ? '' : 's'})
+              </span>
+            ))}
+            . The scenarios below are this building&apos;s.
+          </p>
+        )}
         <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
-          {SCENARIOS.map((sc) => {
+          {scenarios.map((sc) => {
             const run = sim.state[sc.id];
             const running = isRunning(sim.state, sc.id);
             const sev = SEVERITY_META[sc.expectedSeverity];
-            const early = EARLY_ONSET_MINUTES[sc.id];
+            const early = EARLY_ONSET_MINUTES[sc.behaviour];
             return (
               <li
                 key={sc.id}
@@ -188,6 +215,7 @@ export default function SimulatorPanel({ buildingId, building, now, onClose, onS
             );
           })}
         </ul>
+        </>
       )}
     </section>
   );

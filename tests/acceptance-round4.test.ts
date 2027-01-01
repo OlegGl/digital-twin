@@ -8,7 +8,7 @@ import { createTelemetrySampler, generateTelemetry, generateTelemetryBuckets } f
 import { formatDuration } from '@/lib/monitoring/content';
 import { getScenario, SCENARIOS, stopScenario } from '@/lib/monitoring/scenarios';
 import { historyId } from '@/lib/monitoring/serviceCore';
-import type { Alert, ScenarioId, SimulationState } from '@/lib/monitoring/types';
+import type { Alert, FaultBehaviour, ScenarioId, SimulationState } from '@/lib/monitoring/types';
 import { SensorType } from '@/types';
 import { DAY, DAY0, evaluate, findSensor, floorOnly, HOUR, MIN, TIMES_OF_DAY, westlake } from './helpers';
 import { harness } from './service-harness';
@@ -201,7 +201,7 @@ describe('M3 — numbers agree on one screen', () => {
 
 describe('m1 — text follows the stage', () => {
   it('while the fault is present: present tense; after return to normal: past tense, final figures', async () => {
-    const expectTitle: Record<ScenarioId, [active: RegExp, cleared: RegExp]> = {
+    const expectTitle: Record<FaultBehaviour, [active: RegExp, cleared: RegExp]> = {
       'hvac-zone-overheat': [/overheating/, /overheated .* was above limit/],
       'refrigeration-loss': [/warming —/, /warmed to \d/],
       'chiller-degradation': [/drifting up/, /drifted up/],
@@ -217,8 +217,8 @@ describe('m1 — text follows the stage', () => {
       const sim = started(scenario.id);
       const [active] = evaluate(westlake, T0, sim);
       const [cleared] = evaluate(westlake, T0 + 60_000, stopScenario(sim, scenario.id, T0 + 30_000));
-      expect(active.title, scenario.id).toMatch(expectTitle[scenario.id][0]);
-      expect(cleared.title, scenario.id).toMatch(expectTitle[scenario.id][1]);
+      expect(active.title, scenario.id).toMatch(expectTitle[scenario.behaviour][0]);
+      expect(cleared.title, scenario.id).toMatch(expectTitle[scenario.behaviour][1]);
       expect(cleared.impact, scenario.id).not.toBe(active.impact);
       expect(cleared.impact, `${scenario.id}: ${cleared.impact}`).toMatch(/\bwas\b|\bwere\b|\bran\b|\bwarmed\b/);
       expect(cleared.impact, scenario.id).not.toMatch(/\bis off\b|is about to|may be trapped|are outside|is above its safe|is being lost|is not being monitored|may be in danger/);

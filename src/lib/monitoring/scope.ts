@@ -7,7 +7,7 @@
  * are kept apart by storing each action under the scenario run's id; actions
  * on alerts from real telemetry use the shared scope ''.
  */
-import { SCENARIOS } from './scenarios';
+import { ALL_SCENARIOS } from './scenarios';
 import type { Alert, ScenarioRun, SimulationState } from './types';
 
 /** Scope shared by everyone: alerts that do not come from a simulated fault. */
@@ -21,7 +21,7 @@ export function runScope(run: ScenarioRun): string {
 /** Scopes a requester may read for a building: the shared one plus their own scenario runs. */
 export function readableScopes(buildingId: string, simulation: SimulationState): string[] {
   const scopes = [SHARED_SCOPE];
-  for (const scenario of SCENARIOS) {
+  for (const scenario of ALL_SCENARIOS) {
     const run = simulation[scenario.id];
     if (run && scenario.buildingId === buildingId) {
       const scope = runScope(run);
@@ -37,7 +37,7 @@ export function readableScopes(buildingId: string, simulation: SimulationState):
  */
 export function runForSensor(buildingId: string, sensorId: string, simulation: SimulationState): ScenarioRun | undefined {
   let latest: ScenarioRun | undefined;
-  for (const scenario of SCENARIOS) {
+  for (const scenario of ALL_SCENARIOS) {
     const run = simulation[scenario.id];
     if (!run || scenario.buildingId !== buildingId || scenario.sensorId !== sensorId) continue;
     if (!latest || run.startedAt > latest.startedAt) latest = run;
@@ -87,7 +87,7 @@ export function sensorScope(
  */
 export function simulationFor(buildingId: string, simulation: SimulationState): SimulationState {
   const relevant: SimulationState = {};
-  for (const scenario of SCENARIOS) {
+  for (const scenario of ALL_SCENARIOS) {
     const run = simulation[scenario.id];
     if (run && scenario.buildingId === buildingId) relevant[scenario.id] = run;
   }

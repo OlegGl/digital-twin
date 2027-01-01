@@ -8,6 +8,8 @@ import { useSelectedBuildingId } from '@/lib/buildingStore';
 import { useAlerts } from '@/lib/monitoring/client';
 import { can, canOpenAdmin } from '@/lib/platform';
 import { useSession } from '@/lib/platform/client';
+import { useBuildingFromAddress, usePortfolio } from '@/lib/portfolio/client';
+import { otherLocationsNeedingAttention } from '@/lib/portfolio/summary';
 import UserMenu from './auth/UserMenu';
 
 /** A section stays highlighted on its inner pages (/whatif/new, /whatif/<id>); '/' only on itself. */
@@ -19,10 +21,19 @@ export default function Nav() {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [buildingId] = useSelectedBuildingId();
+  // A link to a point, an alert or an incident opens on the building it belongs to.
+  useBuildingFromAddress();
   const alerts = useAlerts(buildingId);
-  const openCount = alerts.open.length;
-  const hasCritical = alerts.open.some((a) => a.severity === 'critical');
-  const unknown = !alerts.data && !!alerts.error;
+  const hereCount = alerts.open.length;
+  // The bell counts every location: a fault elsewhere must not go unseen because another building is on screen.
+  const portfolio = usePortfolio(`${buildingId ?? ''}:${hereCount}`);
+  const elsewhere = otherLocationsNeedingAttention(portfolio.data, buildingId);
+  const elsewhereCount = elsewhere.reduce((n, l) => n + l.open, 0);
+  const openCount = hereCount + elsewhereCount;
+  const hasCritical = alerts.open.some((a) => a.severity === 'critical') || elsewhere.some((l) => l.critical > 0);
+  // Unknown when this building's alerts cannot be read, or when another location could not be evaluated.
+  const unknown = (!alerts.data && !!alerts.error) || (openCount === 0 && (elsewhere.some((l) => l.status === 'unknown') || (!portfolio.data && !!portfolio.error)));
+  const elsewhereNote = elsewhere.filter((l) => l.open > 0).map((l) => `${l.open} at ${l.name}`).join(', ');
   const alertsActive = pathname === '/alerts';
   const { role, can: allowed } = useSession();
 
@@ -83,9 +94,10 @@ export default function Nav() {
             : !alerts.data
               ? 'Alerts — loading'
               : openCount > 0
-              ? `Alerts — ${openCount} open${hasCritical ? ', critical' : ''}`
+              ? `Alerts — ${openCount} open${hasCritical ? ', critical' : ''}${elsewhereNote ? ` (${hereCount} at this building, ${elsewhereNote})` : ''}`
               : 'Alerts — none open'
         }
+        title={elsewhereNote ? `${hereCount} open at this building, ${elsewhereNote}` : undefined}
         className={`ml-auto md:ml-0 flex min-h-[44px] md:min-h-0 items-center gap-1.5 px-3 py-1.5 rounded text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
           alertsActive
             ? 'bg-blue-600/20 text-blue-400'
@@ -102,6 +114,8 @@ export default function Nav() {
             <span
               data-testid="nav-alert-count"
               data-severity={hasCritical ? 'critical' : 'warning'}
+              data-here={hereCount}
+              data-elsewhere={elsewhereCount}
               className={`min-w-[1.25rem] rounded-full px-1.5 text-center text-[11px] font-bold leading-5 tabular-nums ${
                 hasCritical ? 'bg-red-500 text-white' : 'bg-amber-400 text-black'
               }`}
@@ -109,7 +123,7 @@ export default function Nav() {
               {openCount}
             </span>
           ) : unknown ? (
-            <span className="text-[11px] font-bold text-orange-300" title="Monitoring data unavailable">?</span>
+            <span data-testid="nav-alert-unknown" className="text-[11px] font-bold text-orange-300" title="Monitoring data unavailable">?</span>
           ) : null}
         </span>
       </Link>

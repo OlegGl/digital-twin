@@ -26,7 +26,7 @@ Interactive 3D digital twin for mixed-use commercial buildings. Built with Next.
 - Open / acknowledged / resolved tabs; each alert shows severity, location, current value against its limit
 - Detail: chart with the alarm limit and fault period, evidence, impact, first-response runbook, related points and equipment, timeline
 - Operator workflow: acknowledge, add notes, resolve with a resolution note, reopen
-- **Fault simulator** — injects ten synthetic faults (per browser) so every scenario can be exercised end to end
+- **Fault simulator** — injects synthetic faults (per browser) into the building on screen — ten at 2200 Westlake, nine at Newmark Tower — so every scenario can be exercised end to end
 
 The ten faults, their detection rules and the acceptance criteria are specified in
 [docs/MONITORING_SCENARIOS.md](docs/MONITORING_SCENARIOS.md).
@@ -83,11 +83,48 @@ What each bundled building has:
 | 3D twin, sensors, systems, generated telemetry, alert rules, early warnings | yes | yes |
 | Real-world data (weather, fire dispatch, outages, earthquakes, reported energy, permits) | yes | yes |
 | Behaviour model, simulations, energy comparison | yes | no — see below |
-| Fault simulator scenarios | yes | no |
+| Fault simulator scenarios | ten | nine (no chiller) |
 
 The behaviour model describes one kind of plant — heat pumps on a shared condenser loop with gas boilers —
 which Newmark Tower does not have, so the model is not run on it (`src/lib/model/registry.ts`): a building
 has a model only when it is listed there, whether or not it has real-world data.
+
+## Several locations under one management
+
+Every screen shows one building — the one chosen in the top bar. With more than one location that is not
+enough on its own: a fault at one would go unseen while the other is on screen. So:
+
+- **The bell counts every location.** Its number is the open alerts of all the organisation's buildings; its
+  label and tooltip say how many are at the building on screen and how many elsewhere.
+- **The building selector** shows each building's state (a dot, and "2 critical" / "3 open"), and carries a
+  dot when closed if a location that is not on screen needs attention.
+- **Dashboard and Alerts** open with a line for each *other* location that has something open — which
+  location, how many, the most severe alert in words — and a button that goes there. Nothing is shown while
+  the others are normal.
+- **Buildings** (`/buildings`) shows every location's state and sensors online; clicking it opens that
+  location's alerts.
+- **A location that cannot be evaluated is "status unknown"**, listed and marked — never shown as normal.
+- **Links open on the building they are about.** `/?sensor=…`, `/?alert=…`, `/?incident=…`,
+  `/?node=…`, `/alerts?alert=…` do not say which building they belong to; the app asks
+  (`GET /api/portfolio/locate`) and switches. `?building=<id>` names one outright. Switching by hand
+  afterwards is not undone.
+- **The technician's jobs say where they are**: the job list and the job page give the building's name and
+  address (two locations can each have a "Walk-In Freezer"), and the job's 3D link opens that building.
+- **The fault simulator** offers the scenarios of the building on screen, says when simulated faults are
+  running at another location, and counts only this building's. "Reset all" still clears every location.
+
+```
+GET /api/portfolio            → { locations: [{ buildingId, name, address, status, open, critical, warning,
+                                   unacknowledged, sensorsTotal, sensorsOffline, top }], totals }
+GET /api/portfolio/locate?building=|sensor=|warning=|node=|alert=|incident=   → { buildingId | null }
+```
+
+Both answer only about the caller's own organisation. The summary is the alert service's own answer per
+building (`src/lib/portfolio/`), polled every 15 s by one shared store in the browser.
+
+**Not there yet:** incidents, early warnings, costs and work orders are still listed per building (the
+technician's job list is the exception); Newmark Tower has no behaviour model, so no simulations or energy
+comparison; the audit log names buildings by id.
 
 ## Tech Stack
 
@@ -213,6 +250,7 @@ GET  /api/whatif/dependencies?buildingId={id}&nodeId={id}     what depends on it
 GET  /api/buildings                 GET/PUT/DELETE /api/buildings/{id}
 GET  /api/telemetry?sensorId={id}&from={ISO}&to={ISO}&interval={minutes}
 GET  /api/alerts?buildingId={id}
+GET  /api/portfolio                 GET /api/portfolio/locate?sensor={id}|alert={id}|incident={id}|node={id}
 GET  /api/predictions?buildingId={id}
 GET  /api/predictions/expected?buildingId={id}&sensorId={id}&from={ISO}&to={ISO}&interval={minutes}
 POST /api/alerts/actions            { buildingId, alertId, action, actor, note? }
