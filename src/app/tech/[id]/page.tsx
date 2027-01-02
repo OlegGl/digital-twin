@@ -157,7 +157,7 @@ function JobPage() {
   };
 
   return (
-    <div data-testid="tech-workorder" data-workorder-id={o.id} data-status={o.status} className="mx-auto h-full max-w-2xl space-y-4 overflow-y-auto p-4 pb-16">
+    <div data-testid="tech-workorder" data-workorder-id={o.id} data-status={o.status} className="relative mx-auto h-full max-w-2xl space-y-4 overflow-y-auto p-4 pb-16">
       <Link href={back} data-testid="tech-back" className="inline-flex min-h-[44px] items-center text-base font-semibold text-blue-300">← My work</Link>
 
       <header>

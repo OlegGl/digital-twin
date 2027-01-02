@@ -12,7 +12,7 @@ export default async function AccountPage() {
   const session = await getSession(await cookies());
   if (!session) redirect('/login?next=/account');
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="relative h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-md space-y-4 px-4 py-8">
         <div>
           <h1 className="text-xl font-semibold text-gray-100">Your account</h1>

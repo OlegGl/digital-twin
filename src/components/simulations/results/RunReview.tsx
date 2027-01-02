@@ -425,7 +425,7 @@ export function Assumptions({ result }: { result: SimulationResult }) {
         <OriginIcon origin="test" detail="assumptions of the model and of this simulation, not measurements" />
         Assumptions behind these figures ({result.assumptionsUsed.length})
       </summary>
-      <div className="max-h-96 overflow-y-auto border-t border-gray-800 px-3 pb-3">
+      <div className="border-t border-gray-800 px-3 pb-3">
         {groups.map((group) => (
           <div key={group}>
             <h4 className="mb-1 mt-3 text-[10px] font-semibold uppercase tracking-wider text-gray-500">{group}</h4>

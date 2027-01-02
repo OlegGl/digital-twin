@@ -13,7 +13,7 @@ export default function BuildingInfoForm({ config, onChange }: Props) {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-2xl overflow-y-auto h-full">
+    <div className="relative p-4 sm:p-6 max-w-2xl overflow-y-auto h-full">
       <h2 className="text-lg font-semibold text-white mb-6">Basic Information</h2>
 
       <div className="space-y-5">
