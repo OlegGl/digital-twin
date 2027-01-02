@@ -129,7 +129,7 @@ function AlertsPageInner() {
   const simActive = Object.keys(simulationAt(sim.state, buildingId)).length > 0;
 
   return (
-    <div data-testid="alerts-page" className="h-full overflow-y-auto">
+    <div data-testid="alerts-page" className="relative h-full overflow-y-auto">
       <div className="mx-auto max-w-[1500px] space-y-4 p-4 md:p-6">
         {/* Header */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">

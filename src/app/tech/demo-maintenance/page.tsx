@@ -78,7 +78,7 @@ function DemoMaintenance() {
   };
 
   return (
-    <div data-testid="demo-maintenance" className="mx-auto h-full max-w-3xl space-y-4 overflow-y-auto p-4">
+    <div data-testid="demo-maintenance" className="relative mx-auto h-full max-w-3xl space-y-4 overflow-y-auto p-4">
       <p data-testid="demo-maintenance-banner" role="note" className="flex items-start gap-2 rounded-lg border border-dashed border-violet-500/60 bg-violet-500/10 p-3 text-sm text-violet-100">
         <TestMark detail="everything on this screen is test data" className="mt-0.5 h-4 w-4" />
         <span>{MOCK_BANNER}</span>

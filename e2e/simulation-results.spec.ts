@@ -112,6 +112,16 @@ test('"?run=new" runs once and becomes the stored run; a hard case reads worst f
     expect(levels.map((l) => rank[l ?? ''])).toEqual([...levels].map((l) => rank[l ?? '']).sort((a, b) => a - b));
     await expect(findings.locator('[data-testid="simres-finding"][data-severity="info"]').first().getByTestId('simres-finding-level')).toHaveText('Info');
 
+    // One scroll bar: the page scrolls, and the area around it (`main`) has nothing left to scroll.
+    const scroll = await page.evaluate(() => {
+      const main = document.querySelector('[data-testid="app-main"]')!;
+      const results = document.querySelector('[data-testid="simres-page"]')!;
+      return { main: main.scrollHeight - main.clientHeight, page: results.scrollHeight - results.clientHeight, gap: window.innerWidth - results.getBoundingClientRect().right };
+    });
+    expect(scroll.main, 'the area around the page does not scroll').toBe(0);
+    expect(scroll.page, 'the page itself scrolls').toBeGreaterThan(0);
+    expect(scroll.gap, 'the scroll bar is at the edge of the window').toBe(0);
+
     // A 48-hour run keeps every step; its charts tick in times of day with the date at midnight.
     await expect(page.getByTestId('simres-page')).toHaveAttribute('data-resolution', '15min');
     const charts = page.getByTestId('simres-charts');

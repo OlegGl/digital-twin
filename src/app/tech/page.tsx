@@ -43,7 +43,7 @@ function TechHome() {
   }
 
   return (
-    <div data-testid="tech-page" className="mx-auto h-full max-w-2xl overflow-y-auto p-4">
+    <div data-testid="tech-page" className="relative mx-auto h-full max-w-2xl overflow-y-auto p-4">
       <h1 className="text-2xl font-bold text-white">{dispatcher ? 'Work orders' : 'My work'}</h1>
       <p className="mt-1 text-base text-gray-300">
         {!orders.data ? 'Loading…' : open.length === 0 ? 'Nothing waiting for you right now.' : `${open.length} ${open.length === 1 ? 'job' : 'jobs'} to do.`}

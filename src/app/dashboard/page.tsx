@@ -471,7 +471,7 @@ export default function Dashboard() {
   const typeOfSensor = new Map(points.map((p) => [p.sensor.id, p.sensor.type]));
 
   return (
-    <div className="mx-auto h-full max-w-7xl overflow-y-auto p-4 md:p-6" style={{ minHeight: 0 }}>
+    <div className="relative mx-auto h-full max-w-7xl overflow-y-auto p-4 md:p-6" style={{ minHeight: 0 }}>
       {/* Building identity, kept small: health and alerts come first */}
       <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <h1 className="text-lg font-bold text-white">{building.name}</h1>

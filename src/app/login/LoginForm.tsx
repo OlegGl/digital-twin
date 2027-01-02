@@ -73,7 +73,7 @@ export default function LoginForm({ next, personas, unavailable, current = null 
   }
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="relative h-full overflow-y-auto">
       <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center gap-5 px-4 py-8">
         <div>
           <h1 className="text-xl font-semibold text-gray-100">{current ? 'You are signed in' : 'Sign in'}</h1>

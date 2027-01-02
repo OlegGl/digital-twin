@@ -262,112 +262,119 @@ export default function SimulationResults({ id }: { id: string }) {
   return (
     <div
       data-testid="simres-page" data-state={state} data-run-id={run?.header.id ?? ''} data-resolution={run?.result.resolution ?? ''}
-      className="mx-auto h-full max-w-7xl overflow-y-auto p-4 md:p-6" style={{ minHeight: 0 }}
+      className="relative h-full overflow-y-auto"
     >
-      <nav aria-label="Where this is" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400">
-        <Link data-testid="simres-back" href="/whatif" className="inline-flex min-h-[32px] items-center gap-1 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
-          <span aria-hidden="true">←</span> Saved simulations
-        </Link>
-        <OriginLegend className="ml-auto" />
-      </nav>
+      {/*
+        The page is the one scroller, as wide as the window, so its scroll bar sits at the window's edge. `relative`
+        keeps anything absolutely positioned inside (the table's visually hidden caption) within this scroller:
+        laid out against `main` instead, it made `main` scroll as well, a second scroll bar with blank space under it.
+      */}
+      <div className="mx-auto max-w-7xl p-4 md:p-6">
+        <nav aria-label="Where this is" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400">
+          <Link data-testid="simres-back" href="/whatif" className="inline-flex min-h-[32px] items-center gap-1 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+            <span aria-hidden="true">←</span> Saved simulations
+          </Link>
+          <OriginLegend className="ml-auto" />
+        </nav>
 
-      {loadFailure?.kind === 'not-found' ? (
-        <div data-testid="simres-not-found" role="alert" className={PANEL}>
-          <h1 className="text-lg font-semibold text-white">No such simulation</h1>
-          <p className="mt-1 text-gray-400">It may have been deleted, or the link is not complete.</p>
-          <Link href="/whatif" className={`${SECONDARY} mt-3`}>Back to the saved simulations</Link>
-        </div>
-      ) : loadFailure ? (
-        <div data-testid="simres-load-error" role="alert" className={PANEL}>
-          <h1 className="text-lg font-semibold text-white">This simulation could not be opened</h1>
-          <p className="mt-1 text-gray-400">{loadFailure.message}</p>
-          <button type="button" className={`${SECONDARY} mt-3`} onClick={() => window.location.reload()}>Try again</button>
-        </div>
-      ) : !simulation ? (
-        <p data-testid="simres-loading" role="status" className={`${PANEL} animate-pulse text-gray-500`}>Opening the simulation…</p>
-      ) : (
-        <>
-          <header className="mb-4 rounded-lg border border-gray-800 bg-[#111118] p-3 sm:p-4">
-            <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-              <div className="min-w-0 flex-1 basis-72">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Simulation</p>
-                <h1 data-testid="simres-name" className="text-lg font-semibold leading-snug text-white">{simulation.name}</h1>
-                {simulation.description && <p data-testid="simres-description" className="mt-0.5 text-xs leading-relaxed text-gray-400">{simulation.description}</p>}
+        {loadFailure?.kind === 'not-found' ? (
+          <div data-testid="simres-not-found" role="alert" className={PANEL}>
+            <h1 className="text-lg font-semibold text-white">No such simulation</h1>
+            <p className="mt-1 text-gray-400">It may have been deleted, or the link is not complete.</p>
+            <Link href="/whatif" className={`${SECONDARY} mt-3`}>Back to the saved simulations</Link>
+          </div>
+        ) : loadFailure ? (
+          <div data-testid="simres-load-error" role="alert" className={PANEL}>
+            <h1 className="text-lg font-semibold text-white">This simulation could not be opened</h1>
+            <p className="mt-1 text-gray-400">{loadFailure.message}</p>
+            <button type="button" className={`${SECONDARY} mt-3`} onClick={() => window.location.reload()}>Try again</button>
+          </div>
+        ) : !simulation ? (
+          <p data-testid="simres-loading" role="status" className={`${PANEL} animate-pulse text-gray-500`}>Opening the simulation…</p>
+        ) : (
+          <>
+            <header className="mb-4 rounded-lg border border-gray-800 bg-[#111118] p-3 sm:p-4">
+              <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+                <div className="min-w-0 flex-1 basis-72">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Simulation</p>
+                  <h1 data-testid="simres-name" className="text-lg font-semibold leading-snug text-white">{simulation.name}</h1>
+                  {simulation.description && <p data-testid="simres-description" className="mt-0.5 text-xs leading-relaxed text-gray-400">{simulation.description}</p>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <RunToggle count={runs.length} open={runsOpen} onToggle={() => setRunsOpen((v) => !v)} />
+                  <Link data-testid="simres-edit" href={`/whatif/${id}/edit`} className={SECONDARY}>Edit</Link>
+                  <button type="button" data-testid="simres-run" disabled={running} onClick={() => void runNow('push')} className={PRIMARY}>
+                    {running ? 'Running…' : runs.length > 0 ? 'Run again' : 'Run'}
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <RunToggle count={runs.length} open={runsOpen} onToggle={() => setRunsOpen((v) => !v)} />
-                <Link data-testid="simres-edit" href={`/whatif/${id}/edit`} className={SECONDARY}>Edit</Link>
-                <button type="button" data-testid="simres-run" disabled={running} onClick={() => void runNow('push')} className={PRIMARY}>
-                  {running ? 'Running…' : runs.length > 0 ? 'Run again' : 'Run'}
-                </button>
-              </div>
-            </div>
-            {runsOpen && runs.length > 0 && <RunList id={id} runs={runs} currentId={run?.header.id ?? null} onPick={() => setRunsOpen(false)} />}
+              {runsOpen && runs.length > 0 && <RunList id={id} runs={runs} currentId={run?.header.id ?? null} onPick={() => setRunsOpen(false)} />}
 
-            <p data-testid="simres-window" className="mt-3 text-xs text-gray-300">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Window </span>
-              {run ? (
-                <>
-                  <span className="font-medium text-gray-100">{run.result.window.label}</span>
-                  {' — '}{momentWords(run.result.window.from)} to {momentWords(run.result.window.to)}, Seattle time ({lengthInWords(run.result.window.hours)})
-                </>
-              ) : (
-                <span className="font-medium text-gray-100">{simulation.windowLabel}</span>
+              <p data-testid="simres-window" className="mt-3 text-xs text-gray-300">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Window </span>
+                {run ? (
+                  <>
+                    <span className="font-medium text-gray-100">{run.result.window.label}</span>
+                    {' — '}{momentWords(run.result.window.from)} to {momentWords(run.result.window.to)}, Seattle time ({lengthInWords(run.result.window.hours)})
+                  </>
+                ) : (
+                  <span className="font-medium text-gray-100">{simulation.windowLabel}</span>
+                )}
+              </p>
+              <Includes chips={chips} title={run ? 'This run included' : 'Includes'} />
+
+              {run && (
+                <p data-testid="simres-run-when" className="mt-3 border-t border-gray-800 pt-2 text-xs text-gray-400">
+                  Showing the run of <span className="text-gray-200">{momentWords(Date.parse(run.header.startedAt))}</span> by <span className="text-gray-200">{run.header.ranBy}</span>
+                  {run.header.id === runs[0]?.id ? ' — the latest' : ` — an earlier one; the latest is from ${runs[0] ? momentWords(Date.parse(runs[0].startedAt)) : 'later'}`}
+                  {' · '}{RESOLUTION_WORDS[run.result.resolution].row} a row · {countsInWords(run.header.findingCounts)}
+                </p>
               )}
-            </p>
-            <Includes chips={chips} title={run ? 'This run included' : 'Includes'} />
+              {edited && run && (
+                <p data-testid="simres-stale" className="mt-2 rounded-md border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-amber-100">
+                  <strong className="font-semibold">The simulation has been edited since this run.</strong> What is shown here is what that run included
+                  {run.simulationName !== simulation.name ? ` (it was then called “${run.simulationName}”)` : ''} — not the simulation as it is saved now. Run again to see the current one.
+                </p>
+              )}
+            </header>
 
-            {run && (
-              <p data-testid="simres-run-when" className="mt-3 border-t border-gray-800 pt-2 text-xs text-gray-400">
-                Showing the run of <span className="text-gray-200">{momentWords(Date.parse(run.header.startedAt))}</span> by <span className="text-gray-200">{run.header.ranBy}</span>
-                {run.header.id === runs[0]?.id ? ' — the latest' : ` — an earlier one; the latest is from ${runs[0] ? momentWords(Date.parse(runs[0].startedAt)) : 'later'}`}
-                {' · '}{RESOLUTION_WORDS[run.result.resolution].row} a row · {countsInWords(run.header.findingCounts)}
+            {running && (
+              <p data-testid="simres-running" role="status" className={`${PANEL} mb-4 animate-pulse`}>
+                Running the model: the baseline and the scenario, every 15 minutes over its window ({simulation.windowLabel}). This usually takes a second or two; the run is stored when it is done.
               </p>
             )}
-            {edited && run && (
-              <p data-testid="simres-stale" className="mt-2 rounded-md border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-amber-100">
-                <strong className="font-semibold">The simulation has been edited since this run.</strong> What is shown here is what that run included
-                {run.simulationName !== simulation.name ? ` (it was then called “${run.simulationName}”)` : ''} — not the simulation as it is saved now. Run again to see the current one.
+            {noModel ? (
+              <p data-testid="simres-no-model" role="alert" className={`${PANEL} mb-4`}>
+                Simulations need a behaviour model of the plant, and this building has none, so this simulation cannot be run. Runs stored earlier can still be opened.
+              </p>
+            ) : runFailure ? (
+              <div className="mb-4"><Issues failure={runFailure} id={id} /></div>
+            ) : null}
+            {runMissing && (
+              <p data-testid="simres-run-missing" role="alert" className={`${PANEL} mb-4`}>
+                {runMissing.kind === 'not-found'
+                  ? `That run is no longer stored — the newest ${MAX_RUNS_KEPT} runs of a simulation are kept.`
+                  : `That run could not be opened: ${runMissing.message}`}{' '}
+                <Link href={`/whatif/${id}`} scroll={false} className="font-semibold text-blue-300 underline underline-offset-2 hover:text-white">Show the latest run</Link>
               </p>
             )}
-          </header>
 
-          {running && (
-            <p data-testid="simres-running" role="status" className={`${PANEL} mb-4 animate-pulse`}>
-              Running the model: the baseline and the scenario, every 15 minutes over its window ({simulation.windowLabel}). This usually takes a second or two; the run is stored when it is done.
-            </p>
-          )}
-          {noModel ? (
-            <p data-testid="simres-no-model" role="alert" className={`${PANEL} mb-4`}>
-              Simulations need a behaviour model of the plant, and this building has none, so this simulation cannot be run. Runs stored earlier can still be opened.
-            </p>
-          ) : runFailure ? (
-            <div className="mb-4"><Issues failure={runFailure} id={id} /></div>
-          ) : null}
-          {runMissing && (
-            <p data-testid="simres-run-missing" role="alert" className={`${PANEL} mb-4`}>
-              {runMissing.kind === 'not-found'
-                ? `That run is no longer stored — the newest ${MAX_RUNS_KEPT} runs of a simulation are kept.`
-                : `That run could not be opened: ${runMissing.message}`}{' '}
-              <Link href={`/whatif/${id}`} scroll={false} className="font-semibold text-blue-300 underline underline-offset-2 hover:text-white">Show the latest run</Link>
-            </p>
-          )}
-
-          {run ? (
-            <RunResults run={run} busy={busy} />
-          ) : fetching ? (
-            <p data-testid="simres-loading" role="status" className={`${PANEL} animate-pulse text-gray-500`}>Opening the run…</p>
-          ) : !running && !runMissing && runs.length === 0 ? (
-            <div data-testid="simres-invite" className={PANEL}>
-              <p className="font-medium text-gray-100">This simulation has not been run yet.</p>
-              <p className="mt-1 text-xs leading-relaxed text-gray-400">
-                Running it works out the building with and without what it includes, over its window, and stores the result here. It is a calculation only: it changes neither the building nor its alerts.
-              </p>
-              <button type="button" data-testid="simres-invite-run" onClick={() => void runNow('push')} className={`${PRIMARY} mt-3`}>Run it now</button>
-            </div>
-          ) : null}
-        </>
-      )}
+            {run ? (
+              <RunResults run={run} busy={busy} />
+            ) : fetching ? (
+              <p data-testid="simres-loading" role="status" className={`${PANEL} animate-pulse text-gray-500`}>Opening the run…</p>
+            ) : !running && !runMissing && runs.length === 0 ? (
+              <div data-testid="simres-invite" className={PANEL}>
+                <p className="font-medium text-gray-100">This simulation has not been run yet.</p>
+                <p className="mt-1 text-xs leading-relaxed text-gray-400">
+                  Running it works out the building with and without what it includes, over its window, and stores the result here. It is a calculation only: it changes neither the building nor its alerts.
+                </p>
+                <button type="button" data-testid="simres-invite-run" onClick={() => void runNow('push')} className={`${PRIMARY} mt-3`}>Run it now</button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
     </div>
   );
 }
